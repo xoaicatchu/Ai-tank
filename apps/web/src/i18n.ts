@@ -10,6 +10,7 @@ const D = {
   spectate: ['Vào xem', 'Spectate'], spectators: ['Khán giả', 'Spectators'], host: ['Chủ phòng', 'Host'], makeHost: ['Giao chủ phòng', 'Make host'], kick: ['Mời ra', 'Remove'], waiting: ['Đang chờ người chơi', 'Waiting for players'], play: ['Vào chơi', 'Join game'],
   easy: ['Dễ', 'Easy'], normal: ['Thường', 'Normal'], hard: ['Khó', 'Hard'], expert: ['Chuyên gia', 'Expert'], difficulty: ['Độ khó', 'Difficulty'], opponents: ['Số đối thủ', 'Opponents'],
   angle: ['Góc', 'Angle'], power: ['Lực', 'Power'], fuel: ['Nhiên liệu', 'Fuel'], round: ['Vòng', 'Round'], wind: ['Gió', 'Wind'], noWind: ['Lặng gió', 'No wind'], yourTurn: ['Lượt của bạn', 'Your turn'], turnOf: ['Lượt của', 'Turn:'], fire: ['BẮN', 'FIRE'],
+  minimap: ['Bản đồ nhỏ, bấm để xem chỗ khác', 'Mini map, tap to look around'], space: ['Cách', 'Space'],
   hold: ['Giữ để nạp', 'Hold to charge'], drag: ['Kéo rồi bắn', 'Set and fire'], flip: ['Đổi hướng', 'Turn around'], skill: ['Kỹ năng', 'Skill'], items: ['Vật phẩm', 'Items'], recenter: ['Về xe hiện tại', 'Centre on tank'], lastShot: ['Lần trước', 'Last shot'],
   pickSpot: ['Chạm vào bản đồ để chọn nơi dịch chuyển', 'Tap the map to choose where to land'], placeTarget: ['Chạm vào bản đồ để đặt mục tiêu', 'Tap the map to place the target'], place: ['Đặt mục tiêu', 'Place target'], cancel: ['Hủy', 'Cancel'], gravity: ['Trọng lực', 'Gravity'],
   resume: ['Chơi tiếp', 'Resume'], surrender: ['Bỏ trận', 'Leave match'], skip: ['Bỏ lượt', 'Skip turn'], fullscreen: ['Toàn màn hình', 'Fullscreen'],

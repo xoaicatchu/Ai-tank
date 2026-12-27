@@ -57,3 +57,9 @@ Bắt đầu 1200. K = 40 trong 20 trận đầu, 24 sau đó, 16 khi trên 2000
 - Một xe chịu 4 đến 6 phát đạn thường trúng thẳng. Nổ gần vẫn gây ít nhất 35% sát thương. Trừ bom nguyên tử (mở từ vòng 4), test chặn mọi loại đạn gây quá 80% máu trong một phát.
 - Thanh máu có vạch mỗi 250 HP, xấp xỉ một phát đạn thường. Phần vừa mất hiện màu trắng rồi mới rút.
 - Gió giữ nguyên cả vòng cho mọi người chơi, sang vòng mới chỉ đổi tối đa 1,2.
+
+## Màn chơi
+
+- Khi ngắm, camera lùi ra để thấy cả xe đang bắn và đối thủ gần nhất. Quá xa thì nghiêng về phía đối thủ.
+- Bản đồ nhỏ hiện địa hình, xe, điểm nổ gần nhất (dấu X) và khung nhìn. Bấm vào để xem chỗ khác. Xe đang ngụy trang không hiện.
+- Phím: A/D di chuyển, W/S góc, Cách bắn, Q/E đổi đạn, 1 đến 9 chọn đạn, X quay đầu, F kỹ năng, C về xe, R xem điểm rơi cũ, Enter nhắn tin.

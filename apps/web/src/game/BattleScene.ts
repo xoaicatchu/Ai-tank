@@ -376,9 +376,9 @@ export class BattleScene extends Phaser.Scene {
       z = base * clamp(1.02 - alt / 1500, 0.5, 1.02) * (remain < 0.7 && !m.drill ? 1 + (0.7 - remain) * 0.3 : 1); y += Math.min(alt * 0.35, 230); speed = 6.5;
     } else if (this.mode === 'point' && this.point.until > this.clock) { x = this.point.x; y = this.point.y; z = base * 0.98; speed = 4; }
     else if (this.mode === 'free') { if (this.point.until === Infinity) { x = this.point.x; y = this.point.y; } speed = 8; }
-    else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { x = t.x + t.dir * 130 * (this.small() ? 0.8 : 1); y = t.y - 70; } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; } speed = 3.4; }
+    else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { [x, y, z] = this.frame(t, base); z *= this.userZoom; } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; } speed = 3.4; }
     // keep the action above the control panel
-    const panel = (this.small() ? 0.13 : 0.1) * H;
+    const panel = (this.small() ? 0.13 : 0.08) * H;
     const minZ = Math.max(this.scale.width / (this.terrain.width + 260), base * 0.42); z = clamp(z, minZ, base * 2.4);
     const e = 1 - Math.exp(-dt * speed);
     this.zoom += (z - this.zoom) * (1 - Math.exp(-dt * 3));
@@ -389,6 +389,29 @@ export class BattleScene extends Phaser.Scene {
     this.shakeP *= Math.exp(-dt * 5.5);
     const s = (this.shakeP * this.dpr()) / this.zoom, t = this.fx.time * 47;
     cam.setZoom(this.zoom); cam.setScroll(this.cx + Math.sin(t) * s - cam.width / 2, this.cy + Math.cos(t * 1.31) * s - cam.height / 2);
+  }
+  /** Keep the acting tank and its nearest opponent in one picture, as long as both stay big enough to aim at. */
+  private frame(t: TankView, base: number): [number, number, number] {
+    const team = [...this.state.values()].find((s) => this.tanks.get(s.id) === t)?.team;
+    let foe: TankView | null = null;
+    for (const s of this.state.values()) { const v = this.tanks.get(s.id)!; if (v !== t && s.team !== team && v.alive && !v.hidden && (!foe || Math.abs(v.x - t.x) < Math.abs(foe.x - t.x))) foe = v; }
+    if (!foe) return [t.x + t.dir * 130, t.y - 70, base];
+    const W = this.scale.width, H = this.scale.height, dx = foe.x - t.x, dy = foe.y - t.y, least = base * (this.small() ? 0.6 : 0.62);
+    const z = clamp(Math.min(W / (Math.abs(dx) + 330), (H * 0.52) / (Math.abs(dy) + 120)), least, base);
+    // too far apart: stay with the shooter and lean towards the target
+    const room = Math.max(0, W / z / 2 - 170), midY = Math.abs(dy) * z < H * 0.5 ? t.y + dy / 2 : t.y;
+    return [t.x + clamp(dx / 2, -room, room), midY - (this.small() ? 100 : 85), z];
+  }
+  /** what the mini map needs, without telling where cloaked enemies are */
+  overview() {
+    const h = useHud.getState(), w = this.scale.width / this.zoom, v = this.scale.height / this.zoom;
+    return { width: this.terrain.width, height: this.terrain.height, carves: this.carves, solid: (x: number, y: number) => this.terrain.solid(x, y), impact: this.lastImpact, view: { x: this.cx - w / 2, y: this.cy - v / 2, w, h: v },
+      tanks: [...this.state.values()].filter((s) => { const q = this.tanks.get(s.id)!; return q.alive && !q.hidden; }).map((s) => { const q = this.tanks.get(s.id)!; return { x: q.x, y: q.y, team: s.team, self: s.id === h.self, current: s.id === h.current }; }) };
+  }
+  lookAt = (x: number, y: number) => { this.mode = 'free'; this.point = { x, y, until: Infinity }; if (!useHud.getState().free) useHud.setState({ free: true }); };
+  private cycle(d: 1 | -1) {
+    const h = useHud.getState(), n = WEAPON_IDS.length; let i = WEAPON_IDS.indexOf(h.weapon);
+    for (let k = 0; k < n; k++) { i = (i + d + n) % n; const w = WEAPON_IDS[i], left = h.ammo[w] ?? WEAPONS[w].ammo; if (left !== 0 && ((WEAPONS[w].unlockRound ?? 0) <= h.round || h.config?.mode === 'practice')) { this.select(w); return; } }
   }
   private toWorld(px: number, py: number) { return { x: this.cx + (px - this.scale.width / 2) / this.zoom, y: this.cy + (py - this.scale.height / 2) / this.zoom }; }
 
@@ -494,7 +517,7 @@ export class BattleScene extends Phaser.Scene {
     switch (e.code) {
       case 'KeyA': case 'ArrowLeft': this.setMove(-1); break; case 'KeyD': case 'ArrowRight': this.setMove(1); break;
       case 'KeyW': case 'ArrowUp': this.holdAngle(step); break; case 'KeyS': case 'ArrowDown': this.holdAngle(-step); break;
-      case 'KeyQ': this.setDir(-1); break; case 'KeyE': this.setDir(1); break;
+      case 'KeyQ': this.cycle(-1); break; case 'KeyE': this.cycle(1); break; case 'KeyX': this.flip(); break;
       case 'Space': this.charge(); break; case 'KeyR': this.showLast(); break; case 'KeyF': this.skill(); break; case 'KeyC': this.recenter(); break;
       default: { const n = /^Digit([1-9])$/.exec(e.code); if (n) this.select(WEAPON_IDS[+n[1] - 1]); }
     }
