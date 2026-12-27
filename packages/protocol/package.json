@@ -6,5 +6,5 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": { "typecheck": "tsc -p tsconfig.json" },
-  "dependencies": { "@tl/shared": "workspace:*", "@tl/physics": "workspace:*", "zod": "^3.25.0" }
+  "dependencies": { "@tl/shared": "workspace:*", "@tl/physics": "workspace:*", "zod": "^4.6.6" }
 }

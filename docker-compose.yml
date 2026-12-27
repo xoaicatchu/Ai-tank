@@ -11,12 +11,13 @@ services:
     environment:
       DATABASE_URL: postgresql://tank:${POSTGRES_PASSWORD:-tank-local-only}@postgres:5432/tank
       REDIS_URL: redis://redis:6379
-      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-me-before-going-public}
+      JWT_SECRET: ${JWT_SECRET:-}
       TRUST_PROXY: ${TRUST_PROXY:-1}
       GUESTS_PER_HOUR: ${GUESTS_PER_HOUR:-60}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
     restart: unless-stopped
+    volumes: ["serverdata:/data"]
     init: true
     stop_grace_period: 10s
   postgres:
@@ -46,4 +47,4 @@ services:
     profiles: [share]
     command: tunnel --no-autoupdate --url http://web:80
     depends_on: [web]
-volumes: { pgdata: {}, caddy: {} }
+volumes: { pgdata: {}, serverdata: {}, caddy: {} }

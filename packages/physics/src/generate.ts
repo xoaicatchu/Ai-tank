@@ -28,7 +28,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
   for (let x = 0; x < width; x++) top[x] = height * (1 - s.base) - octave(x) * height * s.amp;
 
   // --- spawn columns: evenly spaced with jitter, mirrored so both sides are equally exposed
-  const margin = players === 2 ? 330 : 230;
+  const margin = players === 2 ? 440 : 380; // far enough in that one blast cannot throw a tank off the island
   const spawnX: number[] = [];
   const gapX = players > 1 ? (width - margin * 2) / (players - 1) : 0;
   const jitter = Array.from({ length: Math.ceil(players / 2) }, () => rng.range(-0.18, 0.18) * Math.min(gapX, 420));

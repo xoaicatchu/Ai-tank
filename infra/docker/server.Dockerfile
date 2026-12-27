@@ -15,9 +15,10 @@ RUN mkdir /ssl && cp --parents /usr/bin/openssl /usr/lib/*-linux-gnu/libssl.so.3
 
 FROM node:22-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000 CHECKPOINT_DISABLE=1
+ENV NODE_ENV=production PORT=3000 CHECKPOINT_DISABLE=1 JWT_SECRET_FILE=/data/jwt-secret
 COPY --from=build /ssl/ /
-RUN ldconfig
+RUN ldconfig && mkdir /data && chown node:node /data
+VOLUME /data
 COPY --from=build --chown=node:node /out ./
 COPY --from=build --chown=node:node /app/apps/server/dist ./dist
 USER node

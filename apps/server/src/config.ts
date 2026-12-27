@@ -1,10 +1,14 @@
 import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const num = (k: string, d: number) => { const v = Number(process.env[k]); return Number.isFinite(v) && process.env[k] ? v : d; };
 export function loadConfig() {
   const production = process.env.NODE_ENV === 'production';
   let jwtSecret = process.env.JWT_SECRET ?? '';
+  // Docker: with no secret configured, make a private one once and keep it on a volume
+  const file = process.env.JWT_SECRET_FILE;
+  if (!jwtSecret && file) { if (!existsSync(file)) writeFileSync(file, randomBytes(32).toString('hex'), { mode: 0o600 }); jwtSecret = readFileSync(file, 'utf8').trim(); }
   if (production && jwtSecret.length < 32) throw new Error('JWT_SECRET must be set to at least 32 characters in production');
   if (!jwtSecret) jwtSecret = randomBytes(32).toString('hex');
   return {

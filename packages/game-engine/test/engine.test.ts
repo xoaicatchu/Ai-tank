@@ -277,3 +277,15 @@ describe('win condition and determinism', () => {
     expect(x).toBeGreaterThan(e + 0.15);
   });
 });
+
+describe('fair openings', () => {
+  // seen in a real online match: the first heavy shell pushed a full-health tank off the island
+  it.each(MAP_IDS)('%s: one heavy shell never throws a healthy tank off the map from its spawn', (map) => {
+    const lost: string[] = [];
+    for (const n of [2, 8]) for (let seed = 1; seed <= 5; seed++) for (const off of [18, 40]) for (const side of [0, 1]) {
+      const g = game(Array.from({ length: n }, (_, i) => setup(`p${i}`, i % 2, { type: 'FALCON' })), { map, seed: seed * 7919, mode: n === 2 ? '1v1' : 'ffa' }), by = [...g.m.tanks].sort((a, b) => a.x - b.x), t = side ? by[n - 1] : by[0], r = new Resolver(g.m, by[side ? 0 : n - 1], WEAPONS.HEAVY);
+      r.impact(WEAPONS.HEAVY.impact, { x: t.x + (side ? -off : off), y: t.y, vx: 0, vy: 1, direct: null, critical: false, projectile: 0 }); r.run(); if (!t.alive) lost.push(`${n}p seed ${seed} side ${side} off ${off}`);
+    }
+    expect(lost).toEqual([]);
+  }, 60000);
+});

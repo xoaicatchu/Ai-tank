@@ -74,7 +74,7 @@ export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
     id: 'HEAVY', damage: 180, ammo: 4, tags: [], colors: ['#ff8a3c', '#b32d0e'],
     name: { vi: 'Pháo hạng nặng', en: 'Heavy shell' },
     desc: { vi: 'Đạn nặng, ít lệch gió, đào hố sâu.', en: 'Shrugs off wind and digs deep.' },
-    projectile: shell('heavy', { radius: 7, windFactor: 0.35, speed: 0.95 }), behavior: ballistic, impact: [boom(180, 92, 62, 260)],
+    projectile: shell('heavy', { radius: 7, windFactor: 0.35, speed: 0.95 }), behavior: ballistic, impact: [boom(180, 92, 62, 175)],
   },
   TRIPLE: {
     id: 'TRIPLE', damage: 65, ammo: 3, count: 3, spreadDeg: 4, tags: [], colors: ['#ffe066', '#ff9f1c'],
@@ -123,7 +123,7 @@ export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
     name: { vi: 'Đạn nảy', en: 'Bouncing bomb' },
     desc: { vi: 'Nảy tối đa 3 lần theo bề mặt địa hình.', en: 'Ricochets up to three times.' },
     projectile: shell('bounce', { radius: 6, windFactor: 0.8 }),
-    behavior: { type: 'bounce', max: 3, restitution: 0.72 }, impact: [boom(160, 74, 42, 200)],
+    behavior: { type: 'bounce', max: 3, restitution: 0.72 }, impact: [boom(160, 74, 42, 165)],
   },
   BLACK_HOLE: {
     id: 'BLACK_HOLE', damage: 120, ammo: 1, tags: ['special'], colors: ['#c77dff', '#5a189a'],

@@ -19,7 +19,7 @@ export class Player {
   token = ''; id = ''; elo = 0; sock!: Socket; room: RoomState | null = null; snap: MatchSnapshot | null = null; snaps = 0; events: GameEvent[] = []; closed: string[] = []; chat: { text: string; system?: boolean }[] = []; ratings: Record<string, { before: number; delta: number }> | null = null;
   carves: CarveOp[] = []; private n = 0;
   constructor(readonly url: string, readonly name: string) {}
-  async http(path: string, method = 'GET', body?: unknown) { const r = await fetch(`${this.url}/api${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${this.token}` }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json() }; }
+  async http(path: string, method = 'GET', body?: unknown) { const r = await fetch(`${this.url}/api${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${this.token}` }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: (await r.json()) as any }; }
   async login() { const r = await this.http('/auth/guest', 'POST', { name: this.name }); this.token = r.body.token; this.id = r.body.user.id; this.elo = r.body.user.elo; await this.open(); return this; }
   async open() {
     const mine = (this.sock = io(this.url, { auth: { token: this.token }, transports: ['websocket'], forceNew: true, reconnection: false }));

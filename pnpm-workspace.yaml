@@ -7,3 +7,6 @@ onlyBuiltDependencies:
   - "@prisma/client"
   - "@prisma/engines"
   - "@nestjs/core"
+overrides:
+  effect: ^3.22.1
+  deepmerge-ts: ^8.0.0

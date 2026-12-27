@@ -60,6 +60,6 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     on(C2S.queueJoin, QueueSchema, async (d) => this.hub.enqueue(await fresh(), d), room);
     on(C2S.queueLeave, None, () => { this.hub.leaveQueue(u.id); return { ok: true }; }, room);
     on(C2S.reconnect, z.object({ matchId: z.string().max(64).optional() }).nullish(), (d) => this.hub.reconnect(u.id, d?.matchId), room);
-    for (const [event, type] of Object.entries(INTENTS)) on(event, z.record(z.unknown()).transform((d) => ({ ...d, type })).pipe(IntentSchema), (d, raw) => this.hub.intent(u.id, d, typeof raw.matchId === 'string' ? raw.matchId : undefined));
+    for (const [event, type] of Object.entries(INTENTS)) on(event, z.record(z.string(), z.unknown()).transform((d) => ({ ...d, type })).pipe(IntentSchema), (d, raw) => this.hub.intent(u.id, d, typeof raw.matchId === 'string' ? raw.matchId : undefined));
   }
 }
