@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { hexNum, PROPS, THEMES } from '@tl/assets';
+import { hexNum, THEMES } from '@tl/assets';
 import type { MapId } from '@tl/shared';
 import { Rng, type Terrain } from '@tl/physics';
-import { buildProp, buildScene, PROP_SCALE } from './textures';
+import { RANGES } from './art';
+import { buildProp, buildScene, PROP_SCALE, propWidth } from './textures';
 
 interface Prop { img: Phaser.GameObjects.Image; x: number; y: number; name: string; vy: number; falling: boolean; sway: number }
 
@@ -17,16 +18,16 @@ export class Backdrop {
     buildScene(scene, map, low);
     for (let i = 0; i < 4; i++) this.layers.push([0, 1, 2].slice(0, i ? 3 : 1).map(() => scene.add.image(0, 0, `bg-${map}-${i}`).setDepth(-40 + i * 5)));
     const th = THEMES[map], r = new Rng(seed ^ 0x77);
-    for (let i = 0; i < th.cloud.count; i++) this.clouds.push({ img: scene.add.image(0, 0, 'fx', 'fx-cloud').setDepth(-39 + (i % 2) * 6).setTint(hexNum(th.cloud.tint)).setAlpha(th.cloud.alpha * r.range(0.6, 1)), x: r.next(), y: r.range(0.04, 0.38), s: r.range(0.55, 1.35), k: r.range(0.5, 1.3) });
+    for (let i = 0; i < th.cloud.count; i++) this.clouds.push({ img: scene.add.image(0, 0, `cloud-${map}-${i % 3}`).setDepth(-39 + (i % 2) * 6).setFlipX(r.chance(0.5)).setAlpha(th.cloud.alpha * r.range(0.6, 1)), x: r.next(), y: r.range(0.06, 0.36), s: r.range(0.32, 0.95), k: r.range(0.5, 1.3) });
     const n = Math.round(terrain.width / 62);
     for (let i = 0; i < n; i++) {
       const name = r.pick(th.props), x = r.int(40, terrain.width - 40), y = terrain.scanDown(x, 0);
       if (name === 'flag' ? this.props.filter((p) => p.name === 'flag').length >= 4 : false) continue;
       if (y > hazardY - 14 || terrain.get(x, y) === 3) continue;
-      const w = name === 'flag' ? 6 : PROPS[name].w * 0.3;
+      const w = name === 'flag' ? 6 : propWidth(name) * 0.3;
       const l = terrain.scanDown(x - w, y - 40), q = terrain.scanDown(x + w, y - 40);
       if (Math.abs(l - q) > w * 0.9 || this.props.some((p) => Math.abs(p.x - x) < 24)) continue;
-      const img = name === 'flag' ? scene.add.image(x, y, 'fx', 'fx-core').setVisible(false) : scene.add.image(x, Math.max(y, l, q) + 2, buildProp(scene, name, i)).setOrigin(0.5, 1).setScale(r.range(0.75, 1.15) / PROP_SCALE).setFlipX(r.chance(0.5)).setDepth(i % 4 ? -1 : 6);
+      const img = name === 'flag' ? scene.add.image(x, y, 'fx', 'fx-core').setVisible(false) : scene.add.image(x, Math.max(y, l, q) + 2, buildProp(scene, name, i)).setOrigin(0.5, 1).setScale(r.range(0.75, 1.15) / PROP_SCALE).setFlipX(r.chance(0.5)).setDepth(-1);
       this.props.push({ img, x, y, name, vy: 0, falling: false, sway: r.range(0, 6) });
     }
     this.liquid = scene.add.graphics().setDepth(7);
@@ -43,7 +44,7 @@ export class Backdrop {
     const alt = (my - 780) * z, zr = Phaser.Math.Clamp(z / (W / 1500), 0.4, 1.6);
     const sky = this.layers[0][0];
     place(sky, W / 2, H / 2, Math.max(W / sky.width, H / sky.height) * 1.02);
-    [[0.06, 0.84, 0.72, 0.1], [0.16, 0.92, 0.62, 0.2], [0.34, 1.0, 0.5, 0.36]].forEach(([par, base, hgt, zi], i) => {
+    RANGES.forEach(({ par, base, hgt, zi }, i) => {
       const L = this.layers[i + 1], s = ((H * hgt) / L[0].height) * (1 + (zr - 1) * zi), w = L[0].width * s;
       const y = H * base - alt * par * 0.9 - (L[0].height * s) / 2 + H * 0.06;
       let x = W / 2 - (mx - world / 2) * par * z;

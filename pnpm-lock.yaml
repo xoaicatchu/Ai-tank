@@ -106,7 +106,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@fontsource/baloo-2':
+      '@fontsource/exo-2':
         specifier: ^6.0.1
         version: 6.0.1
       '@tl/assets':
@@ -1036,8 +1036,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource/baloo-2@6.0.1':
-    resolution: {integrity: sha512-7bKpx/KmVePvf/BvLABfnaHpwQRz1EdBSsBf6Pln2wtrmMd80jlVoRvZ9sa85Dk+6WHewZ7/8Xmbprv4m8om1A==}
+  '@fontsource/exo-2@6.0.1':
+    resolution: {integrity: sha512-ttGnMNyDNMYUyRumGA0oaFDgA7qTeF4GaeAhN3Fy8XrgtVxUsd82tS41XleRcl6T+XF9RTmCCPLuH45CwTFG3Q==}
 
   '@ioredis/commands@1.10.0':
     resolution: {integrity: sha512-UmeW7z4LfctwoQ5wkhVzgq8tXkreED2xZGpX+Bg+zA+WJFZCT6c062AfCK/Dfk81xZnnwdhJCUMkitihRaoC2Q==}
@@ -4091,7 +4091,7 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@fontsource/baloo-2@6.0.1': {}
+  '@fontsource/exo-2@6.0.1': {}
 
   '@ioredis/commands@1.10.0': {}
 

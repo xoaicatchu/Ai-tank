@@ -6,6 +6,7 @@ import { Particles, type PDef } from './particles';
 
 const R = (a: number, b: number) => a + Math.random() * (b - a);
 interface Flash { img: Phaser.GameObjects.Image; age: number; life: number; s0: number; s1: number; a: number; active: boolean }
+interface Boom { img: Phaser.GameObjects.Image; age: number; life: number; s: number; delay: number; rise: number }
 interface Bolt { pts: number[][]; age: number; life: number; w: number; color: number }
 interface Hole { x: number; y: number; r: number; until: number; age: number; swirl: Phaser.GameObjects.Image; core: Phaser.GameObjects.Image }
 
@@ -15,6 +16,7 @@ export interface FxOptions { density: number; max: number; flash: number; distor
 export class Fx {
   readonly p: Particles;
   private flashes: Flash[] = [];
+  private booms: Boom[] = [];
   private bolts: Bolt[] = [];
   private holes: Hole[] = [];
   private portals: { x: number; y: number; age: number; life: number; a: Phaser.GameObjects.Image; b: Phaser.GameObjects.Image }[] = [];
@@ -26,7 +28,7 @@ export class Fx {
   constructor(private scene: Phaser.Scene, private map: MapId, public o: FxOptions, solid: (x: number, y: number) => boolean) {
     this.p = new Particles(scene, o.max, solid);
     this.gfx = scene.add.graphics().setDepth(13).setBlendMode(Phaser.BlendModes.ADD);
-    const t = THEMES[map].terrain; this.soil = hexNum(t.soil[0]); this.soilDark = hexNum(t.rock[1]);
+    const t = THEMES[map].terrain; this.soil = hexNum(t.soil); this.soilDark = hexNum(t.rock);
   }
   private n(k: number) { const v = k * this.o.density; return Math.floor(v) + (Math.random() < v % 1 ? 1 : 0); }
   private many(k: number, f: (i: number) => PDef) { for (let i = 0, n = this.n(k); i < n; i++) this.p.emit(f(i)); }
@@ -39,6 +41,13 @@ export class Fx {
     const w = f.img.frame.width;
     Object.assign(f, { age: 0, life, s0: (size * 2) / w, s1: (size * 2 * grow) / w, a: alpha * this.o.flash, active: true });
     f.img.setScale(f.s0).setAlpha(f.a);
+  }
+  /** The rendered fireball: burns, turns to smoke and drifts away. */
+  boom(x: number, y: number, r: number, life = 1, delay = 0, tint = 0xffffff) {
+    let b = this.booms.find((q) => !q.img.visible && q.delay <= 0);
+    if (!b) { b = { img: this.scene.add.image(0, 0, 'fx').setDepth(11) } as Boom; this.booms.push(b); }
+    b.img.setFrame('boom-0').setPosition(x, y).setTint(tint).setRotation(R(-0.5, 0.5)).setFlipX(Math.random() < 0.5).setVisible(false).setAlpha(1);
+    Object.assign(b, { age: 0, life, s: (r * 2.9) / 192, delay: Math.max(delay, 0.0001), rise: r * 0.35 });
   }
   ring(x: number, y: number, size: number, color: number, life = 0.45, alpha = 0.8) { this.flash(x, y, size * 0.15, color, life, alpha, 'fx-ring', 6.7); }
   private smoke(x: number, y: number, r: number, k: number, c0: number, c1: number, life = 2.2, up = 46, a0 = 0.7) {
@@ -117,7 +126,7 @@ export class Fx {
         this.flash(x, y, r * 2.4, 0xd9a6ff, 0.5); this.ring(x, y, r * 2.3, 0xc77dff, 0.8, 1); this.fireball(x, y, r * 1.1, 34, 0xf2ddff, 0x5a189a, 0.9); this.sparks(x, y, r, 50, 0xffffff, 0x9d4edd, 0.2); this.smoke(x, y, r * 1.2, 18, 0x4a2a66, 0x160a22, 2.4); this.debris(x, y, r * 0.6, 26); break;
       case 'NUKE': this.nuke(x, y, r); break;
       case 'NAPALM':
-        this.flash(x, y, r * 2.4, 0xffa24d, 0.35); this.fireball(x, y, r * 1.35, 40, 0xffdf85, 0xd62800, 0.95);
+        this.flash(x, y, r * 2.4, 0xffa24d, 0.35); this.boom(x, y - r * 0.2, r * 1.3, 1.6); this.boom(x - r * 0.7, y, r * 0.8, 1.3, 0.08); this.boom(x + r * 0.7, y, r * 0.8, 1.3, 0.14); this.fireball(x, y, r * 1.35, 40, 0xffdf85, 0xd62800, 0.95);
         this.many(34, () => { const t = R(-2.9, -0.24), v = R(120, 380); return { frame: 'fx-fire', x, y, vx: Math.cos(t) * v, vy: Math.sin(t) * v, g: 640, life: R(0.6, 1.2), s0: 0.34, s1: 0.12, a0: 0.95, a1: 0.2, c0: 0xffd36b, c1: 0xe02a00, add: true, bounce: true }; });
         this.smoke(x, y - 20, r * 1.3, 18, 0x2b2220, 0x0e0c0d, 3.2, 90, 0.8); break;
       case 'POISON':
@@ -126,7 +135,7 @@ export class Fx {
       case 'LIGHTNING':
         this.flash(x, y, r * 2.3, 0xcfe6ff, 0.22); this.sparks(x, y, r * 0.9, 24, 0xffffff, 0x60a5fa, 0.7); this.ring(x, y, r, 0xe0f2ff, 0.3); this.debris(x, y, r * 0.4, 9); this.dust(x, y, r, 6, 0.35); break;
       case 'DRILL':
-        this.flash(x, y, r * 1.7, 0xffc074, 0.28); this.fireball(x, y, r * 0.9, 16, 0xffd79a, 0xb0480c); this.debris(x, y, r, 54); this.dust(x, y, r * 1.5, 26, 0.72); this.smoke(x, y, r, 12, this.soil, this.soilDark, 2.4, 70); break;
+        this.flash(x, y, r * 1.7, 0xffc074, 0.28); this.boom(x, y, r, 1.1); this.fireball(x, y, r * 0.9, 16, 0xffd79a, 0xb0480c); this.debris(x, y, r, 54); this.dust(x, y, r * 1.5, 26, 0.72); this.smoke(x, y, r, 12, this.soil, this.soilDark, 2.4, 70); break;
       case 'BOUNCE':
         this.flash(x, y, r * 2, 0x8bffd6, 0.28); this.ring(x, y, r * 1.4, 0x5fe3cf, 0.4, 1); this.fireball(x, y, r, 22, 0xe6ffd9, 0x0fae93, 0.5); this.sparks(x, y, r, 42, 0xf4ffe6, 0x2ec4b6); this.debris(x, y, r * 0.7, 14); this.smoke(x, y, r, 10, 0x9ab8ae, 0x47534f); break;
       default: {
@@ -134,6 +143,7 @@ export class Fx {
         this.flash(x, y, r * 2.5, a, 0.24); this.flash(x, y, r * 0.9, 0xffffff, 0.12);
         this.ring(x, y, r * 1.35, dark ? 0xffb27a : 0xfff0cf, 0.4, 0.65);
         this.fireball(x, y, r, 20 * Math.sqrt(big), w === 'TRIPLE' ? 0xfff3b0 : 0xffe1a0, b, dark ? 0.8 : 0.55);
+        this.boom(x, y - r * 0.12, r * 1.12, dark ? 1.5 : 1.1); if (big > 0.9) { this.boom(x - r * 0.5, y, r * 0.62, 0.95, 0.06); this.boom(x + r * 0.45, y - r * 0.1, r * 0.7, 1.05, 0.1); }
         this.sparks(x, y, r * 0.8, 18 * big, 0xfff1c4, a);
         this.debris(x, y, r * 0.75, 15 * big * space + 5); this.dust(x, y, r, 9 * big, 0.45);
         this.smoke(x, y - r * 0.2, r, 12 * big, dark ? 0x4a4442 : 0x9a938c, dark ? 0x17161a : 0x55524f, dark ? 3 : 2, 60);
@@ -145,6 +155,7 @@ export class Fx {
     this.flash(x, y, r * 5, 0xffffff, 1.1, 1, 'fx-glow', 1.1); this.flash(x, y, r * 2, 0xfff0b8, 1.7, 1);
     this.ring(x, y, r * 2.4, 0xffffff, 0.9, 1); this.ring(x, y, r * 3.6, 0xffd9a0, 1.7, 0.7);
     this.fireball(x, y, r * 0.95, 44, 0xfff3c4, 0xff5400, 1.7);
+    for (let i = 0; i < 9; i++) this.boom(x + R(-r, r) * 0.6, y - R(0, r) * 1.1, r * R(0.5, 0.95), R(1.8, 3), i * 0.09);
     this.many(80, () => { const s = Math.random() < 0.5 ? -1 : 1; return { frame: 'fx-smoke1', x: x + s * R(0, 60), y: y - R(0, 26), vx: s * R(170, 620), vy: -R(0, 30), drag: 1.5, life: R(1.6, 3.8), s0: 0.5, s1: 2, a0: 0.62, c0: 0xffd6a1, c1: 0x6d5d52, rot: R(0, 6), vr: R(-0.5, 0.5) }; });
     // stem, then the rolling cap
     this.many(64, (i) => ({ frame: i % 2 ? 'fx-smoke1' : 'fx-smoke2', x: x + R(-34, 34), y: y - R(0, 40), vx: R(-10, 10), vy: -R(90, 330), drag: 0.55, delay: R(0, 1), life: R(2.4, 4.2), s0: 0.6, s1: 1.35, a0: 0.85, fadeIn: 0.15, c0: 0xffb066, c1: 0x4b423e, rot: R(0, 6), vr: R(-0.6, 0.6) }));
@@ -205,6 +216,12 @@ export class Fx {
   update(dt: number) {
     this.time += dt;
     this.p.update(dt);
+    for (const b of this.booms) {
+      if (b.delay > 0) { b.delay -= dt; if (b.delay > 0) continue; b.delay = 0; b.img.setVisible(true); }
+      if (!b.img.visible) continue;
+      b.age += dt; const t = b.age / b.life; if (t >= 1) { b.img.setVisible(false); continue; }
+      b.img.setFrame(`boom-${Math.min(15, Math.floor(t ** 0.8 * 16))}`).setScale(b.s * (0.8 + 0.35 * t)); b.img.y -= b.rise * dt;
+    }
     for (const f of this.flashes) if (f.active) { f.age += dt; const t = f.age / f.life; if (t >= 1) { f.active = false; f.img.setVisible(false); continue; } f.img.setScale(f.s0 + (f.s1 - f.s0) * (1 - (1 - t) ** 2.4)).setAlpha(f.a * (1 - t)); }
     const g = this.gfx; g.clear();
     this.bolts = this.bolts.filter((b) => (b.age += dt) < b.life);

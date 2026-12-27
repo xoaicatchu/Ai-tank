@@ -1,18 +1,13 @@
 import Phaser from 'phaser';
-import { drawBarrel, drawHull, drawShell, drawTracks, drawTurret, FX_TEXTURES, paintScene, PROPS } from '@tl/assets';
+import { FX_TEXTURES, THEMES } from '@tl/assets';
 import { TANK_IDS, WEAPONS, type MapId, type TankTypeId } from '@tl/shared';
+import { art, cloud, hasArt, paintSky, sheet, tankPart } from './art';
 
-export const TANK_SCALE = 4;
-export const PROP_SCALE = 3;
+/** Picture pixels per world pixel. */
+export const TANK_SCALE = 5;
+export const PROP_SCALE = 4;
 export const SHELL_SCALE = 4;
-
-function canvas(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
-  if (scene.textures.exists(key)) return;
-  const t = scene.textures.createCanvas(key, w, h)!;
-  const c = t.getContext();
-  c.save(); draw(c); c.restore();
-  t.refresh();
-}
+export const BOOM_FRAMES = 16;
 
 /** All particles and shells share one atlas, so hundreds of them batch into a few draw calls. */
 export function buildAtlas(scene: Phaser.Scene) {
@@ -23,12 +18,14 @@ export function buildAtlas(scene: Phaser.Scene) {
     if (w.behavior.type === 'cluster') visuals.add(w.behavior.child.visual);
     for (const i of w.impact) if ('child' in i) visuals.add(i.child.visual);
   }
-  const S = SHELL_SCALE;
+  const S = SHELL_SCALE, boom = art('boom');
   const defs = [
     ...FX_TEXTURES,
-    ...[...visuals].map((v) => ({ key: `shell-${v}`, w: 40 * S, h: 26 * S, draw: (c: CanvasRenderingContext2D) => { c.translate(20 * S, 13 * S); c.scale(S, S); drawShell(c, v); } })),
+    ...[...visuals].map((v) => ({ key: `shell-${v}`, w: 40 * S, h: 26 * S, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`shell-${v}`), 0, 0, 40 * S, 26 * S); } })),
+    ...([['crate', 96, 96], ['chute', 160, 130], ['plane', 480, 150]] as const).map(([key, w, h]) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`gear-${key}`), 0, 0, w, h); } })),
+    ...Array.from({ length: BOOM_FRAMES }, (_, i) => ({ key: `boom-${i}`, w: 192, h: 192, draw: (c: CanvasRenderingContext2D) => { c.drawImage(boom, (i % 4) * 192, (i >> 2) * 192, 192, 192, 0, 0, 192, 192); } })),
   ].sort((a, b) => b.h - a.h);
-  const W = 1024;
+  const W = 2048;
   const tex = scene.textures.createCanvas('fx', W, 2048)!;
   const c = tex.getContext();
   let x = 2, y = 2, row = 0;
@@ -41,25 +38,28 @@ export function buildAtlas(scene: Phaser.Scene) {
   tex.refresh();
 }
 
+function add(scene: Phaser.Scene, key: string, make: () => HTMLImageElement | HTMLCanvasElement) {
+  if (scene.textures.exists(key)) return;
+  const s = make();
+  if (s instanceof HTMLImageElement) scene.textures.addImage(key, s); else scene.textures.addCanvas(key, s);
+}
 export const TANK_FRAMES = 4;
 export function buildTank(scene: Phaser.Scene, type: TankTypeId, paint: string) {
-  const S = TANK_SCALE, W = 96, H = 64, key = `${type}-${paint}`;
-  const base = (draw: (c: CanvasRenderingContext2D) => void) => (c: CanvasRenderingContext2D) => { c.translate((W / 2) * S, (H - 6) * S); c.scale(S, S); draw(c); };
-  for (let i = 0; i < TANK_FRAMES; i++) canvas(scene, `track-${type}-${i}`, W * S, H * S, base((c) => drawTracks(c, type, i / TANK_FRAMES)));
-  canvas(scene, `hull-${key}`, W * S, H * S, base((c) => drawHull(c, type, paint)));
-  canvas(scene, `turret-${key}`, W * S, H * S, base((c) => drawTurret(c, type, paint)));
-  canvas(scene, `barrel-${key}`, 52 * S, 16 * S, (c) => { c.translate(4 * S, 8 * S); c.scale(S, S); drawBarrel(c, type, paint); });
+  const key = `${type}-${paint}`;
+  for (let i = 0; i < TANK_FRAMES; i++) add(scene, `track-${type}-${i}`, () => art(`tank-${type}-track-${i}`));
+  for (const p of ['hull', 'turret', 'barrel'] as const) add(scene, `${p}-${key}`, () => tankPart(type, p, paint));
   return key;
 }
 export const allTankTypes = TANK_IDS;
 
 export function buildScene(scene: Phaser.Scene, map: MapId, low: boolean) {
-  const k = low ? 0.5 : 1;
-  const size: [number, number][] = [[1280, 800], [2048, 620], [2048, 560], [2048, 480]];
-  size.forEach(([w, h], i) => canvas(scene, `bg-${map}-${i}`, w * k, h * k, (c) => { c.scale(k, k); paintScene(c, map, i, w, h); }));
+  add(scene, `bg-${map}-0`, () => sheet(low ? 640 : 1280, low ? 400 : 800, (c) => paintSky(c, map, low ? 640 : 1280, low ? 400 : 800)));
+  for (const i of [1, 2, 3]) add(scene, `bg-${map}-${i}`, () => { const im = art(`land-${map}-${i}`); return low ? sheet(im.width / 2, im.height / 2, (c) => c.drawImage(im, 0, 0, im.width / 2, im.height / 2)) : im; });
+  for (let i = 0; i < 3; i++) add(scene, `cloud-${map}-${i}`, () => cloud(i, THEMES[map].cloud.tint));
 }
 export function buildProp(scene: Phaser.Scene, name: string, seed: number) {
-  const p = PROPS[name], key = `prop-${name}-${seed % 3}`;
-  canvas(scene, key, p.w * PROP_SCALE, p.h * PROP_SCALE, (c) => { c.scale(PROP_SCALE, PROP_SCALE); p.draw(c, seed % 3); });
+  const v = hasArt(`prop-${name}-${seed % 3}`) ? seed % 3 : 0, key = `prop-${name}-${v}`;
+  add(scene, key, () => art(key));
   return key;
 }
+export const propWidth = (name: string) => art(`prop-${name}-0`).width / PROP_SCALE;

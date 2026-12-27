@@ -7,7 +7,8 @@ packages/shared     dữ liệu: vũ khí, xe, vật phẩm, bản đồ, hằng
 packages/physics    đạn đạo, địa hình, di chuyển, số ngẫu nhiên có seed
 packages/game-engine  lớp Match: toàn bộ luật chơi và AI
 packages/protocol   kiểu sự kiện và schema Zod
-packages/assets     hình và âm thanh sinh bằng code
+packages/assets     màu bản đồ, biểu tượng, hạt hiệu ứng và âm thanh sinh bằng code
+art                 mô hình 3D (Blender Python); ảnh render nằm ở apps/web/src/art
 infra/              Dockerfile, Nginx
 ```
 

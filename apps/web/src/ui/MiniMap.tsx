@@ -2,13 +2,15 @@ import { useEffect, useRef, type PointerEvent as PE } from 'react';
 import { DISTANCE_UNIT, TEAM_COLORS } from '@tl/shared';
 import { battle } from '../game/BattleScene';
 import { useT } from '../i18n';
+import { rgb, THEMES } from '@tl/assets';
+import { useHud } from '../store';
 
 const TOP = 120; // the sky above this height is not worth the space
 /** The whole field at a glance: ground, tanks, last impact and what the camera sees. Tap to look there. */
 export function MiniMap() {
   const ref = useRef<HTMLCanvasElement>(null), far = useRef<HTMLElement>(null), { t } = useT();
   useEffect(() => {
-    const cv = ref.current!, c = cv.getContext('2d')!, ground = document.createElement('canvas'); let seen = -1;
+    const cv = ref.current!, c = cv.getContext('2d')!, ground = document.createElement('canvas'); let seen = -1; const tone = rgb(THEMES[useHud.getState().config?.map ?? 'GREEN_VALLEY'].terrain.soil);
     const draw = () => {
       const m = battle()?.overview(); if (!m) return;
       const k = Math.min(2, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * k), H = Math.round((W * (m.height - TOP)) / m.width);
@@ -16,7 +18,7 @@ export function MiniMap() {
       const s = W / m.width, X = (x: number) => x * s, Y = (y: number) => (y - TOP) * s;
       if (seen !== m.carves) {
         seen = m.carves; const g = ground.getContext('2d')!, img = g.createImageData(W, H), d = img.data;
-        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m.solid(Math.floor(x / s), Math.floor(y / s) + TOP)) { const i = (y * W + x) * 4, edge = !m.solid(Math.floor(x / s), Math.floor((y - 2 * k) / s) + TOP); d[i] = edge ? 190 : 214; d[i + 1] = edge ? 240 : 150; d[i + 2] = edge ? 96 : 88; d[i + 3] = 255; }
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m.solid(Math.floor(x / s), Math.floor(y / s) + TOP)) { const i = (y * W + x) * 4, edge = !m.solid(Math.floor(x / s), Math.floor((y - 2 * k) / s) + TOP); const v = edge ? 1.9 : 1; d[i] = tone[0] * v; d[i + 1] = tone[1] * v; d[i + 2] = tone[2] * v; d[i + 3] = 255; }
         g.putImageData(img, 0, 0);
       }
       c.clearRect(0, 0, W, H); c.drawImage(ground, 0, 0);

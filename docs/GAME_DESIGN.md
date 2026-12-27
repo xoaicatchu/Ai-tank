@@ -42,14 +42,14 @@ Bắt đầu 1200. K = 40 trong 20 trận đầu, 24 sau đó, 16 khi trên 2000
 ## Thêm xe tăng
 
 1. `packages/shared/src/tanks.ts`: thêm id và chỉ số.
-2. `packages/assets/src/tankArt.ts`: thêm hình thân, tháp, nòng.
+2. `art/tanks.py`: thêm mô hình thân, tháp, nòng, xích rồi render (xem `art/README.md`).
 3. Kỹ năng mới: thêm vào `SkillId`, xử lý trong `Match.useSkill`, thêm biểu tượng trong `iconArt.ts`.
 
 ## Thêm bản đồ
 
 1. `packages/shared/src/maps.ts`: trọng lực, gió, độ trơn, loại hiểm họa.
 2. `packages/physics/src/generate.ts`: dạng địa hình.
-3. `packages/assets/src/sceneryArt.ts`: màu và các lớp nền.
+3. `packages/assets/src/themes.ts`: màu trời, mây, thời tiết. `art/land.py` và `art/props.py`: núi, mặt đất, lớp cỏ.
 4. `pnpm test` tự kiểm tra vị trí xuất hiện của bản đồ mới.
 
 ## Nhịp trận và gió
@@ -79,4 +79,6 @@ Bấm Bay rồi ngắm và bắn như đạn thường: xe bay theo đúng đư�
 
 ## Phong cách hình ảnh
 
-Hoạt hình tròn trịa, sáng màu, viền nâu đậm: xe có phi công, đồi và nhà bo tròn, giao diện dạng viên kẹo. Font Baloo 2. Toàn bộ là hình tự vẽ bằng code, không lấy hình của Gunny.
+Mô hình 3D dựng bằng Blender rồi render thành ảnh: 6 xe tăng, 6 bản đồ (3 lớp núi, rừng, thành phố), mặt đất, lớp cỏ và tuyết, cây đá, đạn, máy bay, mây và khối lửa. Giao diện kính tối, viền sáng mảnh, màu vàng dành cho nút cần bấm, góc bo tròn. Font Exo 2. Mọi mô hình tự dựng bằng code trong `art/`, không lấy hình của Gunny.
+
+Mỗi phần sơn của xe được render hai lần, sơn đen và sơn xám. Phần chênh lệch là ánh sáng nhân với màu người chơi chọn, nên đổi sơn không cần render lại (`apps/web/src/game/art.ts`).

@@ -32,7 +32,7 @@ Bảng này sinh từ `packages/shared/src/weapons.ts` bằng `npx tsx scripts/w
 ## Thêm một loại đạn
 
 1. `packages/shared/src/weapons.ts`: thêm id vào `WeaponId` và một mục trong `WEAPONS`. Ghép `projectile` (tốc độ, gió, cản), `behavior` (cách bay) và `impact[]` (việc xảy ra khi chạm). Đa số đạn mới chỉ cần bước này để chạy đúng luật.
-2. `packages/assets/src/shellArt.ts` và `audio.ts`: hình viên đạn và âm thanh.
+2. `art/props.py` (nhóm shells) và `packages/assets/src/audio.ts`: hình viên đạn và âm thanh.
 3. `apps/web/src/game/fx.ts`: màu và lớp hiệu ứng nổ riêng, nếu muốn khác mặc định.
 4. Chỉ khi cần cách bay hoàn toàn mới: thêm một hàm trong `packages/game-engine/src/behaviors.ts` hoặc `impacts.ts`.
 5. Chạy `pnpm test`. Bộ test tự bắn mọi vũ khí trong `WEAPON_IDS`.

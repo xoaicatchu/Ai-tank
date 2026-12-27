@@ -14,7 +14,7 @@ import { TankView } from './tankView';
 import { TerrainView } from './terrainView';
 import { buildAtlas, SHELL_SCALE } from './textures';
 
-const FONT = '"Baloo 2", sans-serif';
+const FONT = '"Exo 2", sans-serif';
 /** time the power bar needs from empty to full */
 const CHARGE_SECONDS = 3.6;
 export const QUALITY: Record<Exclude<Quality, 'auto'>, { density: number; max: number; dpr: number; distort: boolean; low: boolean }> = {
@@ -436,7 +436,7 @@ export class BattleScene extends Phaser.Scene {
     g.fillStyle(0x0b1020, 0.2); g.beginPath(); g.moveTo(m.px, m.py); for (let a = 0; a <= 90; a += 5) { const [x, y] = pt(a, r0 + 12 * u); g.lineTo(x, y); } g.closePath(); g.fillPath();
     arc(0, 90, r0, 2 * u, 0x0b1020, 0.7); arc(0, 90, r0, 1.2 * u, 0xe6f1ff, 0.9);
     for (let a = 0; a <= 90; a += 5) { const big = a % 15 === 0, [x0, y0] = pt(a, r0), [x1, y1] = pt(a, r0 + (big ? 9 : 5) * u); g.lineStyle((big ? 1.8 : 1) * u, big ? 0xffffff : 0xbcd3ea, 0.95).lineBetween(x0, y0, x1, y1); }
-    [0, 30, 60, 90].forEach((a, i) => { const [x, y] = pt(a, r0 + 18 * u); const l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: '"Baloo 2"', fontSize: '24px', fontStyle: '600', color: '#ffffff', stroke: '#0b1020', strokeThickness: 6 }).setOrigin(0.5).setDepth(19)); l.setVisible(true).setPosition(x, y).setScale(0.46 * u); });
+    [0, 30, 60, 90].forEach((a, i) => { const [x, y] = pt(a, r0 + 18 * u); const l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: '"Exo 2"', fontSize: '24px', fontStyle: '600', color: '#ffffff', stroke: '#0b1020', strokeThickness: 6 }).setOrigin(0.5).setDepth(19)); l.setVisible(true).setPosition(x, y).setScale(0.46 * u); });
     if (h.last) { const [x0, y0] = pt(h.last.angle, r0 - 9 * u), [x1, y1] = pt(h.last.angle, r0 + 12 * u); g.lineStyle(2.4 * u, 0xfbbf24, 0.95).lineBetween(x0, y0, x1, y1); }
     const [nx, ny] = pt(h.angle, r0 + 1 * u); g.fillStyle(0xff8a1f).fillCircle(nx, ny, 5 * u).lineStyle(1.6 * u, 0xffffff).strokeCircle(nx, ny, 5 * u);
     const st = this.state.get(h.self!)!, w = h.flying ? { projectile: FLY_SPEC, count: 1, spreadDeg: 0 } : WEAPONS[h.weapon], full = h.flying || h.config?.mode === 'practice' || st.statuses.some((s) => s.kind === 'vision');

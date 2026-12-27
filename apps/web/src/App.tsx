@@ -40,6 +40,6 @@ export function App() {
 }
 function Battle({ session, play, again }: { session: Session; play: (s: Session) => void; again?: () => void }) {
   const ref = useRef<HTMLDivElement>(null), ready = useHud((s) => s.ready), result = useHud((s) => s.result), { t } = useT();
-  useEffect(() => { let on = true; void Promise.all([document.fonts.load('800 20px "Baloo 2"'), document.fonts.load('600 20px "Baloo 2"')]).catch(() => {}).then(() => { if (on) startBattle(ref.current!, session, () => {}); }); return () => { on = false; stopBattle(); }; }, [session]);
+  useEffect(() => { let on = true; void Promise.all([document.fonts.load('800 20px "Exo 2"'), document.fonts.load('600 20px "Exo 2"')]).catch(() => {}).then(() => { if (on) startBattle(ref.current!, session, () => {}); }); return () => { on = false; stopBattle(); }; }, [session]);
   return <div className="battle absolute inset-0"><div ref={ref} className="absolute inset-0" />{ready ? <Hud /> : <div className="stencil absolute inset-0 grid place-items-center text-2xl">{t('loading')}</div>}{result && <Result session={session} play={play} again={again} />}</div>;
 }

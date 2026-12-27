@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ITEM_IDS, ITEMS, LOADOUT_SIZE, MAP_IDS, MAPS, MODES, PAINTS, rankName, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type BotLevel, type GameMode, type MapId } from '@tl/shared';
 import type { MatchResult, RoomSettings } from '@tl/protocol';
-import { paintScene } from '@tl/assets';
+import { paintMap } from '../game/art';
 import { hotseat, practice, ReplaySession, vsAi, type Session } from '../game/session';
 import { errText, useT, type Key } from '../i18n';
 import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
@@ -24,11 +24,11 @@ export function Home() {
         <Btn onClick={need(() => void queue.join('1v1', true))}><Icon n="crown" />{t('ranked')}</Btn><Btn onClick={() => go('solo')}>{t('solo')}</Btn>
         <Btn onClick={need(() => go('create'))}>{t('create')}</Btn><Btn onClick={need(() => go('join'))}>{t('join')}</Btn></>}</nav>
       <nav className="grid w-[min(210px,26vw)] gap-2">{(OFFLINE_BUILD ? (['garage', 'arsenal'] as const) : (['garage', 'arsenal', 'leaderboard', 'history'] as const)).map((k) => <Btn key={k} className="btn-ghost !justify-start" onClick={() => go(k)}>{t(k)}</Btn>)}</nav></div>
-    {!online && !OFFLINE_BUILD && <p className="pointer-events-none absolute left-1/2 top-[calc(12px+var(--st))] max-w-[34vw] -translate-x-1/2 text-center text-sm font-semibold text-amber [text-shadow:0_1px_2px_#0f3a6e]" role="status">{t('offline')}</p>}
+    {!online && !OFFLINE_BUILD && <p className="pointer-events-none absolute left-1/2 top-[calc(12px+var(--st))] max-w-[34vw] -translate-x-1/2 text-center text-sm font-semibold text-amber [text-shadow:0_1px_2px_#070d1a]" role="status">{t('offline')}</p>}
   </div></>;
 }
 
-const MapPic = ({ id, w }: { id: MapId; w: number }) => <Paint w={w} h={w * 0.5} deps={[id, w]} draw={(c) => { const k = w / 1280; c.scale(k, k); for (let i = 0; i < 4; i++) { const o = document.createElement('canvas'); o.width = i ? 1400 : 1280; o.height = i ? 460 : 640; paintScene(o.getContext('2d')!, id, i, o.width, o.height); c.drawImage(o, 0, i ? 160 + i * 25 : 0); } }} />;
+const MapPic = ({ id, w }: { id: MapId; w: number }) => <Paint w={w} h={w * 0.56} deps={[id, w]} draw={(c) => { c.imageSmoothingQuality = 'high'; paintMap(c, id, w, w * 0.56, id === 'VOLCANO_ISLAND' ? 0.32 : 0.1); }} />;
 export function MapPicker({ value, onChange, disabled, random = true }: { value: MapId | 'RANDOM'; onChange: (m: MapId | 'RANDOM') => void; disabled?: boolean; random?: boolean }) {
   const { t, l } = useT();
   return <div className="grid grid-cols-6 gap-1.5 sm:gap-2" role="radiogroup" aria-label={t('map')}>{MAP_IDS.map((m) => <button key={m} type="button" role="radio" aria-checked={value === m} disabled={disabled} title={l(MAPS[m].desc)} className={`cut relative text-left ${value === m ? 'bg-amber p-[3px]' : 'bg-seam p-px'} ${disabled && value !== m ? 'opacity-40' : ''}`} onClick={() => onChange(random && value === m ? 'RANDOM' : m)}><div className="cut overflow-hidden bg-hull [&_canvas]:!h-auto [&_canvas]:!w-full"><MapPic id={m} w={220} /><div className={`truncate px-2 py-0.5 text-xs font-bold sm:text-sm ${value === m ? 'text-amber' : ''}`}>{l(MAPS[m].name)}</div></div></button>)}{random && value === 'RANDOM' && <p className="col-span-full text-sm font-semibold text-amber">{t('map')}: {t('random')}</p>}</div>;
@@ -48,7 +48,7 @@ export function Garage() {
     <div data-scroll className="cut panel flex w-[min(390px,42vw)] flex-col gap-2 overflow-y-auto p-3"><div className="grid grid-cols-3 gap-1.5">{TANK_IDS.map((id) => <button key={id} type="button" aria-pressed={p.tank === id} className={`btn flex-col !gap-0 !px-1 !py-1 ${p.tank === id ? 'btn-on' : 'btn-ghost'}`} onClick={() => p.set({ tank: id })}><TankPic type={id} paint={p.paints[id]} w={window.innerHeight < 520 ? 58 : 76} /><span className="text-sm leading-tight">{TANKS[id].name}</span></button>)}</div>
       <div><h2 className="stencil text-2xl leading-none">{d.name} <span className="font-sans text-base font-semibold text-amber">{l(d.role)}</span></h2><p className="text-sm text-steel">{l(d.desc)}</p></div>
       <div className="grid gap-1"><Bar k={`${t('hp')} ${d.hp}`} v={d.hp / 1300} /><Bar k={`${t('armor')} ${Math.round(d.armor * 100)}%`} v={d.armor / 0.18} /><Bar k={t('speed')} v={d.speed / 135} /></div>
-      <div className="cut flex gap-3 bg-[#0f3a6e] p-2"><span className="text-volt"><SkillIcon id={d.skill.id} className="h-8 w-8 fill-current" /></span><div className="text-sm"><b>{l(d.skill.name)}</b><p className="text-steel">{l(d.skill.desc)} {t('cooldown')} {d.skill.cooldown} {t('rounds')}.</p></div></div></div></div></>;
+      <div className="cut flex gap-3 bg-[#070d1a] p-2"><span className="text-volt"><SkillIcon id={d.skill.id} className="h-8 w-8 fill-current" /></span><div className="text-sm"><b>{l(d.skill.name)}</b><p className="text-steel">{l(d.skill.desc)} {t('cooldown')} {d.skill.cooldown} {t('rounds')}.</p></div></div></div></div></>;
 }
 
 export function Arsenal() {
@@ -80,7 +80,7 @@ export function Queue() {
 export function Leaderboard() {
   const { t, l } = useT(), [rows, set] = useState<Me[] | null>(null), me = useApp((s) => s.userId);
   useEffect(() => { void api<Me[]>('/leaderboard').then(set).catch(() => set([])); }, []);
-  return <Page title={t('leaderboard')}>{rows && !rows.length ? <p className="text-steel">{t('empty')}</p> : <ol className="grid gap-1">{rows?.map((r, i) => <li key={r.id} className={`cut flex items-center gap-4 px-4 py-2 ${r.id === me ? 'bg-[#ffffff4d]' : 'panel'}`}><span className={`num stencil w-10 text-2xl ${i < 3 ? 'text-amber' : 'text-steel'}`}>{i + 1}</span><b className="flex-1 truncate">{r.name}</b><span className="hidden text-steel sm:block">{l(rankName(r.elo))}</span><span className="num text-steel">{r.wins}/{r.games}</span><b className="num w-14 text-right text-lg">{r.elo}</b></li>)}</ol>}</Page>;
+  return <Page title={t('leaderboard')}>{rows && !rows.length ? <p className="text-steel">{t('empty')}</p> : <ol className="grid gap-1">{rows?.map((r, i) => <li key={r.id} className={`cut flex items-center gap-4 px-4 py-2 ${r.id === me ? 'bg-[#ffc94d2e]' : 'panel'}`}><span className={`num stencil w-10 text-2xl ${i < 3 ? 'text-amber' : 'text-steel'}`}>{i + 1}</span><b className="flex-1 truncate">{r.name}</b><span className="hidden text-steel sm:block">{l(rankName(r.elo))}</span><span className="num text-steel">{r.wins}/{r.games}</span><b className="num w-14 text-right text-lg">{r.elo}</b></li>)}</ol>}</Page>;
 }
 interface Hist { id: string; map: MapId; mode: string; ranked: boolean; at: string; won: boolean; eloDelta: number; damage: number; kills: number; hasReplay: boolean; players: MatchResult['players'] }
 export function History({ play }: { play: Play }) {

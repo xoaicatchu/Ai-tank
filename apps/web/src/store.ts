@@ -18,7 +18,7 @@ export const usePrefs = create<Prefs>()(persist((set) => ({
   reduceFlash: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, fireMode: 'hold',
   name: randomName(), tank: 'RANGER', paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'], loadout: [...DEFAULT_LOADOUT],
   set: (p) => set(p),
-}), { name: 'tl-prefs', version: 2, migrate: (old) => ({ ...(old as Prefs), paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'] }) }));
+}), { name: 'tl-prefs', version: 3, migrate: (old) => ({ ...(old as Prefs), paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'] }) }));
 export const myLoadout = (): Loadout => { const p = usePrefs.getState(); return { type: p.tank, paint: p.paints[p.tank], loadout: p.loadout }; };
 
 export type Screen = 'home' | 'garage' | 'arsenal' | 'solo' | 'room' | 'join' | 'create' | 'queue' | 'leaderboard' | 'history' | 'settings' | 'battle';

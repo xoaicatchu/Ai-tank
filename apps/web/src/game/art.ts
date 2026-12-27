@@ -1,0 +1,86 @@
+import { hexNum, THEMES } from '@tl/assets';
+import type { MapId, TankTypeId } from '@tl/shared';
+
+/** Pictures rendered from the 3D models in /art. They are all loaded once, before the first screen. */
+const urls = Object.fromEntries(Object.entries(import.meta.glob('../art/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>).map(([p, u]) => [p.slice(p.lastIndexOf('/') + 1, -5), u]));
+const images = new Map<string, HTMLImageElement>();
+export async function loadArt(onProgress: (part: number) => void) {
+  const names = Object.keys(urls); let done = 0;
+  await Promise.all(names.map(async (n) => {
+    for (let go = 0; ; go++) try { const i = new Image(); i.src = urls[n]; await i.decode(); images.set(n, i); break; } catch (e) { if (go === 2) throw e; await new Promise((r) => setTimeout(r, 400 * (go + 1))); }
+    onProgress(++done / names.length);
+  }));
+}
+export const hasArt = (name: string) => images.has(name);
+export function art(name: string) { const i = images.get(name); if (!i) throw new Error(`missing picture ${name}`); return i; }
+
+export function sheet(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) { const o = document.createElement('canvas'); o.width = Math.max(1, Math.round(w)); o.height = Math.max(1, Math.round(h)); draw(o.getContext('2d', { willReadFrequently: false })!); return o; }
+export function pixels(name: string) { const i = art(name), o = document.createElement('canvas'); o.width = i.width; o.height = i.height; const c = o.getContext('2d', { willReadFrequently: true })!; c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height); }
+
+const LIN = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+/** Linear light 0..4 back to a screen value, with a soft shoulder so highlights do not clip. */
+const OUT = Uint8ClampedArray.from({ length: 4097 }, (_, i) => { let v = i / 1024; if (v > 0.7) v = 0.7 + 0.3 * Math.tanh((v - 0.7) / 0.3); return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); });
+const painted = new Map<string, HTMLCanvasElement>();
+/**
+ * A painted part. It was rendered once with black and once with mid grey paint, so the
+ * difference is exactly the light that the player's own colour has to multiply.
+ */
+export function tankPart(type: TankTypeId, part: 'hull' | 'turret' | 'barrel' | 'hero', paint: string) {
+  const key = `${type}-${part}-${paint}`; let o = painted.get(key);
+  if (o) return o;
+  const a = pixels(`tank-${type}-${part}-a`), b = pixels(`tank-${type}-${part}-b`), n = hexNum(paint), p = [LIN[(n >> 16) & 255], LIN[(n >> 8) & 255], LIN[n & 255]], A = a.data, B = b.data;
+  for (let i = 0; i < A.length; i += 4) { if (!B[i + 3]) continue; for (let k = 0; k < 3; k++) { const v = LIN[A[i + k]], d = LIN[B[i + k]] - v; A[i + k] = OUT[Math.min(4096, ((v + (d > 0 ? d * 2 * p[k] : 0)) * 2 * 1024) | 0)]; } A[i + 3] = B[i + 3]; }
+  o = sheet(a.width, a.height, (c) => c.putImageData(a, 0, 0));
+  if (painted.size > 80) painted.delete(painted.keys().next().value!);
+  painted.set(key, o); return o;
+}
+
+// ---------------------------------------------------------------- sky and map pictures
+const rnd = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+function glow(c: CanvasRenderingContext2D, x: number, y: number, r: number, stops: [number, string][]) { const g = c.createRadialGradient(x, y, 0, x, y, r); for (const [k, s] of stops) g.addColorStop(k, s); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+function stars(c: CanvasRenderingContext2D, w: number, h: number, n: number, r: () => number) { for (let i = 0; i < n; i++) { const m = r() ** 6; c.fillStyle = `rgba(${200 + r() * 55 | 0},${215 + r() * 40 | 0},255,${0.25 + 0.75 * m + r() * 0.2})`; const q = 0.5 + m * 1.5; c.beginPath(); c.arc(r() * w, r() * h, q, 0, 7); c.fill(); } }
+export function paintSky(c: CanvasRenderingContext2D, map: MapId, w: number, h: number) {
+  const t = THEMES[map], r = rnd(map.length * 97), g = c.createLinearGradient(0, 0, 0, h); for (const [k, s] of t.sky) g.addColorStop(k, s); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.save(); c.globalCompositeOperation = 'lighter';
+  const sun = (x: number, y: number, s: number, core: string, halo: string) => { glow(c, w * x, h * y, h * s * 7, [[0, `rgba(${halo},.55)`], [0.25, `rgba(${halo},.2)`], [1, `rgba(${halo},0)`]]); glow(c, w * x, h * y, h * s, [[0, core], [0.42, core], [0.6, `rgba(${halo},.5)`], [1, `rgba(${halo},0)`]]); };
+  if (map === 'GREEN_VALLEY') sun(0.76, 0.17, 0.075, '#fffdf2', '255,240,200');
+  if (map === 'DESERT_WAR') sun(0.3, 0.26, 0.09, '#fff6dd', '255,214,150');
+  if (map === 'DESTROYED_CITY') sun(0.64, 0.42, 0.085, '#ffe9c8', '255,176,110');
+  if (map === 'VOLCANO_ISLAND') glow(c, w * 0.52, h * 0.62, h * 0.75, [[0, 'rgba(255,120,40,.5)'], [0.4, 'rgba(255,80,20,.2)'], [1, 'rgba(255,60,0,0)']]);
+  if (map === 'FROZEN_MOUNTAIN') {
+    stars(c, w, h * 0.5, 160, r);
+    // aurora: three folded curtains built from thin vertical streaks
+    for (let b = 0; b < 3; b++) for (let x = 0; x < w; x += 2) { const u = x / w, y = h * (0.2 + b * 0.05 + 0.07 * Math.sin(u * 7 + b * 2) + 0.03 * Math.sin(u * 19 + b)), q = h * (0.2 + 0.06 * Math.sin(u * 23 + b)), a = 0.1 * (0.55 + 0.45 * Math.sin(u * 31 + b * 3)) * (0.7 + 0.3 * Math.sin(u * 140)); const s = c.createLinearGradient(0, y - q, 0, y + h * 0.05); s.addColorStop(0, 'rgba(90,120,255,0)'); s.addColorStop(0.6, `rgba(60,230,190,${a})`); s.addColorStop(1, 'rgba(120,255,190,0)'); c.fillStyle = s; c.fillRect(x, y - q, 2, q + h * 0.05); }
+  }
+  if (map === 'MOON_BASE') {
+    for (let i = 0; i < 60; i++) { const x = r() * w, y = h * 0.42 - (x - w / 2) * 0.32 + (r() - 0.5) * h * 0.2, q = h * (0.06 + r() * 0.16); glow(c, x, y, q, [[0, `rgba(${90 + r() * 80 | 0},${90 + r() * 40 | 0},200,.055)`], [1, 'rgba(60,60,160,0)']]); }
+    stars(c, w, h, 1100, r);
+  }
+  c.restore();
+  if (map === 'MOON_BASE') earth(c, w * 0.7, h * 0.24, h * 0.12);
+}
+function earth(c: CanvasRenderingContext2D, x: number, y: number, R: number) {
+  const n = Math.ceil(R * 2), o = document.createElement('canvas'); o.width = o.height = n; const q = o.getContext('2d')!, d = q.createImageData(n, n), r = rnd(5), G = 64, lat = Float32Array.from({ length: G * G }, r);
+  const v = (a: number, b: number) => { const i = Math.floor(a), j = Math.floor(b), s = (k: number) => k * k * (3 - 2 * k), u = s(a - i), w = s(b - j), g = (p: number, t: number) => lat[(t & 63) * G + (p & 63)]; return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - w) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * w; };
+  const f = (a: number, b: number) => v(a, b) * 0.5 + v(a * 2, b * 2) * 0.25 + v(a * 4, b * 4) * 0.13 + v(a * 8, b * 8) * 0.08 + v(a * 16, b * 16) * 0.04;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const X = (i - R) / R, Y = (j - R) / R, k = X * X + Y * Y, e = (j * n + i) * 4; if (k > 1) continue;
+    const Z = Math.sqrt(1 - k), lon = Math.atan2(X, Z) * 2.2 + 3, la = Math.asin(Y) * 2.6 + 9, land = f(lon + 20, la) > 0.53, cl = Math.max(0, f(lon * 2 + f(lon, la) * 2, la * 2.6) - 0.5) * 4.4, L = Math.max(0.02, -X * 0.62 - Y * 0.42 + Z * 0.66), rim = (1 - Z) ** 3;
+    const base = land ? [70, 105, 55] : [16, 52, 118]; for (let m = 0; m < 3; m++) { const col = base[m] + (245 - base[m]) * Math.min(1, cl); d.data[e + m] = col * L * 1.25 + [70, 140, 255][m] * rim * (0.35 + L); }
+    d.data[e + 3] = 255 * Math.min(1, (1 - Math.sqrt(k)) * R);
+  }
+  q.putImageData(d, 0, 0); c.save(); c.globalCompositeOperation = 'lighter'; glow(c, x, y, R * 1.35, [[0.7, 'rgba(80,150,255,.45)'], [1, 'rgba(60,120,255,0)']]); c.restore(); c.drawImage(o, x - R, y - R, R * 2, R * 2);
+}
+
+/** Share of the view height: where each range stands and how tall it is. Used by the battle and by every map picture. */
+export const RANGES = [{ par: 0.06, base: 0.86, hgt: 0.62, zi: 0.1 }, { par: 0.16, base: 0.96, hgt: 0.56, zi: 0.2 }, { par: 0.34, base: 1.06, hgt: 0.48, zi: 0.36 }];
+export function paintMap(c: CanvasRenderingContext2D, map: MapId, w: number, h: number, off = 0.1) {
+  const m = map; paintSky(c, m, w, h); const th = THEMES[m], r = rnd(9);
+  c.save(); c.globalAlpha = th.cloud.alpha; for (let i = 0; i < th.cloud.count; i++) { const im = cloud(i % 3, th.cloud.tint), s = (h * (0.16 + r() * 0.2)) / im.height; c.drawImage(im, r() * w * 1.1 - w * 0.1, h * (0.02 + r() * 0.28), im.width * s, im.height * s); } c.restore();
+  RANGES.forEach((q, i) => { const im = art(`land-${m}-${i + 1}`), H = h * q.hgt, W = (im.width / im.height) * H, y = h * q.base - H + h * 0.06; for (let x = -((off * (i + 1) * W) % W); x < w; x += W) c.drawImage(im, x, y, W + 1, H); });
+}
+const clouds = new Map<string, HTMLCanvasElement>();
+export function cloud(i: number, tint: string) {
+  const k = `${i}${tint}`; let o = clouds.get(k); if (o) return o;
+  const im = art(`cloud-${i}`); o = sheet(im.width, im.height, (c) => { c.drawImage(im, 0, 0); c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(0, 0, im.width, im.height); c.globalCompositeOperation = 'destination-in'; c.drawImage(im, 0, 0); }); clouds.set(k, o); return o;
+}

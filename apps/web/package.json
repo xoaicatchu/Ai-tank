@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@fontsource/baloo-2": "^6.0.1",
+    "@fontsource/exo-2": "^6.0.1",
     "@tl/assets": "workspace:*",
     "@tl/game-engine": "workspace:*",
     "@tl/physics": "workspace:*",

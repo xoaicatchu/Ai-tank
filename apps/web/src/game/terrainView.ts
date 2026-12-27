@@ -1,9 +1,14 @@
 import Phaser from 'phaser';
 import { rgb, THEMES } from '@tl/assets';
+import { art, pixels } from './art';
 import type { MapId } from '@tl/shared';
 import { noise2, type CarveOp, type Rect, type Terrain } from '@tl/physics';
 
 const C = 256, PAD = 1;
+/** The rendered strip of grass, snow or dust: its height, and how much of it stands above the ground. */
+const CAP = 48, AIR = 16;
+const TILE: Record<MapId, string> = { GREEN_VALLEY: 'GREEN', DESERT_WAR: 'DESERT', FROZEN_MOUNTAIN: 'FROZEN', VOLCANO_ISLAND: 'VOLCANO', DESTROYED_CITY: 'CITY', MOON_BASE: 'MOON' };
+const GAIN: Partial<Record<MapId, number>> = { VOLCANO_ISLAND: 1.35, DESTROYED_CITY: 1.1 };
 const N = 256;
 let noiseTile: Uint8Array | null = null, coarseTile: Float32Array | null = null;
 const CN = N * 4;
@@ -46,6 +51,7 @@ export class TerrainView {
   private edge: Uint8Array; // distance to open air in any direction, for shading
   private depth: Uint8Array; // depth below the original surface, fixed at creation
   private burn: Uint8Array;
+  private air: Uint8Array; // how far below this empty cell the original surface lies, up to AIR
   private pal;
   private t: Terrain;
   constructor(private scene: Phaser.Scene, terrain: Terrain, map: MapId, pristine: Terrain) {
@@ -55,9 +61,11 @@ export class TerrainView {
     this.depth = new Uint8Array(w * h); this.edge = distance(pristine.mask, w, h);
     this.burn = new Uint8Array(w * h);
     for (let x = 0; x < w; x++) { let d = 0; for (let y = 0, i = x; y < h; y++, i += w) { if (pristine.mask[i]) { d = Math.min(255, d + 1); this.depth[i] = d; } else d = 0; } }
-    const p = THEMES[map].terrain;
-    const two = (a: [string, string]) => [rgb(a[0]), rgb(a[1])] as const;
-    this.pal = { cap: rgb(p.cap), capL: rgb(p.capLight), capDepth: p.capDepth, mats: [two(p.soil), two(p.soil), two(p.rock), two(p.struct), two(p.ice)], burn: rgb(p.burn), light: rgb(THEMES[map].light), lava: map === 'VOLCANO_ISLAND' };
+    this.air = new Uint8Array(w * h);
+    for (let y = 1, i = w; y < h; y++) for (let x = 0; x < w; x++, i++) if (this.depth[i] === 1) for (let k = 1; k <= Math.min(AIR, y) && !pristine.mask[i - k * w]; k++) this.air[i - k * w] = k;
+    const p = THEMES[map].terrain, tile = (n: string) => pixels(`tile-${n}`).data, g = TILE[map], soil = tile(`${g}_soil`);
+    const cap = document.createElement('canvas'); cap.width = 512; cap.height = CAP; const cc = cap.getContext('2d', { willReadFrequently: true })!; cc.imageSmoothingQuality = 'high'; cc.drawImage(art(`cap-${map}`), 0, 0, 512, CAP);
+    this.pal = { cap: cc.getImageData(0, 0, 512, CAP).data, tiles: [soil, soil, tile(`${g}_rock`), tile('brick'), tile('ice')], gain: GAIN[map] ?? 1, burn: rgb(p.burn), lava: map === 'VOLCANO_ISLAND' };
     this.repaint({ x: 0, y: 0, w, h });
   }
   destroy() { for (const c of this.chunks) if (c) { c.img.destroy(); this.scene.textures.remove(c.tex); } this.chunks = []; }
@@ -78,7 +86,7 @@ export class TerrainView {
       const i = y * w + x;
       this.burn[i] = Math.max(this.burn[i], Math.min(1, v) * (op.k === 'dig' ? 110 : op.k === 'ice' ? 1 : 235));
     }
-    this.repaint({ x: x0 - 10, y: y0 - 10, w: x1 - x0 + 20, h: y1 - y0 + 20 });
+    this.repaint({ x: x0 - 10, y: y0 - 10 - AIR, w: x1 - x0 + 20, h: y1 - y0 + 20 + AIR });
   }
 
   private repaint(r: Rect) {
@@ -97,7 +105,7 @@ export class TerrainView {
     const { mask, width: W, height: H } = this.t;
     if (!ch) {
       let any = false;
-      for (let y = Math.max(0, y0); y < Math.min(H, y0 + h) && !any; y += 1) for (let x = Math.max(0, x0); x < Math.min(W, x0 + w); x++) if (mask[y * W + x]) { any = true; break; }
+      for (let y = Math.max(0, y0); y < Math.min(H, y0 + h) && !any; y += 1) for (let x = Math.max(0, x0); x < Math.min(W, x0 + w); x++) if (mask[y * W + x] || this.air[y * W + x]) { any = true; break; }
       if (!any) return;
       const key = `chunk-${idx}`;
       if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
@@ -114,30 +122,26 @@ export class TerrainView {
       const m = mask[y * W + x];
       // 3x3 coverage gives anti-aliased rims
       const cover = (at(x, y) ? 2 : 0) + (at(x - 1, y) ? 1 : 0) + (at(x + 1, y) ? 1 : 0) + (at(x, y - 1) ? 1 : 0) + (at(x, y + 1) ? 1 : 0);
-      if (!cover || (!m && cover < 2)) continue;
-      const mi = y * W + x, mat = m || at(x, y + 1) || at(x + 1, y) || at(x - 1, y) || 1;
-      const n = nz[(y & 255) * N + (x & 255)] / 255, n2 = big[(y & (CN - 1)) * CN + (x & (CN - 1))];
-      const d = this.depth[mi] || 1;
-      const [a, b] = pal.mats[mat];
-      let k = (this.edge[mi] / 255) * 0.9 + (n2 - 0.5) * 0.12;
-      k = k < 0 ? 0 : k > 1 ? 1 : k;
-      let R = a[0] + (b[0] - a[0]) * k, G = a[1] + (b[1] - a[1]) * k, B = a[2] + (b[2] - a[2]) * k;
-      // smooth cartoon ground: broad soft patches and a few round pebbles, no cracks
-      let lum = 0.97 + (n - 0.5) * 0.07 + (n2 > 0.58 ? 0.07 : n2 < 0.4 ? -0.05 : 0);
-      if (mat === 1 || mat === 2) {
-        // roughly one cell in three holds a pebble, each with its own place and size
-        const gx = Math.floor(x / 110), gy = Math.floor(y / 86), h = Math.imul(gx * 374761 + gy * 668265 + 7, 1274126177) >>> 0;
-        if (h % 5 < 2) { const px = x - gx * 110 - 26 - ((h >>> 8) % 58), py = y - gy * 86 - 20 - ((h >>> 15) % 46), z = 6 + ((h >>> 22) % 9), q = (px * px * 0.55 + py * py) / (z * z); if (q < 0.72) lum *= py < -z * 0.3 ? 1.2 : 1.1; else if (q < 1) lum *= 0.86; }
+      const mi = y * W + x;
+      if (!m) {
+        // blades, snow and rubble that stand above the untouched surface
+        const up = this.air[mi];
+        if (up && mask[mi + up * W] && mask[mi + up * W] !== 3 && this.burn[mi + up * W] < 90) { const q = ((AIR - up) * 512 + (x & 511)) * 4, a = pal.cap[q + 3]; if (a > cover * 38) { out[o] = pal.cap[q]; out[o + 1] = pal.cap[q + 1]; out[o + 2] = pal.cap[q + 2]; out[o + 3] = a; continue; } }
       }
-      else if (mat === 3) { if (y % 15 < 2 || (x + (Math.floor(y / 15) & 1) * 14) % 28 < 2) lum *= 0.86; }
-      else if (mat === 4) { if (((x * 2 + y + (n2 * 60)) & 63) < 5) lum *= 1.12; }
-      const burnt = this.burn[mi];
-      // turf with a scalloped lower edge
-      const hem = pal.capDepth + Math.abs(Math.sin(x * 0.115)) * 7 - 3, capped = mat !== 3 && d < hem && burnt < 60;
-      if (capped) { const q = d < 7 ? 0 : d < 9 ? (d - 7) / 2 : 1; R = pal.capL[0] + (pal.cap[0] - pal.capL[0]) * q; G = pal.capL[1] + (pal.cap[1] - pal.capL[1]) * q; B = pal.capL[2] + (pal.cap[2] - pal.capL[2]) * q; lum = d > hem - 2 ? 0.82 : 1; }
-      // one soft, dark outline around everything, light just inside the top
-      if (!at(x, y - 2) || !at(x, y + 2) || !at(x - 2, y) || !at(x + 2, y)) lum *= 0.5; else if (!at(x, y - 6)) lum *= 1.12; else if (!at(x, y + 9)) lum *= 0.82;
-      R *= lum; G *= lum; B *= lum;
+      if (!cover || (!m && cover < 2)) continue;
+      const mat = m || at(x, y + 1) || at(x + 1, y) || at(x - 1, y) || 1;
+      const n = nz[(y & 255) * N + (x & 255)] / 255, n2 = big[(y & (CN - 1)) * CN + (x & (CN - 1))];
+      const d = this.depth[mi] || 1, burnt = this.burn[mi], T = pal.tiles[mat], e = this.edge[mi] / 255;
+      // the tile is read at two scales so that its repeat does not show
+      const p1 = ((y & 511) * 512 + (x & 511)) * 4, p2 = ((((y >> 1) + 197) & 511) * 512 + (((x >> 1) + 311) & 511)) * 4, f = mat === 3 ? 1 : 0.72, q2 = 1 - f;
+      // light falls off towards the heart of the hill, with broad soft patches
+      let lum = pal.gain * (1.12 - e * 0.5) * (0.9 + (n2 - 0.5) * 0.55) * (0.96 + n * 0.08);
+      // open edges: a lit lip on top, contact shadow under overhangs and at the sides
+      if (!at(x, y - 1)) lum *= 1.5; else if (!at(x, y - 3)) lum *= 1.24;
+      if (!at(x, y + 4)) lum *= !at(x, y + 2) ? 0.5 : 0.7; else if (!at(x - 2, y) || !at(x + 2, y)) lum *= 0.72; else if (!at(x - 5, y) || !at(x + 5, y)) lum *= 0.88;
+      if (mat !== 3 && d < 44) lum *= 0.55 + 0.45 * (d / 44); // shade under the turf
+      let R = (T[p1] * f + T[p2] * q2) * lum, G = (T[p1 + 1] * f + T[p2 + 1] * q2) * lum, B = (T[p1 + 2] * f + T[p2 + 2] * q2) * lum;
+      if (mat !== 3 && d <= CAP - AIR && this.depth[mi]) { const o2 = ((AIR + d - 1) * 512 + (x & 511)) * 4, a = (pal.cap[o2 + 3] / 255) * (burnt < 200 ? 1 - burnt / 200 : 0); R += (pal.cap[o2] - R) * a; G += (pal.cap[o2 + 1] - G) * a; B += (pal.cap[o2 + 2] - B) * a; }
       if (burnt) { const q = (burnt / 255) * 0.62; R += (pal.burn[0] - R) * q; G += (pal.burn[1] - G) * q; B += (pal.burn[2] - B) * q; }
       else if (pal.lava && mat === 2 && y > H * 0.8) {
         // glowing veins that widen towards the lava sea
