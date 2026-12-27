@@ -6,3 +6,4 @@ test-results
 playwright-report
 .DS_Store
 apps/web/dev-dist
+apps/web/dist-offline

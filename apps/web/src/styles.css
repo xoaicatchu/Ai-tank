@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @theme { --breakpoint-sm: initial; }
 /* roomy = not a phone held sideways */
-@custom-variant sm (@media (min-width: 640px) and (min-height: 520px));
+@custom-variant sm (@media (min-width: 900px) and (min-height: 520px));
 @theme {
   --color-hull: #0b1426; --color-deck: #13233d; --color-plate: #1d3354; --color-seam: #35527c; --color-steel: #9db2c9; --color-chalk: #eef4fb;
   --color-amber: #ffb020; --color-ember: #f0641e; --color-ok: #4ade80; --color-alarm: #f8485e; --color-volt: #3fd6f5;

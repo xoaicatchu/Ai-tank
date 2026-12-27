@@ -13,8 +13,11 @@ export let onMatch: (s: Session) => void = () => {};
 export const setOnMatch = (f: typeof onMatch) => { onMatch = f; };
 export const serverNow = () => Date.now() + offset;
 
+/** Build without a server: practice, bots and same-screen play only. */
+export const OFFLINE_BUILD = import.meta.env.VITE_OFFLINE === '1';
 const TOKEN = 'tl-token';
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  if (OFFLINE_BUILD) throw new Error('OFFLINE');
   const token = localStorage.getItem(TOKEN);
   const r = await fetch(`/api${path}`, { method: init.method ?? 'GET', headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: init.body ? JSON.stringify(init.body) : undefined });
   const j = await r.json().catch(() => ({}));
@@ -39,7 +42,7 @@ export function logout() { localStorage.removeItem(TOKEN); useApp.getState().pat
 function reconnect() { socket?.disconnect(); socket = null; void connect(); }
 
 export async function connect() {
-  if (socket) return;
+  if (socket || OFFLINE_BUILD) return;
   let token: string;
   try { token = await ensureToken(); } catch { useApp.getState().patch({ online: false }); setTimeout(() => void connect(), 4000); return; }
   if (socket) return;

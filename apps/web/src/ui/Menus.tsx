@@ -4,7 +4,7 @@ import type { MatchResult, RoomSettings } from '@tl/protocol';
 import { paintScene } from '@tl/assets';
 import { hotseat, practice, ReplaySession, vsAi, type Session } from '../game/session';
 import { errText, useT, type Key } from '../i18n';
-import { account, api, fetchReplay, logout, queue, rooms, type Me } from '../net/client';
+import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
 import { useApp, usePrefs, type Quality } from '../store';
 import { Btn, Choice, Icon, ItemIcon, Page, Paint, Row, ShellPic, SkillIcon, TankPic, Toggle } from './bits';
 import { HangarScene } from './Garage';
@@ -20,11 +20,11 @@ export function Home() {
       <div className="cut panel flex items-center gap-3 px-3 py-1.5"><div className="text-right leading-tight"><input aria-label={t('name')} className="w-[150px] bg-transparent text-right text-base font-bold" value={p.name} maxLength={18} onChange={(e) => p.set({ name: e.target.value })} onBlur={() => { if (p.name.trim()) void api('/me', { method: 'PATCH', body: { name: p.name.trim() } }).catch(() => {}); }} /><div className="num text-sm text-steel">{l(rankName(elo))}, <b className="text-amber">{elo}</b> Elo</div></div><Btn className="!px-2.5" aria-label={t('settings')} title={t('settings')} onClick={() => go('settings')}><Icon n="gear" /></Btn></div></header>
     <div className="flex items-end justify-between gap-4">
       <nav className="grid w-[min(400px,40vw)] grid-cols-2 gap-2">
-        <Btn className="btn-fire col-span-2 !min-h-[54px] !text-xl sm:!min-h-[64px] sm:!text-2xl" onClick={need(() => void queue.join('1v1', false))}>{t('quick')}</Btn>
+        {OFFLINE_BUILD ? <Btn className="btn-fire col-span-2 !min-h-[54px] !text-xl sm:!min-h-[64px] sm:!text-2xl" onClick={() => go('solo')}>{t('solo')}</Btn> : <><Btn className="btn-fire col-span-2 !min-h-[54px] !text-xl sm:!min-h-[64px] sm:!text-2xl" onClick={need(() => void queue.join('1v1', false))}>{t('quick')}</Btn>
         <Btn onClick={need(() => void queue.join('1v1', true))}><Icon n="crown" />{t('ranked')}</Btn><Btn onClick={() => go('solo')}>{t('solo')}</Btn>
-        <Btn onClick={need(() => go('create'))}>{t('create')}</Btn><Btn onClick={need(() => go('join'))}>{t('join')}</Btn></nav>
-      <nav className="grid w-[min(210px,26vw)] gap-2">{(['garage', 'arsenal', 'leaderboard', 'history'] as const).map((k) => <Btn key={k} className="btn-ghost !justify-start" onClick={() => go(k)}>{t(k)}</Btn>)}</nav></div>
-    {!online && <p className="pointer-events-none absolute left-1/2 top-[calc(12px+var(--st))] max-w-[34vw] -translate-x-1/2 text-center text-sm font-semibold text-amber [text-shadow:0_1px_3px_#000]" role="status">{t('offline')}</p>}
+        <Btn onClick={need(() => go('create'))}>{t('create')}</Btn><Btn onClick={need(() => go('join'))}>{t('join')}</Btn></>}</nav>
+      <nav className="grid w-[min(210px,26vw)] gap-2">{(OFFLINE_BUILD ? (['garage', 'arsenal'] as const) : (['garage', 'arsenal', 'leaderboard', 'history'] as const)).map((k) => <Btn key={k} className="btn-ghost !justify-start" onClick={() => go(k)}>{t(k)}</Btn>)}</nav></div>
+    {!online && !OFFLINE_BUILD && <p className="pointer-events-none absolute left-1/2 top-[calc(12px+var(--st))] max-w-[34vw] -translate-x-1/2 text-center text-sm font-semibold text-amber [text-shadow:0_1px_3px_#000]" role="status">{t('offline')}</p>}
   </div></>;
 }
 
@@ -101,5 +101,5 @@ export function Settings() {
   const { t } = useT(), [u, setU] = useState(''), [w, setW] = useState(''), [me, setMe] = useState<Me | null>(null), say = useApp((s) => s.say), online = useApp((s) => s.online), id = useApp((s) => s.userId);
   useEffect(() => { void api<Me>('/me').then(setMe).catch(() => setMe(null)); }, [online, id]);
   const run = (k: 'login' | 'register') => void account(k, u, w).then(() => { setW(''); }).catch((e) => say(errText(e.message)));
-  return <Page title={t('settings')}><SettingsBody /><section className="mt-3 border-t border-seam pt-3"><h2 className="text-lg font-bold">{t('account')}: {me?.username ?? t('guest')}</h2>{me?.username ? <Btn className="mt-2" onClick={logout}>{t('logout')}</Btn> : <><p className="mb-2 text-sm text-steel">{t('guestNote')}</p><form className="grid items-end gap-2 min-[640px]:grid-cols-[1fr_1fr_auto_auto]" onSubmit={(e) => { e.preventDefault(); run('register'); }}><input className="field cut" placeholder={t('username')} aria-label={t('username')} autoComplete="username" value={u} onChange={(e) => setU(e.target.value)} /><input className="field cut" type="password" placeholder={t('password')} aria-label={t('password')} autoComplete="current-password" value={w} onChange={(e) => setW(e.target.value)} /><Btn type="submit" disabled={u.length < 3 || w.length < 8}>{t('register')}</Btn><Btn type="button" className="btn-ghost" disabled={u.length < 3 || w.length < 8} onClick={() => run('login')}>{t('login')}</Btn></form></>}</section></Page>;
+  return <Page title={t('settings')}><SettingsBody />{!OFFLINE_BUILD && <section className="mt-3 border-t border-seam pt-3"><h2 className="text-lg font-bold">{t('account')}: {me?.username ?? t('guest')}</h2>{me?.username ? <Btn className="mt-2" onClick={logout}>{t('logout')}</Btn> : <><p className="mb-2 text-sm text-steel">{t('guestNote')}</p><form className="grid items-end gap-2 min-[640px]:grid-cols-[1fr_1fr_auto_auto]" onSubmit={(e) => { e.preventDefault(); run('register'); }}><input className="field cut" placeholder={t('username')} aria-label={t('username')} autoComplete="username" value={u} onChange={(e) => setU(e.target.value)} /><input className="field cut" type="password" placeholder={t('password')} aria-label={t('password')} autoComplete="current-password" value={w} onChange={(e) => setW(e.target.value)} /><Btn type="submit" disabled={u.length < 3 || w.length < 8}>{t('register')}</Btn><Btn type="button" className="btn-ghost" disabled={u.length < 3 || w.length < 8} onClick={() => run('login')}>{t('login')}</Btn></form></>}</section>}</Page>;
 }
