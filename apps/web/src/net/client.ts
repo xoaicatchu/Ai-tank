@@ -45,7 +45,7 @@ export async function connect() {
   if (socket) return;
   const s = (socket = io({ auth: { token }, transports: ['websocket', 'polling'], reconnectionDelay: 500, reconnectionDelayMax: 3000 }));
   const app = useApp.getState;
-  s.on('connect', () => { app().patch({ online: true }); best = Infinity; void sync(); s.emit(C2S.reconnect, {}, (r: Reply<{ active: boolean }>) => { if (r.ok && !r.active && session && !useHud.getState().result) { app().say(tr('finished')); session = null; } }); });
+  s.on('connect', () => { app().patch({ online: true }); best = Infinity; void sync(); s.emit(C2S.reconnect, { matchId: session?.matchId }, (r: Reply<{ active: boolean }>) => { if (r.ok && !r.active && session && !useHud.getState().result) { app().say(tr('finished')); session = null; } }); });
   s.on('disconnect', () => { app().patch({ online: false, queue: null }); });
   s.on('connect_error', (e) => { app().patch({ online: false }); if (e.message === 'UNAUTHORIZED') { localStorage.removeItem(TOKEN); reconnect(); } });
   s.on(S2C.room, (r: RoomState) => { const a = app(); a.patch({ room: r, queue: null }); if (['join', 'create', 'queue', 'home'].includes(a.screen) && !r.inMatch) a.go('room'); });
@@ -106,7 +106,7 @@ export class OnlineSession implements Session {
   drain() { const b = this.buf; this.buf = []; return b; }
   resync(s: MatchSnapshot) { this.fresh = s; }
   takeResync() { const f = this.fresh; this.fresh = null; return f; }
-  requestTerrain() { socket?.emit(C2S.reconnect, {}, () => {}); }
+  requestTerrain() { socket?.emit(C2S.reconnect, { matchId: this.matchId }, () => {}); }
   async send(i: IntentInput, turnId: number): Promise<IntentReply> {
     const ev = EVENT[i.type]; if (!ev) return { ok: false, error: 'INVALID' };
     const r = await ask(ev, { ...i, turnId, actionId: actionId(), matchId: this.matchId });

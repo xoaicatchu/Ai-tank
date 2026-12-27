@@ -1,0 +1,17 @@
+{
+  "name": "@tl/server", "private": true, "version": "1.0.0", "type": "module",
+  "scripts": {
+    "dev": "prisma generate && tsx watch src/main.ts",
+    "build": "prisma generate && node build.mjs",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0", "@nestjs/core": "^11.1.0", "@nestjs/jwt": "^11.0.0", "@nestjs/platform-express": "^11.1.0", "@nestjs/platform-socket.io": "^11.1.0", "@nestjs/websockets": "^11.1.0",
+    "@prisma/client": "^6.19.0", "ioredis": "^5.8.0", "prisma": "^6.19.0", "reflect-metadata": "^0.2.2", "rxjs": "^7.8.2", "socket.io": "^4.8.1", "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@tl/game-engine": "workspace:*", "@tl/physics": "workspace:*", "@tl/protocol": "workspace:*", "@tl/shared": "workspace:*",
+    "@types/express": "^5.0.0", "esbuild": "^0.25.0", "socket.io-client": "^4.8.1"
+  }
+}

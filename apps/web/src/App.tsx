@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { startBattle, stopBattle } from './game/BattleScene';
+import { battle, startBattle, stopBattle } from './game/BattleScene';
 import type { Session } from './game/session';
 import { music } from './game/sound';
 import { useT } from './i18n';
@@ -17,6 +17,8 @@ export function App() {
   const play = useCallback((make: () => Session) => { setGame({ session: make(), make, key: Date.now() }); useApp.getState().go('battle'); }, []);
   useEffect(() => {
     setOnMatch((session) => { setGame({ session, make: null, key: Date.now() }); useApp.getState().go('battle'); });
+    // read-only numbers for the end-to-end tests and for profiling
+    if (localStorage.getItem('tl-debug')) (window as unknown as { __tl: unknown }).__tl = () => battle()?.probe();
     void connect(); music('menu');
     const code = new URLSearchParams(location.search).get('room');
     if (code) { useApp.getState().patch({ joinCode: code.toUpperCase().slice(0, 5) }); history.replaceState(null, '', '/'); useApp.getState().go('join'); }

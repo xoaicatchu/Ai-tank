@@ -106,21 +106,21 @@ export function Hud() {
     {(h.teleporting || h.placing) && <div className="left-1/2 top-[22%] flex -translate-x-1/2 items-center gap-3"><div className="cut bg-[#6d28d9] px-4 py-2 font-bold">{t(h.placing ? 'placeTarget' : 'pickSpot')}</div><Btn onClick={() => useHud.setState({ teleporting: false, placing: false })}>{t('cancel')}</Btn></div>}
 
     {!watch && <>
-      <div className={`hud-bl flex flex-col gap-1.5 transition-opacity ${h.myTurn ? '' : 'opacity-50'}`}>
+      <div className={`hud-bl flex flex-col gap-1.5 dock ${h.myTurn || h.charging ? '' : 'away'}`}>
         <div className="flex gap-1.5"><Btn className="!min-h-9 !px-3" aria-label={t('flip')} title={t('flip')} disabled={!h.myTurn} onClick={() => scene?.flip()}><Icon n="flip" /></Btn>
           {h.free && <Btn className="!min-h-9 !px-3 btn-on" aria-label={t('recenter')} title={t('recenter')} onClick={() => scene?.recenter()}><Icon n="target" /></Btn>}</div>
         <div className="flex gap-1.5"><Hold label="←" className="pad" disabled={!h.myTurn} down={() => scene?.setMove(-1)} up={() => scene?.setMove(0)}><Icon n="left" className="h-8 w-8 fill-current" /></Hold><Hold label="→" className="pad" disabled={!h.myTurn} down={() => scene?.setMove(1)} up={() => scene?.setMove(0)}><Icon n="right" className="h-8 w-8 fill-current" /></Hold></div>
         <div className="cut panel flex items-center gap-2 px-2 py-1" title={t('fuel')}><ItemIcon id="FUEL" className="h-4 w-4 fill-amber" /><div className="bar flex-1" style={{ ['--k' as string]: fuel > 30 ? '#ffb020' : '#f8485e' }}><i style={{ width: `${Math.min(100, fuel)}%`, transition: 'none' }} /></div><span className="num w-7 text-right text-xs font-bold">{Math.round(fuel)}</span></div>
       </div>
 
-      <div className={`hud-bc flex flex-col gap-1.5 transition-opacity ${h.myTurn ? '' : 'opacity-60'}`}>
+      <div className={`hud-bc flex flex-col gap-1.5 dock ${h.myTurn || h.charging ? '' : 'away'}`}>
         <div className="flex items-end justify-between"><div className="cut panel flex items-baseline gap-2 px-3 py-0.5"><span className="text-sm font-semibold text-steel">{t('angle')}</span><span className="num stencil text-xl leading-none sm:text-2xl">{h.angle.toFixed(1)}°</span>{h.last && <span className="num hidden text-xs font-semibold text-amber sm:inline">{t('lastShot')} {h.last.angle.toFixed(1)}° / {h.last.power.toFixed(0)}%</span>}</div>
           <div className="cut panel max-w-[46%] truncate px-3 py-0.5 text-sm font-bold" style={{ color: WEAPONS[h.weapon].colors[0] }}>{l(WEAPONS[h.weapon].name)}</div></div>
         <div className="cut panel px-2 py-1.5"><PowerBar /></div>
         <Shells />
       </div>
 
-      <div className={`hud-br flex items-end gap-1.5 transition-opacity ${h.myTurn ? '' : 'opacity-60'}`}>
+      <div className={`hud-br flex items-end gap-1.5 dock ${h.myTurn || h.charging ? '' : 'away'}`}>
         <div className="flex flex-col gap-1.5">
           <Hold label={`${t('angle')} +`} className="!px-0 w-[50px] sm:w-[58px] h-[44px] sm:h-[52px]" disabled={!h.myTurn} down={() => scene?.holdAngle(1)} up={() => scene?.holdAngle(0)}><Icon n="up" /></Hold>
           <Hold label={`${t('angle')} -`} className="!px-0 w-[50px] sm:w-[58px] h-[44px] sm:h-[52px]" disabled={!h.myTurn} down={() => scene?.holdAngle(-1)} up={() => scene?.holdAngle(0)}><Icon n="down" /></Hold>
@@ -161,7 +161,7 @@ export function Chat({ inRoom }: { inRoom?: boolean }) {
 }
 function Menu() {
   const { t } = useT(), app = useApp(), h = useHud();
-  return <div className="inset-0 z-30 grid place-items-center bg-[#050b18bb]" data-hit><div className="cut panel flex max-h-[94%] w-[min(560px,92vw)] flex-col p-4" style={{ ['--c' as string]: '18px' }}>
+  return <div className="inset-0 z-30 grid place-items-center bg-[#050b18bb]" data-hit><div className="cut panel flex max-h-[94dvh] w-[min(600px,92vw)] flex-col p-4" style={{ ['--c' as string]: '18px' }}>
     <h2 className="stencil mb-2 text-2xl">{t('settings')}</h2><div data-scroll className="min-h-0 overflow-y-auto pr-2"><SettingsBody /></div>
     <div className="mt-3 flex flex-wrap gap-2"><Btn className="btn-fire flex-1" onClick={() => useHud.setState({ menu: false })}>{t('resume')}</Btn>{h.myTurn && h.config?.mode !== 'practice' && <Btn onClick={() => { battle()?.skip(); useHud.setState({ menu: false }); }}><Icon n="skip" />{t('skip')}</Btn>}<Btn className="btn-danger" onClick={() => { if (h.kind === 'online') void rooms.leave(); app.go('home'); }}>{t('surrender')}</Btn></div>
   </div></div>;

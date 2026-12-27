@@ -5,7 +5,18 @@ import { noise2, type CarveOp, type Rect, type Terrain } from '@tl/physics';
 
 const C = 256, PAD = 1;
 const N = 256;
-let noiseTile: Uint8Array | null = null;
+let noiseTile: Uint8Array | null = null, coarseTile: Float32Array | null = null;
+const CN = N * 4;
+/** The same noise magnified 4x with smooth interpolation, for veins and strata. */
+function coarse() {
+  if (coarseTile) return coarseTile;
+  const n = noise(); coarseTile = new Float32Array(CN * CN);
+  for (let y = 0; y < CN; y++) for (let x = 0; x < CN; x++) {
+    const a = x >> 2, b = y >> 2, a1 = (a + 1) % N, b1 = (b + 1) % N, s = (k: number) => k * k * (3 - 2 * k), u = s((x & 3) / 4), v = s((y & 3) / 4);
+    coarseTile[y * CN + x] = ((n[b * N + a] * (1 - u) + n[b * N + a1] * u) * (1 - v) + (n[b1 * N + a] * (1 - u) + n[b1 * N + a1] * u) * v) / 255;
+  }
+  return coarseTile;
+}
 function noise() {
   if (noiseTile) return noiseTile;
   noiseTile = new Uint8Array(N * N);
@@ -87,7 +98,7 @@ export class TerrainView {
       ch = this.chunks[idx] = { tex, img };
       img.setCrop(PAD, PAD, C, C);
     }
-    const c = ch.tex.getContext(), data = c.createImageData(w, h), out = data.data, nz = noise(), pal = this.pal;
+    const c = ch.tex.getContext(), data = c.createImageData(w, h), out = data.data, nz = noise(), big = coarse(), pal = this.pal;
     const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W ? 0 : y >= H ? 1 : mask[y * W + x]);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const x = x0 + i, y = y0 + j, o = (j * w + i) * 4;
@@ -97,7 +108,7 @@ export class TerrainView {
       const cover = (at(x, y) ? 2 : 0) + (at(x - 1, y) ? 1 : 0) + (at(x + 1, y) ? 1 : 0) + (at(x, y - 1) ? 1 : 0) + (at(x, y + 1) ? 1 : 0);
       if (!cover || (!m && cover < 2)) continue;
       const mi = y * W + x, mat = m || at(x, y + 1) || at(x + 1, y) || at(x - 1, y) || 1;
-      const n = nz[(y & 255) * N + (x & 255)] / 255, n2 = nz[((y >> 2) & 255) * N + ((x >> 2) & 255)] / 255;
+      const n = nz[(y & 255) * N + (x & 255)] / 255, n2 = big[(y & (CN - 1)) * CN + (x & (CN - 1))];
       const d = this.depth[mi] || 1;
       const [a, b] = pal.mats[mat];
       let k = Math.min(1, d / 230) * 0.75 + (n2 - 0.5) * 0.5 + 0.1;
@@ -105,7 +116,7 @@ export class TerrainView {
       let R = a[0] + (b[0] - a[0]) * k, G = a[1] + (b[1] - a[1]) * k, B = a[2] + (b[2] - a[2]) * k;
       let lum = 0.84 + n * 0.32;
       if (mat === 1) { if (((y + n2 * 34) & 31) < 2) lum *= 0.9; if (n > 0.76) lum *= 1.13; }
-      else if (mat === 2) { const crack = Math.abs(n2 - 0.5); if (crack < 0.018) lum *= 0.62; }
+      else if (mat === 2) { const f = big[((y * 2 + 300) & (CN - 1)) * CN + ((x + (y >> 1)) & (CN - 1))]; if (f > 0.56) lum *= 1.1; else if (f < 0.4) lum *= 0.88; if (((y + x * 0.35 + n2 * 70) % 46) < 1.6) lum *= 0.78; }
       else if (mat === 3) { if (y % 13 === 0 || (x + (Math.floor(y / 13) & 1) * 11) % 22 === 0) lum *= 0.76; }
       else if (mat === 4) { if (((x * 2 + y + (n2 * 60)) & 63) < 3) lum *= 1.2; }
       const burnt = this.burn[mi];
@@ -117,7 +128,7 @@ export class TerrainView {
       if (!at(x + 4, y)) lum *= 0.82;
       R *= lum; G *= lum; B *= lum;
       if (burnt) { const q = (burnt / 255) * (0.75 + n * 0.25); R += (pal.burn[0] - R) * q; G += (pal.burn[1] - G) * q; B += (pal.burn[2] - B) * q; }
-      else if (pal.lava && mat === 2 && Math.abs(n2 - 0.5) < 0.012 && y > H * 0.68) { R = 255; G = 130 + n * 80; B = 30; }
+      else if (pal.lava && mat === 2 && y > H * 0.74 && Math.abs(big[((y >> 1) & (CN - 1)) * CN + ((x >> 1) & (CN - 1))] - 0.5) < 0.006 + (y / H - 0.74) * 0.05 && big[((y + 500) & (CN - 1)) * CN + (x & (CN - 1))] > 0.46) { R = 255; G = 130 + n * 80; B = 30; }
       out[o] = R; out[o + 1] = G; out[o + 2] = B; out[o + 3] = m ? 150 + cover * 17.5 : cover * 38;
     }
     c.putImageData(data, x0 - (cx * C - PAD), y0 - (cy * C - PAD));

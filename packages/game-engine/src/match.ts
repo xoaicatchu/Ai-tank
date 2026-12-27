@@ -54,8 +54,10 @@ export class Match implements World {
   constructor(
     readonly matchId: string, readonly config: MatchConfig, readonly setups: PlayerSetup[],
     private readonly out: (events: GameEvent[]) => void,
+    /** Seed for wind, crates and bots. Online it stays on the server, so nobody can predict them. */
+    secret: number = config.seed ^ 0x5bd1e995,
   ) {
-    this.rng = new Rng(config.seed ^ 0x5bd1e995);
+    this.rng = new Rng(secret);
     this.width = worldWidthFor(setups.length);
     const gen = generateMap(config.map, config.seed, this.width, setups.length);
     this.terrain = gen.terrain;

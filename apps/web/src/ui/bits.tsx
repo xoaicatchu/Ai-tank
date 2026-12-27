@@ -1,5 +1,5 @@
-import { drawShell, drawTank, ITEM_PATHS, SKILL_PATHS } from '@tl/assets';
-import type { ItemId, SkillId, TankTypeId, WeaponId } from '@tl/shared';
+import { drawShell, drawTank, ITEM_PATHS, paintScene, SKILL_PATHS } from '@tl/assets';
+import type { ItemId, MapId, SkillId, TankTypeId, WeaponId } from '@tl/shared';
 import { WEAPONS } from '@tl/shared';
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { click } from '../game/sound';
@@ -29,13 +29,24 @@ export function Paint({ w, h, draw, deps, className }: { w: number; h: number; d
 export const TankPic = ({ type, paint, w, flip, className }: { type: TankTypeId; paint: string; w: number; flip?: boolean; className?: string }) => <Paint w={w} h={w * 0.62} className={className} deps={[type, paint, w, flip]} draw={(c) => { const k = w / 84; c.translate(w * (flip ? 0.55 : 0.45), w * 0.57); c.scale(flip ? -k : k, k); drawTank(c, type, paint, 18); }} />;
 export const ShellPic = ({ id, w, className }: { id: WeaponId; w: number; className?: string }) => <Paint w={w} h={w * 0.7} className={className} deps={[id, w]} draw={(c) => { c.translate(w / 2, w * 0.35); const big = WEAPONS[id].projectile.visual === 'nuke'; const k = w / (big ? 37 : 26); c.scale(k, k); c.rotate(-0.35); drawShell(c, WEAPONS[id].projectile.visual); }} />;
 
-export function Page({ title, children, back = 'home', wide }: { title: string; children: ReactNode; back?: Screen; wide?: boolean }) {
+export function Page({ title, children, back = 'home', wide, map }: { map?: MapId | 'RANDOM'; title: string; children: ReactNode; back?: Screen; wide?: boolean }) {
   const go = useApp((s) => s.go), { t } = useT();
-  return <div className="screen flex flex-col bg-[radial-gradient(120%_90%_at_70%_0%,#1c3357_0%,#0b1426_65%)]">
+  return <>{map && map !== 'RANDOM' && <MapWall id={map} />}<div className={`screen flex flex-col ${map && map !== 'RANDOM' ? '' : 'bg-[radial-gradient(120%_90%_at_70%_0%,#1c3357_0%,#0b1426_65%)]'}`}>
     <header className="mb-2 flex flex-none items-center gap-3"><Btn className="btn-ghost" onClick={() => go(back)}><Icon n="back" />{t('back')}</Btn><h1 className="stencil text-2xl leading-none sm:text-3xl">{title}</h1></header>
     <main data-scroll className={`mx-auto min-h-0 w-full flex-1 overflow-y-auto ${wide ? 'max-w-6xl' : 'max-w-3xl'}`}>{children}</main>
-  </div>;
+  </div></>;
 }
 export const Choice = <T extends string | number>({ value, options, onChange, disabled }: { value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean }) => <div className="flex flex-wrap gap-1.5" role="radiogroup">{options.map(([v, l]) => <Btn key={v} role="radio" aria-checked={v === value} disabled={disabled && v !== value} className={v === value ? 'btn-on' : 'btn-ghost'} onClick={() => !disabled && onChange(v)}>{l}</Btn>)}</div>;
 export const Toggle = ({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (v: boolean) => void; disabled?: boolean }) => <button type="button" role="switch" aria-checked={on} disabled={disabled} onClick={() => { click(); onChange(!on); }} className="flex min-h-10 items-center gap-2.5 text-left font-semibold disabled:opacity-70"><span className={`relative h-6 w-11 flex-none transition-colors ${on ? 'bg-[#1f8fae]' : 'bg-[#071022]'}`} style={{ boxShadow: 'inset 0 0 0 1px #4a6a94' }}><span className={`absolute top-[3px] h-[18px] w-[18px] bg-chalk transition-[left] ${on ? 'left-[23px]' : 'left-[3px]'}`} /></span>{label}</button>;
 export const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="grid items-center gap-x-4 gap-y-1 py-1.5 sm:grid-cols-[170px_1fr]"><div className="font-semibold text-steel">{label}</div><div>{children}</div></div>;
+
+/** The selected battlefield painted full screen behind a menu. */
+export function MapWall({ id }: { id: MapId }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current!, w = (cv.width = 1280), h = (cv.height = Math.round((1280 * window.innerHeight) / window.innerWidth)), c = cv.getContext('2d')!;
+    for (let i = 0; i < 4; i++) { const o = document.createElement('canvas'); o.width = i ? 1500 : w; o.height = i ? 460 : h; paintScene(o.getContext('2d')!, id, i, o.width, o.height); c.drawImage(o, i ? -80 : 0, i ? h - 460 + i * 12 : 0); }
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(8,16,32,.9)'); g.addColorStop(0.5, 'rgba(8,16,32,.72)'); g.addColorStop(1, 'rgba(8,16,32,.12)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  }, [id]);
+  return <canvas ref={ref} aria-hidden className="absolute inset-0 h-full w-full" />;
+}

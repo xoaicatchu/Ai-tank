@@ -392,6 +392,7 @@ export class BattleScene extends Phaser.Scene {
   // ================================================================ aiming aids
   private drawGauge() {
     const g = this.gauge, h = useHud.getState(), t = this.me; g.clear();
+    for (const v of this.tanks.values()) v.aiming = v === t && !t.motion;
     if (!t || t.motion) { for (const l of this.gaugeText) l.setVisible(false); return; }
     const u = this.dpr() / this.zoom, r0 = 62 * Math.max(1, u * 0.95), m = t.muzzle(), pt = (a: number, r: number) => [m.px + t.dir * Math.cos(rad(a)) * r, m.py - Math.sin(rad(a)) * r] as const;
     const arc = (a0: number, a1: number, r: number, w: number, c: number, al: number) => { g.lineStyle(w, c, al); g.beginPath(); for (let a = a0; a <= a1 + 0.01; a += (a1 - a0) / 24 || 1) { const [x, y] = pt(a, r); if (a === a0) g.moveTo(x, y); else g.lineTo(x, y); } g.strokePath(); };

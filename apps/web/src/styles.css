@@ -1,4 +1,7 @@
 @import 'tailwindcss';
+@theme { --breakpoint-sm: initial; }
+/* roomy = not a phone held sideways */
+@custom-variant sm (@media (min-width: 640px) and (min-height: 520px));
 @theme {
   --color-hull: #0b1426; --color-deck: #13233d; --color-plate: #1d3354; --color-seam: #35527c; --color-steel: #9db2c9; --color-chalk: #eef4fb;
   --color-amber: #ffb020; --color-ember: #f0641e; --color-ok: #4ade80; --color-alarm: #f8485e; --color-volt: #3fd6f5;
@@ -58,3 +61,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; heigh
   .hud { --g: 7px; } .pad { width: 60px; height: 54px; } .fire { width: 98px; height: 98px; font-size: 25px; --c: 20px; } .shell-btn { width: 54px; height: 46px; } .hud-bc { width: 42vw; }
 }
 @media (prefers-reduced-motion: reduce) { .fire.live, .wind-flow { animation: none; } }
+
+/* controls step aside while a shell is in the air or the enemy plays */
+.hud .dock{transition:translate .28s cubic-bezier(.3,.9,.3,1),opacity .2s}
+.hud .dock.away{translate:0 110%;opacity:0;pointer-events:none}

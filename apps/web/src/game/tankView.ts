@@ -18,6 +18,8 @@ export class TankView {
   readonly root: Phaser.GameObjects.Container;
   private track: Phaser.GameObjects.Image; private hull: Phaser.GameObjects.Image; private turret: Phaser.GameObjects.Image; private barrel: Phaser.GameObjects.Image;
   private shadow: Phaser.GameObjects.Image; private bubble: Phaser.GameObjects.Image; private ice: Phaser.GameObjects.Image;
+  /** The aim gauge takes the place of the name while this tank is aiming. */
+  aiming = false;
   private label: Phaser.GameObjects.Text; private plate: Phaser.GameObjects.Graphics;
   private recoil = 0; private kick = 0; private sus = 0; private susV = 0; private dist = 0; private lastX = 0; private lastY = 0; private shownHp: number; private flash = 0; private vis = 1;
   private lost: { img: Phaser.GameObjects.Image; vx: number; vy: number; vr: number; still: boolean } | null = null;
@@ -101,7 +103,7 @@ export class TankView {
     // team pennant: shape as well as colour, so it reads without colour vision
     g.fillStyle(tc); const px = bx - 9 * u, pyy = by + bh / 2;
     if (this.s.team % 2) g.fillTriangle(px - 4.5 * u, pyy + 4 * u, px + 4.5 * u, pyy + 4 * u, px, pyy - 5 * u); else g.fillRect(px - 4 * u, pyy - 4 * u, 8 * u, 8 * u);
-    this.label.setPosition(this.x, by - 3 * u).setScale((0.5 * u)).setAlpha(this.vis).setColor(icons.ally === false ? '#ffd0d6' : '#ffffff');
+    this.label.setPosition(this.x, by - 3 * u).setScale((0.5 * u)).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffd0d6' : '#ffffff');
     if (current) { const ay = by - (24 + Math.sin(time * 6) * 4) * u; g.fillStyle(0x0b1020, 0.8).fillTriangle(this.x - 11 * u, ay - 11 * u, this.x + 11 * u, ay - 11 * u, this.x, ay + 5 * u); g.fillStyle(0xffb020).fillTriangle(this.x - 8 * u, ay - 9 * u, this.x + 8 * u, ay - 9 * u, this.x, ay + 2 * u); }
   }
   private fallV = 0;

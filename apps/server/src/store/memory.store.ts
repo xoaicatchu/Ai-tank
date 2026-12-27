@@ -1,0 +1,31 @@
+import { randomUUID } from 'node:crypto';
+import type { HistoryRow, MatchRecord, Store, User } from './store';
+
+const KEEP = 200;
+/** Used when DATABASE_URL is not set: everything works, nothing survives a restart. */
+export class MemoryStore implements Store {
+  readonly kind = 'memory' as const;
+  private users = new Map<string, User>(); private matches: MatchRecord[] = [];
+  async createUser(name: string) { const u: User = { id: randomUUID(), name, username: null, passwordHash: null, elo: 1200, wins: 0, games: 0, xp: 0 }; this.users.set(u.id, u); return { ...u }; }
+  async user(id: string) { const u = this.users.get(id); return u ? { ...u } : null; }
+  async byUsername(n: string) { for (const u of this.users.values()) if (u.username === n) return { ...u }; return null; }
+  async claim(id: string, username: string, passwordHash: string) {
+    const u = this.users.get(id); if (!u || u.username || (await this.byUsername(username))) return null;
+    Object.assign(u, { username, passwordHash }); return { ...u };
+  }
+  async rename(id: string, name: string) { const u = this.users.get(id); if (!u) return null; u.name = name; return { ...u }; }
+  async recordMatch(m: MatchRecord) {
+    this.matches.unshift(m); this.matches.length = Math.min(this.matches.length, KEEP);
+    for (const p of m.result.players) { const u = m.humans.has(p.id) ? this.users.get(p.id) : null; if (!u) continue; u.games++; u.wins += +p.won; u.xp += p.xp; u.elo = Math.max(100, u.elo + (m.elo[p.id]?.delta ?? 0)); }
+  }
+  async history(userId: string): Promise<HistoryRow[]> {
+    return this.matches.filter((m) => m.humans.has(userId)).slice(0, 30).map((m) => {
+      const me = m.result.players.find((p) => p.id === userId)!;
+      return { id: m.id, map: m.map, mode: m.mode, ranked: m.ranked, at: m.startedAt.toISOString(), won: me.won, eloDelta: m.elo[userId]?.delta ?? 0, damage: me.damage, kills: me.kills, hasReplay: true, players: m.result.players.map(({ name, team, type, won }) => ({ name, team, type, won })) };
+    });
+  }
+  async replay(id: string) { return this.matches.find((m) => m.id === id)?.replay ?? null; }
+  async top(n: number) { return [...this.users.values()].filter((u) => u.games > 0).sort((a, b) => b.elo - a.elo || b.wins - a.wins).slice(0, n).map((u) => ({ ...u })); }
+  async ping() {}
+  async close() {}
+}
