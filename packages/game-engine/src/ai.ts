@@ -109,7 +109,7 @@ export class AiBrain {
     // --- support items: at most one per turn, enforced again by the match
     if (rng.chance(lv.items)) {
       const has = (k: keyof TankState['items']) => (me.items[k] ?? 0) > 0;
-      if (has('REPAIR') && me.hp < me.maxHp - 220) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'REPAIR' } as never });
+      if (has('REPAIR') && me.hp < me.maxHp - 300) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'REPAIR' } as never });
       else if (has('SHIELD') && me.hp < me.maxHp * 0.6 && !me.shield) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'SHIELD' } as never });
       else if (has('WIND_STOP') && Math.abs(m.env.wind) > 9 && lv.wind < 1) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'WIND_STOP' } as never });
       else if (has('DOUBLE') && rng.chance(0.35)) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'DOUBLE' } as never });

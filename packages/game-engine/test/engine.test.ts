@@ -213,7 +213,7 @@ describe('items', () => {
     const g = game(), id = g.m.current!.id, t = g.m.tank(id)!;
     expect(g.act(id, { type: 'ITEM', itemId: 'NUKE' })).toEqual({ ok: false, error: 'NO_ITEM' });
     expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: true });
-    expect(t.shield).toBe(150);
+    expect(t.shield).toBe(300);
     expect(g.act(id, { type: 'ITEM', itemId: 'VISION' })).toEqual({ ok: false, error: 'ITEM_USED' });
     g.act(id, { type: 'SKIP' }); g.until(id);
     expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: false, error: 'NO_ITEM' });
@@ -275,6 +275,31 @@ describe('win condition and determinism', () => {
     const e = acc('easy'), x = acc('expert');
     console.log('accuracy easy', e.toFixed(2), 'expert', x.toFixed(2));
     expect(x).toBeGreaterThan(e + 0.15);
+  });
+});
+
+describe('pace', () => {
+  const hit = (id: WeaponId, type: PlayerSetup['type'], off = 0) => { const g = game([setup('a', 0), setup('b', 1, { type })]), t = g.m.tank('b')!, r = new Resolver(g.m, g.m.tank('a')!, WEAPONS[id]); let n = 0; while (t.alive && n < 30) { n++; r.explode(t.x + off, t.y - 15, { damage: WEAPONS[id].damage, radius: 70, crater: 0, knockback: 0 }, off ? null : { x: t.x, y: t.y, vx: 0, vy: 1, direct: t, critical: false, projectile: 0 }); } return n; };
+  it.each(TANK_IDS)('%s dies after 4 to 6 direct standard shells and at most 9 near misses', (type) => {
+    expect(hit('STANDARD', type)).toBeGreaterThanOrEqual(4); expect(hit('STANDARD', type)).toBeLessThanOrEqual(6); expect(hit('STANDARD', type, 55)).toBeLessThanOrEqual(9);
+  });
+  it('no weapon available in round 1 kills a healthy tank in one shot', () => {
+    const worst: Record<string, number> = {};
+    for (const id of WEAPON_IDS) if (!WEAPONS[id].unlockRound) for (const type of ['FALCON', 'RANGER'] as const) for (const off of [0, 25]) {
+      const g = game([setup('a', 0), setup('b', 1, { type })]), t = g.m.tank('b')!, r = new Resolver(g.m, g.m.tank('a')!, WEAPONS[id]), hp = t.hp;
+      Object.assign(t, g.m.findSpot(t.x - 250, t)); r.impact(WEAPONS[id].impact, { x: t.x + off, y: t.y - 4, vx: 100, vy: 300, direct: off ? null : t, critical: false, projectile: 0 }); r.run();
+      worst[id] = Math.max(worst[id] ?? 0, Math.round(((hp - t.hp) / hp) * 100));
+    }
+    console.log('worst single-shot loss, % of health', JSON.stringify(worst));
+    for (const [id, v] of Object.entries(worst)) expect(v, id).toBeLessThan(80);
+  });
+  it.each(MAP_IDS)('%s: wind holds for a round, drifts slowly and never flips hard', (map) => {
+    const g = game(undefined, { map }), byRound = new Map<number, Set<number>>();
+    for (let i = 0; i < 60 && g.m.phase !== 'ended'; i++) g.act(g.m.current!.id, { type: 'SKIP' }), g.settle(), g.wait(1000);
+    for (const e of g.of('turn:start')) byRound.set(e.round, (byRound.get(e.round) ?? new Set()).add(e.wind));
+    const w = [...byRound.values()].map((s) => { expect(s.size).toBe(1); return [...s][0]; });
+    expect(w.length).toBeGreaterThan(10);
+    for (let i = 1; i < w.length; i++) expect(Math.abs(w[i] - w[i - 1])).toBeLessThanOrEqual(1.31);
   });
 });
 

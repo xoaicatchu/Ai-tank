@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { hexNum } from '@tl/assets';
-import { TANKS, TEAM_COLORS } from '@tl/shared';
+import { HP_NOTCH, TANKS, TEAM_COLORS } from '@tl/shared';
 import type { TankState } from '@tl/protocol';
 import { rad } from '@tl/physics';
 import type { Fx } from './fx';
@@ -45,7 +45,7 @@ export class TankView {
   jump(x: number, y: number, tilt: number) { this.x = this.tx = this.lastX = x; this.y = this.ty = this.lastY = y; this.tilt = this.tt = tilt; }
   target(x: number, y: number, tilt: number) { this.tx = x; this.ty = y; this.tt = tilt; }
   fired(power: number) { this.recoil = 1; this.kick = 0.05 + power / 1400; this.susV += 40; }
-  hurt() { this.flash = 1; this.susV += 60; }
+  hurt() { this.flash = 1; this.hold = 0.45; this.susV += 60; }
 
   revive(hp: number) { this.alive = true; this.hp = this.shownHp = hp; for (const i of [this.hull, this.track, this.turret, this.barrel]) i.clearTint().setVisible(true); this.lost?.img.destroy(); this.lost = null; this.label.setVisible(true); }
   wreck(explode: boolean) {
@@ -88,18 +88,21 @@ export class TankView {
     if (this.alive) { const c = this.flash > 0.5 ? 0xffffff : this.frozen ? 0x9fe6ff : 0xffffff; for (const i of [this.hull, this.turret, this.track, this.barrel]) { if (this.flash > 0.5) i.setTintFill(0xffffff); else if (this.frozen) i.setTint(c); else i.clearTint(); } }
     this.shadow.setPosition(this.x, this.y + 3).setScale(0.72, 0.13).setRotation(this.tilt).setAlpha(0.7 * this.vis);
     if (this.lost && !this.lost.still) { const l = this.lost; l.vy += 620 * dt; l.img.x += l.vx * dt; l.img.y += l.vy * dt; l.img.rotation += l.vr * dt; if (l.vy > 0 && this.solid(l.img.x, l.img.y + 6)) { if (l.vy < 90) l.still = true; l.vy *= -0.28; l.vx *= 0.5; l.vr *= 0.35; l.img.y -= 2; } if (l.img.y > 2000) l.still = true; }
-    this.shownHp += (this.hp - this.shownHp) * (1 - Math.exp(-dt * 6));
+    if (this.hold > 0) this.hold -= dt; else this.shownHp += (this.hp - this.shownHp) * (1 - Math.exp(-dt * 6));
 
     const shield = this.alive && this.shield > 0 && !this.hidden;
     this.bubble.setVisible(shield); if (shield) this.bubble.setPosition(this.x, this.y - 17).setScale(0.36 + Math.sin(time * 4) * 0.008).setAlpha(0.55 + Math.sin(time * 7) * 0.12);
     const show = this.alive && this.vis > 0.15;
     this.plate.clear(); this.label.setVisible(show);
     if (!show) return;
-    const u = dpr / zoom, bw = 62 * u, bh = 6 * u, by = this.y - 48 - 12 * u, bx = this.x - bw / 2, tc = hexNum(TEAM_COLORS[this.s.team % 8]), q = Phaser.Math.Clamp(this.shownHp / this.maxHp, 0, 1), g = this.plate;
+    const u = dpr / zoom, bw = 78 * u, bh = 9 * u, by = this.y - 48 - 12 * u, bx = this.x - bw / 2, tc = hexNum(TEAM_COLORS[this.s.team % 8]), q = Phaser.Math.Clamp(this.shownHp / this.maxHp, 0, 1), g = this.plate;
     g.fillStyle(0x0b1020, 0.85).fillRect(bx - 1.6 * u, by - 1.6 * u, bw + 3.2 * u, bh + 3.2 * u);
-    g.fillStyle(0xffffff, 0.55).fillRect(bx, by, bw * q, bh);
-    g.fillStyle(q > 0.5 ? 0x4ade80 : q > 0.25 ? 0xfbbf24 : 0xf43f3f).fillRect(bx, by, bw * Math.max(0, this.hp / this.maxHp), bh);
-    if (this.shield) g.fillStyle(0x38d4ff).fillRect(bx, by - 2.6 * u, bw * Math.min(1, this.shield / 220), 2 * u);
+    const left = Math.max(0, this.hp / this.maxHp);
+    g.fillStyle(0xffffff).fillRect(bx, by, bw * q, bh);
+    g.fillStyle(left > 0.5 ? 0x4ade80 : left > 0.25 ? 0xfbbf24 : 0xf43f3f).fillRect(bx, by, bw * left, bh);
+    g.fillStyle(0xffffff, 0.3).fillRect(bx, by, bw * left, bh * 0.35);
+    g.fillStyle(0x0b1020); for (let v = HP_NOTCH; v < this.maxHp; v += HP_NOTCH) g.fillRect(bx + (bw * v) / this.maxHp - 0.75 * u, by, 1.5 * u, bh);
+    if (this.shield) g.fillStyle(0x38d4ff).fillRect(bx, by - 2.6 * u, bw * Math.min(1, this.shield / 350), 2 * u);
     // team pennant: shape as well as colour, so it reads without colour vision
     g.fillStyle(tc); const px = bx - 9 * u, pyy = by + bh / 2;
     if (this.s.team % 2) g.fillTriangle(px - 4.5 * u, pyy + 4 * u, px + 4.5 * u, pyy + 4 * u, px, pyy - 5 * u); else g.fillRect(px - 4 * u, pyy - 4 * u, 8 * u, 8 * u);
@@ -107,4 +110,6 @@ export class TankView {
     if (current) { const ay = by - (24 + Math.sin(time * 6) * 4) * u; g.fillStyle(0x0b1020, 0.8).fillTriangle(this.x - 11 * u, ay - 11 * u, this.x + 11 * u, ay - 11 * u, this.x, ay + 5 * u); g.fillStyle(0xffb020).fillTriangle(this.x - 8 * u, ay - 9 * u, this.x + 8 * u, ay - 9 * u, this.x, ay + 2 * u); }
   }
   private fallV = 0;
+  /** seconds the lost part of the health bar stays white before it drains */
+  private hold = 0;
 }

@@ -1,5 +1,5 @@
 import {
-  ENGINE_VERSION, FUEL_PER_TURN, ITEM_IDS, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, worldWidthFor,
+  ENGINE_VERSION, FUEL_PER_TURN, ITEM_IDS, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, worldWidthFor,
   type ItemId, type WeaponId,
 } from '@tl/shared';
 import { generateMap, launchVelocity, moveStep, muzzleOf, pivotOf, Rng, supportY, Terrain, tiltAt, traceTerrain, rad, type CarveOp, type Env } from '@tl/physics';
@@ -50,6 +50,9 @@ export class Match implements World {
   private botNextAt = 0;
   private checksum: number;
   readonly width: number;
+
+  /** Wind of this round. `env.wind` can differ for one turn after WIND_STOP. */
+  private breeze: number | null = null;
 
   constructor(
     readonly matchId: string, readonly config: MatchConfig, readonly setups: PlayerSetup[],
@@ -183,9 +186,11 @@ export class Match implements World {
     const wasCloaked = t.statuses.some((s) => s.kind === 'cloak');
     t.statuses = t.statuses.filter((s) => s.kind !== 'cloak');
 
+    // One wind per round, the same for everybody, drifting slowly so a miss can be corrected next round.
     const max = MAPS[this.config.map].maxWind;
-    const w = this.rng.range(-max, max), calm = this.rng.chance(0.12);
-    this.env.wind = this.config.practice ? this.config.practice.wind : calm ? 0 : Math.round(w * 10) / 10;
+    if (this.breeze === null) this.breeze = this.rng.range(-0.7, 0.7) * max;
+    else if (wrapped) this.breeze = Math.max(-max, Math.min(max, this.breeze + this.rng.range(-WIND_DRIFT, WIND_DRIFT)));
+    this.env.wind = this.config.practice ? this.config.practice.wind : Math.round(this.breeze * 10) / 10 || 0;
     this.updateZones();
 
     this.turnStartedAt = now;
@@ -394,13 +399,13 @@ export class Match implements World {
     };
     switch (id) {
       case 'REPAIR': {
-        const amount = Math.min(200, t.maxHp - t.hp);
+        const amount = Math.min(300, t.maxHp - t.hp);
         if (!amount) return fail('BAD_TARGET');
         t.hp += amount;
         extra.push({ type: 'tank:heal', tankId: t.id, amount, hp: t.hp });
         break;
       }
-      case 'SHIELD': t.shield = Math.max(t.shield, 150); extra.push({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
+      case 'SHIELD': t.shield = Math.max(t.shield, 300); extra.push({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
       case 'TELEPORT': {
         const spot = x === undefined ? null : this.findSpot(x, t);
         if (!spot) return fail('BAD_TARGET');
@@ -434,21 +439,21 @@ export class Match implements World {
     const r = new Resolver(this, t);
     r.emit(ev);
     switch (skill.id) {
-      case 'SHIELD_WALL': t.shield = Math.max(t.shield, 220); r.emit({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
+      case 'SHIELD_WALL': t.shield = Math.max(t.shield, 350); r.emit({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
       case 'OVERDRIVE': t.fuel += 100; ev.fuel = t.fuel; r.applyStatus(t, 'boost', 1); break;
       case 'CLOAK': r.applyStatus(t, 'cloak', 1); break;
       case 'BALLISTIC_EYE': r.applyStatus(t, 'vision', 1); break;
       case 'PULSE': {
         r.emit({ type: 'fx:pulse', x: Math.round(t.x), y: Math.round(t.y - 15), radius: 270 });
         for (const o of this.tanks) if (o !== t && o.alive && Math.hypot(o.x - t.x, o.y - t.y) < 270 && (o.team !== t.team || this.friendlyFire)) {
-          r.damage(o, 90, flatDamage, { tag: 'pulse' });
+          r.damage(o, 200, flatDamage, { tag: 'pulse' });
           if (o.alive) { r.applyStatus(o, 'emp', 1); r.push(o, Math.sign(o.x - t.x) * 140, -120); }
         }
         break;
       }
       case 'FLAME_LINE': {
         const points = firePoints(r, t.x + t.dir * 45, t.y, 190, t.dir, t.dir);
-        r.addZone({ kind: 'fire', owner: t.id, rounds: 2, damage: 45, points, r: 30 });
+        r.addZone({ kind: 'fire', owner: t.id, rounds: 2, damage: 100, points, r: 30 });
       }
     }
     const ms = r.run();

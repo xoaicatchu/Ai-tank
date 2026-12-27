@@ -3,8 +3,8 @@ export type ItemId = 'REPAIR' | 'SHIELD' | 'TELEPORT' | 'DOUBLE' | 'WIND_STOP' |
 export interface ItemDefinition { id: ItemId; name: LText; desc: LText; color: string }
 
 export const ITEMS: Record<ItemId, ItemDefinition> = {
-  REPAIR: { id: 'REPAIR', color: '#4ade80', name: { vi: 'Bộ sửa chữa', en: 'Repair kit' }, desc: { vi: 'Hồi 200 HP.', en: 'Restores 200 HP.' } },
-  SHIELD: { id: 'SHIELD', color: '#38bdf8', name: { vi: 'Lá chắn', en: 'Shield' }, desc: { vi: 'Hấp thụ 150 sát thương.', en: 'Absorbs 150 damage.' } },
+  REPAIR: { id: 'REPAIR', color: '#4ade80', name: { vi: 'Bộ sửa chữa', en: 'Repair kit' }, desc: { vi: 'Hồi 300 HP.', en: 'Restores 300 HP.' } },
+  SHIELD: { id: 'SHIELD', color: '#38bdf8', name: { vi: 'Lá chắn', en: 'Shield' }, desc: { vi: 'Hấp thụ 300 sát thương.', en: 'Absorbs 300 damage.' } },
   TELEPORT: { id: 'TELEPORT', color: '#c084fc', name: { vi: 'Dịch chuyển', en: 'Teleport' }, desc: { vi: 'Chạm bản đồ để dịch chuyển tới đó.', en: 'Tap the map to jump there.' } },
   DOUBLE: { id: 'DOUBLE', color: '#f87171', name: { vi: 'Nhân đôi', en: 'Double damage' }, desc: { vi: 'Phát bắn kế tiếp gây gấp đôi sát thương.', en: 'Your next shot deals double damage.' } },
   WIND_STOP: { id: 'WIND_STOP', color: '#e2e8f0', name: { vi: 'Lặng gió', en: 'Wind stop' }, desc: { vi: 'Tắt gió trong lượt này.', en: 'No wind this turn.' } },

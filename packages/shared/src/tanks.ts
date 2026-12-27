@@ -33,7 +33,7 @@ export const TANKS: Record<TankTypeId, TankDefinition> = {
   TITAN: {
     id: 'TITAN', name: 'Titan', hp: 1300, armor: 0.18, fuelPerPx: 0.95, speed: 52, knockbackResist: 0.55, electricBonus: 0, burnResist: 0, color: '#7a8594',
     role: { vi: 'Hạng nặng', en: 'Heavy' }, desc: { vi: 'Giáp dày, chậm, khó bị hất văng.', en: 'Thick armour, slow, hard to push.' },
-    skill: { id: 'SHIELD_WALL', cooldown: 4, name: { vi: 'Lá chắn thép', en: 'Steel shield' }, desc: { vi: 'Lá chắn hấp thụ 220 sát thương.', en: 'Absorbs 220 damage.' } },
+    skill: { id: 'SHIELD_WALL', cooldown: 4, name: { vi: 'Lá chắn thép', en: 'Steel shield' }, desc: { vi: 'Lá chắn hấp thụ 350 sát thương.', en: 'Absorbs 350 damage.' } },
     engine: { freq: 38, rough: 0.8 },
   },
   FALCON: {
@@ -51,7 +51,7 @@ export const TANKS: Record<TankTypeId, TankDefinition> = {
   THUNDER: {
     id: 'THUNDER', name: 'Thunder', hp: 1000, armor: 0.07, fuelPerPx: 0.58, speed: 82, knockbackResist: 0.1, electricBonus: 0.25, burnResist: 0, color: '#2f6fb5',
     role: { vi: 'Điện', en: 'Electric' }, desc: { vi: 'Đạn điện mạnh hơn 25%.', en: 'Electric weapons hit 25% harder.' },
-    skill: { id: 'PULSE', cooldown: 4, name: { vi: 'Xung điện', en: 'Pulse' }, desc: { vi: 'Phóng xung quanh xe: 90 sát thương và khóa kỹ năng.', en: 'Shockwave: 90 damage and skill lock nearby.' } },
+    skill: { id: 'PULSE', cooldown: 4, name: { vi: 'Xung điện', en: 'Pulse' }, desc: { vi: 'Phóng xung quanh xe: 200 sát thương và khóa kỹ năng.', en: 'Shockwave: 200 damage and skill lock nearby.' } },
     engine: { freq: 120, rough: 0.15 },
   },
   INFERNO: {
@@ -61,5 +61,7 @@ export const TANKS: Record<TankTypeId, TankDefinition> = {
     engine: { freq: 52, rough: 0.65 },
   },
 };
+/** The health bar has a notch every 250 HP, about one direct hit of a standard shell. */
+export const HP_NOTCH = 250;
 export const TANK_IDS = Object.keys(TANKS) as TankTypeId[];
 export const PAINTS = ['#6b8f47', '#7a8594', '#d9a520', '#4b4e6d', '#2f6fb5', '#a8341f', '#1f8a70', '#b06a3b', '#8e5aa8', '#c9ccd1', '#33475b', '#d16a86'];

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as PE } from 'react';
-import { ITEM_IDS, ITEMS, MAPS, TANKS, TEAM_COLORS, WEAPON_IDS, WEAPONS } from '@tl/shared';
+import { HP_NOTCH, ITEM_IDS, ITEMS, MAPS, TANKS, TEAM_COLORS, WEAPON_IDS, WEAPONS } from '@tl/shared';
 import { battle } from '../game/BattleScene';
 import { click } from '../game/sound';
 import { useT } from '../i18n';
@@ -27,17 +27,17 @@ function Card({ t, me, right }: { t: HudTank; me?: boolean; right?: boolean }) {
     <TankPic type={t.type} paint={t.paint} w={w} flip={right} />
     <div className={me ? 'w-[128px] sm:w-[168px]' : 'w-[92px] sm:w-[124px]'}>
       <div className={`flex items-center justify-between gap-1 ${right ? 'flex-row-reverse' : ''}`}><b className="truncate text-sm leading-tight">{t.name}</b><Status t={t} /></div>
-      <div className="bar mt-1" style={{ ['--k' as string]: q > 0.5 ? '#4ade80' : q > 0.25 ? '#fbbf24' : '#f8485e' }}><i style={{ width: `${q * 100}%` }} /></div>
-      <div className={`num mt-0.5 flex justify-between text-xs font-semibold text-steel ${right ? 'flex-row-reverse' : ''}`}><span className="text-chalk">{t.hp}<span className="text-steel">/{t.maxHp}</span></span>{me ? <span className="flex items-center gap-0.5" title={tr('armor')}><ItemIcon id="SHIELD" className="h-3 w-3 fill-current" />{Math.round(TANKS[t.type].armor * 100)}%</span> : !t.connected ? <span className="text-alarm">{tr('left')}</span> : null}</div>
+      <div className={`hp mt-1 ${me ? 'hp-me' : ''} ${q > 0 && q <= 0.25 ? 'hp-low' : ''}`} role="meter" aria-label={tr('hp')} aria-valuenow={t.hp} aria-valuemin={0} aria-valuemax={t.maxHp} style={{ ['--k' as string]: q > 0.5 ? '#35c46a' : q > 0.25 ? '#f59e0b' : '#e5314b', ['--n' as string]: `${(HP_NOTCH / t.maxHp) * 100}%` }}><i className="lost" style={{ width: `${q * 100}%` }} /><i style={{ width: `${q * 100}%` }} /><b className="num">{t.hp}</b></div>
+      <div className={`num mt-0.5 flex justify-between text-xs font-semibold text-steel ${right ? 'flex-row-reverse' : ''}`}>{me ? <span className="flex items-center gap-0.5" title={tr('armor')}><ItemIcon id="SHIELD" className="h-3 w-3 fill-current" />{Math.round(TANKS[t.type].armor * 100)}%</span> : !t.connected ? <span className="text-alarm">{tr('left')}</span> : null}</div>
     </div>
   </div>;
 }
 
 function Wind() {
   const wind = useHud((s) => s.wind), { t } = useT(), a = Math.abs(wind), dir = wind < 0 ? -1 : 1;
-  const col = a > 10 ? '#f8485e' : a > 5 ? '#ffb020' : '#3fd6f5';
+  const col = a > 7 ? '#f8485e' : a > 4 ? '#ffb020' : '#3fd6f5';
   return <div className="relative h-7 w-[150px] overflow-hidden sm:w-[190px]" aria-label={`${t('wind')} ${wind}`}>
-    {a > 0 && <div className="wind-flow" style={{ transform: `scaleX(${dir})`, animationDuration: `${Math.max(0.25, 2.2 - a * 0.13)}s`, opacity: 0.35 + a / 30, backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28'%3E%3Cpath d='M7 6l9 8-9 8' fill='none' stroke='${encodeURIComponent(col)}' stroke-width='4'/%3E%3C/svg%3E")` }} />}
+    {a > 0 && <div className="wind-flow" style={{ transform: `scaleX(${dir})`, animationDuration: `${Math.max(1, 3.4 - a * 0.24)}s`, opacity: 0.35 + a / 30, backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28'%3E%3Cpath d='M7 6l9 8-9 8' fill='none' stroke='${encodeURIComponent(col)}' stroke-width='4'/%3E%3C/svg%3E")` }} />}
     <div className="num stencil absolute inset-0 grid place-items-center"><span className="bg-[#0c172bdd] px-2 text-lg leading-6" style={{ color: col }}>{a ? a.toFixed(1) : <span className="font-sans text-sm font-bold">{t('noWind')}</span>}</span></div>
   </div>;
 }

@@ -16,12 +16,12 @@ export interface DamageContext {
 }
 export type DamageStrategy = (c: DamageContext) => number;
 
-/** Full damage near the centre, falling to 20% at the rim. */
+/** Full damage near the centre, falling to 35% at the rim. */
 export const radialDamage: DamageStrategy = (c) => {
   if (c.direct) return c.base * (c.critical ? 1.25 : 1);
   if (c.distance >= c.radius) return 0;
-  const k = Math.max(0, c.distance / c.radius - 0.15) / 0.85;
-  return c.base * (1 - 0.8 * k);
+  const k = Math.max(0, c.distance / c.radius - 0.25) / 0.75;
+  return c.base * (1 - 0.65 * k);
 };
 export const flatDamage: DamageStrategy = (c) => c.base;
 

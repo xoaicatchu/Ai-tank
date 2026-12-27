@@ -1,4 +1,4 @@
-export const ENGINE_VERSION = '1.0.0';
+export const ENGINE_VERSION = '1.1.0';
 
 export type Lang = 'vi' | 'en';
 export type LText = Record<Lang, string>;
@@ -11,6 +11,7 @@ export const GRAVITY = 400; // px/s²
 export const MAX_SPEED = 960; // muzzle speed at 100% power
 export const WIND_ACCEL = 5; // px/s² per wind unit, scaled by weapon.windFactor
 export const MAX_WIND = 15;
+export const WIND_DRIFT = 1.2; // most the wind can change from one round to the next
 export const MAX_PROJECTILE_LIFE = 14; // s
 export const WORLD_HEIGHT = 1300;
 export const OUT_OF_BOUNDS = 700;

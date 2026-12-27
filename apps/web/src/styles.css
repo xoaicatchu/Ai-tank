@@ -35,6 +35,12 @@ input { -webkit-user-select: text; user-select: text; }
 .stencil { font-family: var(--font-stencil); font-weight: 400; }
 .screen { position: absolute; inset: 0; padding: calc(12px + var(--st)) calc(18px + var(--sr)) calc(12px + var(--sb)) calc(18px + var(--sl)); }
 .bar { height: 9px; background: #050b18; overflow: hidden; position: relative; box-shadow: 0 0 0 1px #4a6a94; }
+.hp { position: relative; height: 15px; overflow: hidden; background: #2a0d16; box-shadow: 0 0 0 1px #4a6a94; } .hp-me { height: 20px; }
+.hp > i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #ffffff59, transparent 48%, #00000038), var(--k); transition: width .12s; }
+.hp > i.lost { background: #fff; transition: width .5s ease-in .45s; }
+.hp::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(var(--n) - 2px), #050b18 calc(var(--n) - 2px) var(--n)); }
+.hp > b { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-size: 12px; line-height: 1; color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; } .hp-me > b { font-size: 15px; }
+.hp-low { animation: hplow .8s ease-in-out infinite alternate; } @keyframes hplow { to { box-shadow: 0 0 0 2px #f8485e; } }
 .bar > i { position: absolute; inset: 0 auto 0 0; transition: width .35s; background: linear-gradient(180deg, #ffffff66, transparent 45%), var(--k, var(--color-ok)); }
 input[type='range'] { appearance: none; width: 100%; height: 28px; background: transparent; touch-action: none; cursor: pointer; }
 input[type='range']::-webkit-slider-runnable-track { height: 8px; background: #050b18; box-shadow: 0 0 0 1px #35527c; } input[type='range']::-moz-range-track { height: 8px; background: #050b18; box-shadow: 0 0 0 1px #35527c; }
@@ -60,7 +66,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; heigh
   .btn { min-height: 38px; font-size: 15px; } .field { min-height: 38px; }
   .hud { --g: 7px; } .pad { width: 60px; height: 54px; } .fire { width: 98px; height: 98px; font-size: 25px; --c: 20px; } .shell-btn { width: 54px; height: 46px; } .hud-bc { width: 42vw; }
 }
-@media (prefers-reduced-motion: reduce) { .fire.live, .wind-flow { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fire.live, .wind-flow, .hp-low { animation: none; } }
 
 /* controls step aside while a shell is in the air or the enemy plays */
 .hud .dock{transition:translate .28s cubic-bezier(.3,.9,.3,1),opacity .2s}
