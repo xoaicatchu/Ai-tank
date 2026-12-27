@@ -1,0 +1,24 @@
+{
+  "name": "tank-legends",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @tl/server --filter @tl/web dev",
+    "build": "pnpm --filter @tl/web build && pnpm --filter @tl/server build",
+    "start": "node apps/server/dist/main.js",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "typecheck": "pnpm -r typecheck",
+    "loadtest": "tsx scripts/loadtest.ts",
+    "db:migrate": "pnpm --filter @tl/server exec prisma migrate deploy"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

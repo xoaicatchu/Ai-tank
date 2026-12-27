@@ -1,0 +1,535 @@
+import {
+  ENGINE_VERSION, FUEL_PER_TURN, ITEM_IDS, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, worldWidthFor,
+  type ItemId, type WeaponId,
+} from '@tl/shared';
+import { generateMap, launchVelocity, moveStep, muzzleOf, pivotOf, Rng, supportY, Terrain, tiltAt, traceTerrain, rad, type CarveOp, type Env } from '@tl/physics';
+import type {
+  CrateState, EventBody, GameEvent, Intent, IntentError, IntentReply, MatchConfig, MatchResult, MatchSnapshot, Phase, PlayerResult, PlayerSetup, TankState, ZoneState,
+} from '@tl/protocol';
+import { AiBrain, type BotStep } from './ai';
+import { flatDamage } from './damage';
+import { firePoints } from './impacts';
+import { Resolver, type World } from './resolver';
+
+const LATE_GRACE = 300; // ms accepted after the clock hits zero, to cover the network
+const SEEN_LIMIT = 400;
+
+const fail = (error: IntentError): IntentReply => ({ ok: false, error });
+
+/**
+ * The complete, authoritative match. NestJS runs one per online game and the
+ * browser runs the very same class for local, practice and AI games.
+ */
+export class Match implements World {
+  readonly terrain: Terrain;
+  readonly rng: Rng;
+  tanks: TankState[] = [];
+  zones: ZoneState[] = [];
+  crates: CrateState[] = [];
+  carves: CarveOp[] = [];
+  env: Env;
+  hazardY: number;
+  round = 1;
+  turnId = 0;
+  phase: Phase = 'aiming';
+  turnEndsAt = 0;
+  resolveEndsAt = 0;
+  itemUsed = false;
+  result: MatchResult | null = null;
+  seq = 0;
+  private order: string[] = [];
+  private cursor = -1;
+  private ids = 1;
+  private fired = false;
+  private turnStartedAt = 0;
+  private steps = 0;
+  private seen = new Set<string>();
+  private grace = new Map<string, number>();
+  private brains = new Map<string, AiBrain>();
+  private botSteps: BotStep[] | null = null;
+  private botNextAt = 0;
+  private checksum: number;
+  readonly width: number;
+
+  constructor(
+    readonly matchId: string, readonly config: MatchConfig, readonly setups: PlayerSetup[],
+    private readonly out: (events: GameEvent[]) => void,
+  ) {
+    this.rng = new Rng(config.seed ^ 0x5bd1e995);
+    this.width = worldWidthFor(setups.length);
+    const gen = generateMap(config.map, config.seed, this.width, setups.length);
+    this.terrain = gen.terrain;
+    this.hazardY = gen.hazardY;
+    this.env = { gravity: config.practice?.gravity ?? MAPS[config.map].gravity, wind: 0 };
+
+    // teams keep to their own side; free-for-all seats are shuffled
+    const seats = config.mode === 'ffa' ? this.rng.shuffle([...setups]) : [...setups].sort((a, b) => a.team - b.team);
+    seats.forEach((p, i) => this.tanks.push(this.createTank(p, gen.spawns[i])));
+    this.tanks.sort((a, b) => setups.findIndex((s) => s.id === a.id) - setups.findIndex((s) => s.id === b.id));
+
+    const teams = [...new Set(this.tanks.map((t) => t.team))];
+    this.rng.shuffle(teams);
+    if (config.mode === 'practice') teams.sort((a, b) => a - b);
+    const byTeam = teams.map((k) => this.tanks.filter((t) => t.team === k && t.bot !== 'dummy'));
+    for (let i = 0; i < Math.max(...byTeam.map((g) => g.length)); i++) for (const g of byTeam) if (g[i]) this.order.push(g[i].id);
+    for (const p of setups) if (p.bot && p.bot !== 'dummy') this.brains.set(p.id, new AiBrain(p.bot, this.rng.int(1, 1e9)));
+    this.checksum = this.terrain.checksum();
+  }
+
+  get mapId() { return this.config.map; }
+  get friendlyFire() { return this.config.friendlyFire; }
+  get current(): TankState | null { return this.result ? null : this.tank(this.order[this.cursor]) ?? null; }
+  nextId() { return this.ids++; }
+  tank(id: string) { return this.tanks.find((t) => t.id === id); }
+
+  private createTank(p: PlayerSetup, at: { x: number; y: number }): TankState {
+    const def = TANKS[p.type];
+    const practice = this.config.mode === 'practice';
+    const items: TankState['items'] = {};
+    if (this.config.items) for (const i of practice ? ITEM_IDS : p.loadout) items[i] = practice ? 99 : 1;
+    return {
+      id: p.id, name: p.name, team: p.team, type: p.type, paint: p.paint, x: at.x, y: at.y, tilt: tiltAt(this.terrain, at.x, at.y),
+      hp: def.hp, maxHp: def.hp, shield: 0, fuel: FUEL_PER_TURN, angle: 45, dir: at.x < this.width / 2 ? 1 : -1, weapon: 'STANDARD',
+      ammo: Object.fromEntries(WEAPON_IDS.map((w) => [w, practice ? -1 : WEAPONS[w].ammo])) as TankState['ammo'],
+      items, skillCd: 0, statuses: [], alive: true, connected: true, bot: p.bot ?? null, last: null,
+      stats: { damage: 0, shots: 0, hits: 0, kills: 0, taken: 0, weapons: {} },
+    };
+  }
+
+  // ---------------------------------------------------------------- output
+  private send(now: number, ...bodies: EventBody[]) {
+    this.out(bodies.map((b) => ({ ...b, seq: ++this.seq, at: now })));
+  }
+  private flush(r: Resolver, now: number) {
+    if (r.events.length) this.out(r.events.map((e) => ({ ...e.body, seq: ++this.seq, at: now + e.t })));
+  }
+  snapshot(now: number): MatchSnapshot {
+    return structuredClone({
+      matchId: this.matchId, engine: ENGINE_VERSION, seq: this.seq, serverTime: now, config: this.config, width: this.width, height: this.terrain.height, players: this.setups.length,
+      round: this.round, turnId: this.turnId, current: this.current?.id ?? null, phase: this.phase, turnEndsAt: this.turnEndsAt, resolveEndsAt: this.resolveEndsAt,
+      wind: this.env.wind, itemUsed: this.itemUsed, tanks: this.tanks, zones: this.zones, crates: this.crates, carves: this.carves, checksum: this.checksum, result: this.result,
+    });
+  }
+
+  // ---------------------------------------------------------------- turn flow
+  start(now: number) {
+    this.send(now, { type: 'match:start' });
+    this.nextTurn(now);
+  }
+
+  tick(now: number) {
+    if (this.phase === 'ended') return;
+    for (const [id, until] of this.grace) if (now >= until) { this.grace.delete(id); this.forfeit(id, now); }
+    if (this.ended()) return;
+    if (this.phase === 'resolving') {
+      if (now >= this.resolveEndsAt) this.afterAction(now);
+      return;
+    }
+    const t = this.current;
+    if (!t) return;
+    if (t.bot) this.runBot(t, now);
+    if (this.phase === 'aiming' && this.turnEndsAt && now > this.turnEndsAt + LATE_GRACE) this.endTurn(now, 'timeout');
+  }
+  private ended() { return (this.phase as Phase) === 'ended'; }
+
+  private endTurn(now: number, reason: 'fired' | 'timeout' | 'skip') {
+    const t = this.current;
+    if (t) {
+      for (const s of t.statuses) if (s.kind === 'frozen' || s.kind === 'emp') s.turns--;
+      t.statuses = t.statuses.filter((s) => s.turns > 0 && s.kind !== 'vision' && s.kind !== 'boost');
+      this.send(now, { type: 'turn:end', turnId: this.turnId, tankId: t.id, reason });
+    }
+    if (!this.checkWinner(now)) this.nextTurn(now);
+  }
+
+  private afterAction(now: number) {
+    if (this.config.mode === 'practice') for (const t of this.tanks) if (!t.alive) this.respawn(t, now);
+    this.endTurn(now, 'fired');
+  }
+
+  private respawn(t: TankState, now: number, x = this.rng.range(this.width * 0.35, this.width * 0.9)) {
+    const spot = this.findSpot(x, t) ?? this.findSpot(this.width / 2, t);
+    if (!spot) return;
+    Object.assign(t, spot, { alive: true, hp: t.maxHp, statuses: [], shield: 0 });
+    this.send(now, { type: 'tank:respawn', tankId: t.id, x: t.x, y: t.y, tilt: t.tilt, hp: t.hp });
+  }
+
+  private nextTurn(now: number) {
+    const n = this.order.length;
+    let wrapped = this.cursor < 0 ? false : undefined;
+    for (let i = 0; i < n; i++) {
+      this.cursor++;
+      if (this.cursor >= n) { this.cursor = 0; wrapped = true; }
+      if (this.tank(this.order[this.cursor])!.alive) break;
+    }
+    if (wrapped) {
+      this.round++;
+      if (this.round > MAX_ROUNDS && this.config.mode !== 'practice') { this.finish(now, this.leader(), 'rounds'); return; }
+      for (const z of this.zones) z.rounds--;
+      this.zones = this.zones.filter((z) => z.rounds > 0);
+    }
+    const t = this.current!;
+    this.turnId++;
+    this.fired = false;
+    this.itemUsed = false;
+    this.steps = 0;
+    this.botSteps = null;
+    this.phase = 'aiming';
+    this.seen.clear();
+    t.fuel = FUEL_PER_TURN;
+    if (t.skillCd > 0) t.skillCd--;
+    const wasCloaked = t.statuses.some((s) => s.kind === 'cloak');
+    t.statuses = t.statuses.filter((s) => s.kind !== 'cloak');
+
+    const max = MAPS[this.config.map].maxWind;
+    const w = this.rng.range(-max, max), calm = this.rng.chance(0.12);
+    this.env.wind = this.config.practice ? this.config.practice.wind : calm ? 0 : Math.round(w * 10) / 10;
+    this.updateZones();
+
+    this.turnStartedAt = now;
+    this.turnEndsAt = this.config.turnSeconds ? now + this.config.turnSeconds * 1000 : 0;
+    this.botNextAt = now + 1100;
+    if (wasCloaked) this.send(now, { type: 'status:clear', tankId: t.id, status: 'cloak', x: t.x, y: t.y, tilt: t.tilt });
+    this.send(now, {
+      type: 'turn:start', turnId: this.turnId, round: this.round, tankId: t.id, wind: this.env.wind, endsAt: this.turnEndsAt, fuel: t.fuel, skillCd: t.skillCd,
+      tanks: this.tanks.map((k) => ({ id: k.id, statuses: structuredClone(k.statuses), skillCd: k.skillCd })), zones: structuredClone(this.zones),
+    });
+    if (wrapped && this.config.crates && this.round % 2 === 0 && this.crates.length < 3) this.dropCrate(now);
+
+    const burning = this.zones.filter((z) => this.inZone(z, t));
+    if (burning.length) {
+      const r = new Resolver(this);
+      for (const z of burning) r.damage(t, z.damage, flatDamage, { tag: z.kind === 'fire' ? 'burn' : 'gas', by: this.tank(z.owner) ?? null });
+      const ms = r.run();
+      this.flush(r, now + 350);
+      if (!t.alive) { this.phase = 'resolving'; this.resolveEndsAt = now + 350 + ms + 1500; }
+    }
+  }
+
+  private inZone(z: ZoneState, t: TankState) {
+    return z.points.some((p) => Math.abs(p.x - t.x) < z.r && Math.abs(p.y - t.y) < (z.kind === 'fire' ? 34 : z.r));
+  }
+  private updateZones() {
+    for (const z of this.zones) {
+      for (const p of z.points) {
+        if (z.kind === 'gas') p.x = Math.round(p.x + this.env.wind * 2.5);
+        else p.y = this.terrain.scanDown(p.x, p.y - 4);
+      }
+      z.points = z.points.filter((p) => p.y < this.hazardY);
+    }
+    this.zones = this.zones.filter((z) => z.points.length);
+  }
+
+  private dropCrate(now: number) {
+    const x0 = this.rng.range(200, this.width - 200), wind = this.env.wind;
+    let x = x0, y = 60;
+    const path: number[] = [];
+    // slow parachute descent, pushed sideways by the wind
+    for (let i = 0; i < 400; i++) {
+      path.push(Math.round(x), Math.round(y));
+      x += wind * 0.35; y += 9;
+      if (x < 40 || x > this.width - 40 || y > this.hazardY) return;
+      const g = this.terrain.scanDown(x, y - 9);
+      if (g <= y) { y = g; break; }
+    }
+    path.push(Math.round(x), y);
+    const crate = { id: this.nextId(), x: Math.round(x), y };
+    this.crates.push(crate);
+    this.send(now,
+      { type: 'fx:plane', kind: 'cargo', x0: Math.round(x0 - 1300), x1: Math.round(x0 + 1300), y: 50, duration: 3.2 });
+    this.out([{ type: 'crate:drop', crate: { ...crate }, path, dt: 0.06, seq: ++this.seq, at: now + 1600 }]);
+  }
+
+  private pickup(t: TankState, now: number) {
+    for (const c of [...this.crates]) {
+      if (Math.abs(c.x - t.x) > 28 || Math.abs(c.y - t.y) > 34) continue;
+      this.crates.splice(this.crates.indexOf(c), 1);
+      const roll = this.rng.next();
+      const reward: { item?: ItemId; weapon?: WeaponId; hp?: number } = {};
+      if (roll < 0.45 && this.config.items) { reward.item = this.rng.pick(ITEM_IDS); t.items[reward.item] = (t.items[reward.item] ?? 0) + 1; }
+      else if (roll < 0.8) {
+        reward.weapon = this.rng.pick(WEAPON_IDS.filter((w) => WEAPONS[w].ammo > 0 && w !== 'NUKE'));
+        if (t.ammo[reward.weapon] >= 0) t.ammo[reward.weapon]++;
+      } else { reward.hp = Math.min(150, t.maxHp - t.hp); t.hp += reward.hp; }
+      this.send(now, { type: 'crate:pickup', id: c.id, tankId: t.id, reward });
+      if (reward.hp) this.send(now, { type: 'tank:heal', tankId: t.id, amount: reward.hp, hp: t.hp });
+    }
+  }
+
+  // ---------------------------------------------------------------- intents
+  /** Validate and apply one client intention. Nothing here trusts the client. */
+  handle(playerId: string, i: Intent, now: number): IntentReply {
+    if (this.phase === 'ended') return fail('MATCH_OVER');
+    const t = this.tank(playerId);
+    if (!t) return fail('NOT_IN_MATCH');
+    if (this.current !== t || !t.alive) return fail('NOT_YOUR_TURN');
+    if (i.turnId !== this.turnId) return fail('WRONG_TURN');
+    const key = `${playerId}:${i.actionId}`;
+    if (this.seen.has(key)) return fail('DUPLICATE');
+    if (this.fired || this.phase === 'resolving') return fail('ALREADY_FIRED');
+    if (this.turnEndsAt && now > this.turnEndsAt + LATE_GRACE) return fail('TURN_OVER');
+    if (this.seen.size > SEEN_LIMIT) return fail('RATE_LIMITED');
+    this.seen.add(key);
+    switch (i.type) {
+      case 'FIRE': return this.fire(t, i, now);
+      case 'MOVE': return this.move(t, i.direction, i.steps, now);
+      case 'AIM':
+        t.angle = Math.round(i.angle * 10) / 10; t.dir = i.direction;
+        this.send(now, { type: 'tank:aim', tankId: t.id, angle: t.angle, dir: t.dir });
+        return { ok: true };
+      case 'SELECT': {
+        const e = this.weaponError(t, i.weaponId);
+        if (e) return fail(e);
+        t.weapon = i.weaponId;
+        this.send(now, { type: 'weapon:select', tankId: t.id, weaponId: i.weaponId });
+        return { ok: true };
+      }
+      case 'ITEM': return this.useItem(t, i.itemId, i.x, now);
+      case 'SKILL': return this.useSkill(t, now);
+      case 'SKIP': this.endTurn(now, 'skip'); return { ok: true };
+      case 'PRACTICE': return this.practice(i, now);
+    }
+  }
+
+  weaponError(t: TankState, id: WeaponId): IntentError | null {
+    if (t.ammo[id] === 0) return 'NO_AMMO';
+    if (this.config.mode !== 'practice' && (WEAPONS[id].unlockRound ?? 0) > this.round) return 'LOCKED';
+    return null;
+  }
+
+  private fire(t: TankState, i: Extract<Intent, { type: 'FIRE' }>, now: number): IntentReply {
+    const e = this.weaponError(t, i.weaponId);
+    if (e) return fail(e);
+    const w = WEAPONS[i.weaponId];
+    this.fired = true;
+    this.phase = 'resolving';
+    t.angle = Math.round(i.angle * 10) / 10;
+    const power = Math.round(i.power * 10) / 10;
+    t.dir = i.direction;
+    t.weapon = i.weaponId;
+    if (t.ammo[w.id] > 0) t.ammo[w.id]--;
+    t.last = { angle: t.angle, power, dir: t.dir };
+    t.stats.shots++;
+    t.stats.weapons[w.id] = (t.stats.weapons[w.id] ?? 0) + 1;
+
+    const r = new Resolver(this, t, w);
+    if (t.statuses.some((s) => s.kind === 'double')) { r.multiplier = 2; t.statuses = t.statuses.filter((s) => s.kind !== 'double'); }
+    const fireEvent: EventBody = { type: 'weapon:fire', tankId: t.id, weaponId: w.id, angle: t.angle, power, dir: t.dir, ammoLeft: t.ammo[w.id], duration: 0 };
+    r.emit(fireEvent);
+    const n = w.count ?? 1;
+    const pivot = pivotOf(t.x, t.y, t.tilt);
+    for (let k = 0; k < n; k++) {
+      const angle = t.angle + (k - (n - 1) / 2) * (w.spreadDeg ?? 0);
+      const m = muzzleOf(t.x, t.y, t.tilt, angle, t.dir);
+      // a barrel buried in the ground fires from the turret instead of teleporting the shell through rock
+      const blocked = traceTerrain(this.terrain, pivot.x, pivot.y, m.x, m.y) >= 0;
+      const v = launchVelocity(angle, power, t.dir, w.projectile.speed);
+      r.launch(blocked ? pivot.x : m.x, blocked ? pivot.y : m.y, v.vx, v.vy, w.projectile, w.behavior, w.impact);
+    }
+    // recoil nudges light tanks backwards
+    const duration = r.run();
+    fireEvent.duration = duration;
+    if (r.enemyHit) t.stats.hits++;
+    this.checksum = this.terrain.checksum();
+    r.events.push({ t: duration, body: { type: 'terrain:checksum', value: this.checksum, carves: this.carves.length } });
+    this.brains.get(t.id)?.observe(r.firstImpact, this);
+    this.flush(r, now);
+    this.resolveEndsAt = now + duration + TURN_GAP_MS + (r.kills ? 900 : 0);
+    return { ok: true };
+  }
+
+  private move(t: TankState, dir: 1 | -1, steps: number, now: number): IntentReply {
+    if (t.statuses.some((s) => s.kind === 'frozen')) return fail('FROZEN');
+    if (t.fuel <= 0) return fail('NO_FUEL');
+    const def = TANKS[t.type];
+    const boost = t.statuses.some((s) => s.kind === 'boost');
+    // speed limit: the client may batch, but not outrun its engine
+    const speed = def.speed * (boost ? 1.6 : 1);
+    const allowed = Math.floor(((now - this.turnStartedAt) / 1000) * speed * 1.25 + 40) - this.steps;
+    if (allowed <= 0) return fail('RATE_LIMITED');
+    steps = Math.min(steps, allowed);
+    t.dir = dir;
+    let res = 'ok';
+    let done = 0;
+    for (; done < steps && res === 'ok'; done++) res = moveStep(this.terrain, t, dir, def.fuelPerPx * (boost ? 0.6 : 1));
+    this.steps += done;
+    this.send(now, { type: 'tank:move', tankId: t.id, x: t.x, y: t.y, tilt: t.tilt, fuel: t.fuel, dir });
+    if (res === 'falling' || Math.abs(t.tilt) > rad(MAPS[this.config.map].slideAngle)) {
+      const r = new Resolver(this);
+      r.wake(t);
+      const ms = r.run();
+      this.flush(r, now);
+      if (!t.alive) { this.phase = 'resolving'; this.resolveEndsAt = now + ms + 1500; return { ok: true }; }
+    }
+    this.pickup(t, now);
+    return done || res !== 'blocked' ? { ok: true } : fail('BLOCKED');
+  }
+
+  /** Nearest valid standing position to x: on dry, not too steep ground, clear of other tanks. */
+  findSpot(x: number, self: TankState): { x: number; y: number; tilt: number } | null {
+    for (let d = 0; d < 260; d += 6) for (const s of d ? [-1, 1] : [1]) {
+      const px = Math.round(x + d * s);
+      if (px < 40 || px > this.width - 40) continue;
+      const y = this.terrain.scanDown(px, 0);
+      if (y > this.hazardY - 12) continue;
+      const sy = supportY(this.terrain, px, y);
+      const tilt = tiltAt(this.terrain, px, sy);
+      if (Math.abs(tilt) > 0.6 || this.tanks.some((k) => k !== self && k.alive && Math.abs(k.x - px) < 50 && Math.abs(k.y - sy) < 60)) continue;
+      return { x: px, y: sy, tilt };
+    }
+    return null;
+  }
+
+  private useItem(t: TankState, id: ItemId, x: number | undefined, now: number): IntentReply {
+    if (!this.config.items) return fail('ITEMS_OFF');
+    if (this.itemUsed && this.config.mode !== 'practice') return fail('ITEM_USED');
+    if (!t.items[id]) return fail('NO_ITEM');
+    const ev: Extract<EventBody, { type: 'item:use' }> = { type: 'item:use', tankId: t.id, itemId: id, left: 0 };
+    const extra: EventBody[] = [];
+    const status = (kind: 'double' | 'vision') => {
+      t.statuses.push({ kind, turns: 1 });
+      extra.push({ type: 'status:apply', tankId: t.id, status: kind, turns: 1 });
+    };
+    switch (id) {
+      case 'REPAIR': {
+        const amount = Math.min(200, t.maxHp - t.hp);
+        if (!amount) return fail('BAD_TARGET');
+        t.hp += amount;
+        extra.push({ type: 'tank:heal', tankId: t.id, amount, hp: t.hp });
+        break;
+      }
+      case 'SHIELD': t.shield = Math.max(t.shield, 150); extra.push({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
+      case 'TELEPORT': {
+        const spot = x === undefined ? null : this.findSpot(x, t);
+        if (!spot) return fail('BAD_TARGET');
+        Object.assign(t, spot); Object.assign(ev, spot);
+        break;
+      }
+      case 'DOUBLE': status('double'); break;
+      case 'VISION': status('vision'); break;
+      case 'WIND_STOP': this.env.wind = 0; ev.wind = 0; break;
+      case 'FUEL': t.fuel += 80; ev.fuel = t.fuel; break;
+      case 'AMMO': {
+        const used = WEAPON_IDS.filter((w) => WEAPONS[w].ammo > 0 && t.ammo[w] >= 0 && t.ammo[w] < WEAPONS[w].ammo && w !== 'NUKE');
+        if (!used.length) return fail('BAD_TARGET');
+        for (const w of used.slice(0, 3)) t.ammo[w]++;
+        ev.ammo = { ...t.ammo };
+      }
+    }
+    this.itemUsed = true;
+    ev.left = t.items[id] = t.items[id]! - 1;
+    this.send(now, ev, ...extra);
+    this.pickup(t, now);
+    return { ok: true };
+  }
+
+  private useSkill(t: TankState, now: number): IntentReply {
+    if (t.statuses.some((s) => s.kind === 'emp')) return fail('SKILL_JAMMED');
+    if (t.skillCd > 0) return fail('SKILL_COOLDOWN');
+    const skill = TANKS[t.type].skill;
+    t.skillCd = this.config.mode === 'practice' ? 0 : skill.cooldown;
+    const ev: Extract<EventBody, { type: 'skill:use' }> = { type: 'skill:use', tankId: t.id, skillId: skill.id, cd: t.skillCd };
+    const r = new Resolver(this, t);
+    r.emit(ev);
+    switch (skill.id) {
+      case 'SHIELD_WALL': t.shield = Math.max(t.shield, 220); r.emit({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
+      case 'OVERDRIVE': t.fuel += 100; ev.fuel = t.fuel; r.applyStatus(t, 'boost', 1); break;
+      case 'CLOAK': r.applyStatus(t, 'cloak', 1); break;
+      case 'BALLISTIC_EYE': r.applyStatus(t, 'vision', 1); break;
+      case 'PULSE': {
+        r.emit({ type: 'fx:pulse', x: Math.round(t.x), y: Math.round(t.y - 15), radius: 270 });
+        for (const o of this.tanks) if (o !== t && o.alive && Math.hypot(o.x - t.x, o.y - t.y) < 270 && (o.team !== t.team || this.friendlyFire)) {
+          r.damage(o, 90, flatDamage, { tag: 'pulse' });
+          if (o.alive) { r.applyStatus(o, 'emp', 1); r.push(o, Math.sign(o.x - t.x) * 140, -120); }
+        }
+        break;
+      }
+      case 'FLAME_LINE': {
+        const points = firePoints(r, t.x + t.dir * 45, t.y, 190, t.dir, t.dir);
+        r.addZone({ kind: 'fire', owner: t.id, rounds: 2, damage: 45, points, r: 30 });
+      }
+    }
+    const ms = r.run();
+    this.flush(r, now);
+    if (r.kills || !t.alive) {
+      if (this.teamsAlive().length <= 1) { this.fired = true; this.phase = 'resolving'; this.resolveEndsAt = now + ms + 1500; }
+    }
+    return { ok: true };
+  }
+
+  private practice(i: Extract<Intent, { type: 'PRACTICE' }>, now: number): IntentReply {
+    if (!this.config.practice) return fail('INVALID');
+    if (i.wind !== undefined) this.config.practice.wind = this.env.wind = i.wind;
+    if (i.gravity !== undefined) this.config.practice.gravity = this.env.gravity = i.gravity;
+    if (i.targetX !== undefined) {
+      const d = this.tanks.filter((t) => t.bot === 'dummy').sort((a, b) => Math.abs(a.x - i.targetX!) - Math.abs(b.x - i.targetX!)).at(-1);
+      if (d) this.respawn(d, now, i.targetX);
+    }
+    this.send(now, { type: 'practice:env', wind: this.env.wind, gravity: this.env.gravity });
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- bots
+  private runBot(t: TankState, now: number) {
+    if (now < this.botNextAt) return;
+    this.botSteps ??= this.brains.get(t.id)!.plan(this, t);
+    const step = this.botSteps.shift();
+    if (!step) { this.endTurn(now, 'skip'); return; }
+    this.botNextAt = now + step.delay;
+    const intent = { ...step.intent, turnId: this.turnId, actionId: `b${this.botSteps.length}` } as Intent;
+    this.handle(t.id, intent, now);
+  }
+
+  // ---------------------------------------------------------------- connection and results
+  setConnected(id: string, connected: boolean, now: number) {
+    const t = this.tank(id);
+    if (!t || t.connected === connected || this.phase === 'ended') return;
+    t.connected = connected;
+    const until = now + RECONNECT_SECONDS * 1000;
+    if (connected) this.grace.delete(id); else if (t.alive) this.grace.set(id, until);
+    this.send(now, { type: 'player:connection', tankId: id, connected, graceUntil: connected ? undefined : until });
+  }
+
+  forfeit(id: string, now: number) {
+    const t = this.tank(id);
+    if (!t?.alive || this.phase === 'ended') return;
+    const r = new Resolver(this);
+    r.destroy(t, null);
+    this.flush(r, now);
+    this.grace.delete(id);
+    if (this.phase === 'resolving') return; // judged when the action settles
+    if (this.checkWinner(now, 'forfeit')) return;
+    if (this.current === t) this.endTurn(now, 'skip');
+  }
+
+  teamsAlive() { return [...new Set(this.tanks.filter((t) => t.alive).map((t) => t.team))]; }
+  private leader(): number | null {
+    const hp = new Map<number, number>();
+    for (const t of this.tanks) hp.set(t.team, (hp.get(t.team) ?? 0) + t.hp / t.maxHp);
+    const s = [...hp].sort((a, b) => b[1] - a[1]);
+    return s[1] && s[0][1] === s[1][1] ? null : s[0][0];
+  }
+  private checkWinner(now: number, reason: MatchResult['reason'] = 'elimination'): boolean {
+    if (this.config.mode === 'practice') return false;
+    const alive = this.teamsAlive();
+    if (alive.length > 1) return false;
+    this.finish(now, alive[0] ?? null, reason);
+    return true;
+  }
+  private finish(now: number, winner: number | null, reason: MatchResult['reason']) {
+    this.phase = 'ended';
+    const score = (t: TankState) => t.stats.damage + t.stats.kills * 150;
+    const mvp = [...this.tanks].sort((a, b) => score(b) - score(a))[0];
+    const players: PlayerResult[] = this.tanks.map((t) => {
+      const fav = (Object.entries(t.stats.weapons) as [WeaponId, number][]).sort((a, b) => b[1] - a[1])[0];
+      const won = t.team === winner;
+      return {
+        id: t.id, name: t.name, team: t.team, type: t.type, bot: !!t.bot, won, damage: t.stats.damage, shots: t.stats.shots, hits: t.stats.hits,
+        accuracy: t.stats.shots ? Math.round((t.stats.hits / t.stats.shots) * 100) : 0, kills: t.stats.kills, favorite: fav?.[0] ?? null,
+        mvp: t === mvp && score(t) > 0, xp: 40 + Math.round(t.stats.damage / 10) + t.stats.kills * 40 + (won ? 100 : 0),
+      };
+    });
+    this.result = { winner, reason, players, rounds: this.round };
+    this.send(now, { type: 'match:end', result: this.result });
+  }
+}

@@ -1,0 +1,279 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_LOADOUT, MAP_IDS, TANK_IDS, WEAPON_IDS, WEAPONS, type WeaponId } from '@tl/shared';
+import type { EventOf, EventType, GameEvent, Intent, MatchConfig, PlayerSetup } from '@tl/protocol';
+import { Match, redactEvent, redactSnapshot, Resolver } from '../src';
+import { flatDamage, radialDamage } from '../src/damage';
+
+const setup = (id: string, team: number, o: Partial<PlayerSetup> = {}): PlayerSetup => ({ id, name: id, team, type: 'RANGER', paint: '#6b8f47', loadout: [...DEFAULT_LOADOUT], ...o });
+const cfg = (o: Partial<MatchConfig> = {}): MatchConfig => ({ mode: '1v1', map: 'GREEN_VALLEY', seed: 42, turnSeconds: 25, items: true, friendlyFire: true, crates: false, ranked: false, ...o });
+
+function game(players = [setup('a', 0), setup('b', 1)], c: Partial<MatchConfig> = {}) {
+  const events: GameEvent[] = [];
+  const m = new Match('m', cfg(c), players, (e) => events.push(...e));
+  let now = 1000, n = 0;
+  m.start(now);
+  const g = {
+    m, events,
+    get now() { return now; },
+    act(id: string, i: Record<string, unknown>) { return m.handle(id, { turnId: m.turnId, actionId: `x${n++}`, ...i } as Intent, now); },
+    fire(id: string, o: Record<string, unknown> = {}) { return g.act(id, { type: 'FIRE', angle: 60, power: 50, direction: 1, weaponId: 'STANDARD', ...o }); },
+    wait(ms: number) { for (const end = now + ms; now < end;) { now += 50; m.tick(now); } },
+    settle() { while (m.phase === 'resolving') g.wait(50); },
+    until(id: string) { for (let i = 0; i < 20 && m.current?.id !== id; i++) { g.act(m.current!.id, { type: 'SKIP' }); } },
+    of<T extends EventType>(t: T) { return events.filter((e) => e.type === t) as (EventOf<T> & { seq: number; at: number })[]; },
+    /** put the target right where the shooter's next shot lands */
+    dropOn(target: string, x: number) { const t = m.tank(target)!; Object.assign(t, m.findSpot(x, t)); },
+  };
+  return g;
+}
+
+describe('damage', () => {
+  it('falls off with distance, is full on direct hits', () => {
+    const c = { base: 100, radius: 100, direct: false, critical: false } as never as Parameters<typeof radialDamage>[0];
+    expect(radialDamage({ ...c, distance: 0 })).toBe(100);
+    expect(radialDamage({ ...c, distance: 60 })).toBeLessThan(radialDamage({ ...c, distance: 30 }));
+    expect(radialDamage({ ...c, distance: 100 })).toBe(0);
+    expect(radialDamage({ ...c, distance: 90, direct: true })).toBe(100);
+    expect(radialDamage({ ...c, distance: 0, direct: true, critical: true })).toBe(125);
+  });
+  it('applies armour, shield, burn resistance and electric bonus', () => {
+    const g = game([setup('a', 0, { type: 'THUNDER' }), setup('b', 1, { type: 'TITAN' })]);
+    const [a, b] = g.m.tanks;
+    new Resolver(g.m, a, WEAPONS.EMP).damage(b, 100, flatDamage);
+    expect(b.hp).toBe(1300 - Math.round(100 * 1.25 * 0.82));
+    b.shield = 50; const hp = b.hp;
+    new Resolver(g.m, a, WEAPONS.STANDARD).damage(b, 100, flatDamage);
+    expect(b.shield).toBe(0);
+    expect(b.hp).toBe(hp - (82 - 50));
+    const i = game([setup('a', 0), setup('b', 1, { type: 'INFERNO' })]).m;
+    new Resolver(i, null).damage(i.tanks[1], 100, flatDamage, { tag: 'burn' });
+    expect(1050 - i.tanks[1].hp).toBe(Math.round(100 * 0.35 * 0.92));
+  });
+  it('can hurt the shooter; friendly fire can be disabled for allies only', () => {
+    const g = game([setup('a', 0), setup('c', 0), setup('b', 1), setup('d', 1)], { mode: '2v2', friendlyFire: false });
+    const [a, c] = g.m.tanks;
+    const r = new Resolver(g.m, a, WEAPONS.STANDARD);
+    r.damage(c, 100, flatDamage); r.damage(a, 100, flatDamage);
+    expect(c.hp).toBe(1000);
+    expect(a.hp).toBeLessThan(1000);
+  });
+});
+
+describe('turns', () => {
+  it('alternates, times out, and fires once per turn', () => {
+    const g = game();
+    const first = g.m.current!.id, second = first === 'a' ? 'b' : 'a';
+    expect(g.fire(second)).toEqual({ ok: false, error: 'NOT_YOUR_TURN' });
+    expect(g.fire(first)).toEqual({ ok: true });
+    expect(g.fire(first)).toEqual({ ok: false, error: 'ALREADY_FIRED' });
+    expect(g.act(first, { type: 'MOVE', direction: 1, steps: 5 })).toEqual({ ok: false, error: 'ALREADY_FIRED' });
+    g.settle();
+    expect(g.m.current!.id).toBe(second);
+    g.wait(26000);
+    expect(g.m.current!.id).toBe(first);
+    expect(g.m.round).toBe(2);
+    expect(g.of('turn:end').at(-1)!.reason).toBe('timeout');
+  });
+  it('rejects stale turns and duplicate actions', () => {
+    const g = game(), id = g.m.current!.id;
+    expect(g.fire(id, { turnId: 99 })).toEqual({ ok: false, error: 'WRONG_TURN' });
+    expect(g.act(id, { type: 'AIM', angle: 10, direction: 1, actionId: 'k' })).toEqual({ ok: true });
+    expect(g.act(id, { type: 'AIM', angle: 10, direction: 1, actionId: 'k' })).toEqual({ ok: false, error: 'DUPLICATE' });
+  });
+  it('sequence numbers are strictly increasing', () => {
+    const g = game(); g.fire(g.m.current!.id); g.settle();
+    g.events.reduce((p, e) => { expect(e.seq).toBe(p + 1); return e.seq; }, 0);
+  });
+});
+
+describe('ammo and fuel', () => {
+  it('spends ammo, refuses empty and locked weapons', () => {
+    const g = game(), id = g.m.current!.id, t = g.m.tank(id)!;
+    expect(g.fire(id, { weaponId: 'NUKE' })).toEqual({ ok: false, error: 'LOCKED' });
+    t.ammo.HEAVY = 1;
+    expect(g.fire(id, { weaponId: 'HEAVY', angle: 80, power: 90 })).toEqual({ ok: true });
+    expect(t.ammo.HEAVY).toBe(0);
+    g.settle(); g.until(id);
+    expect(g.fire(id, { weaponId: 'HEAVY' })).toEqual({ ok: false, error: 'NO_AMMO' });
+    expect(t.ammo.STANDARD).toBe(-1);
+  });
+  it('fuel limits movement and refills next turn', () => {
+    const g = game(), id = g.m.current!.id, t = g.m.tank(id)!;
+    const x0 = t.x;
+    for (let i = 0; i < 60; i++) { g.act(id, { type: 'MOVE', direction: i % 2 ? 1 : -1, steps: 10 }); g.wait(200); }
+    expect(t.fuel).toBe(0);
+    expect(Math.abs(t.x - x0)).toBeLessThan(60);
+    expect(g.act(id, { type: 'MOVE', direction: 1, steps: 5 })).toEqual({ ok: false, error: 'NO_FUEL' });
+    g.act(id, { type: 'SKIP' }); g.until(id);
+    expect(t.fuel).toBe(100);
+  });
+  it('movement cannot outrun the engine speed', () => {
+    const g = game(), id = g.m.current!.id, t = g.m.tank(id)!, x0 = t.x;
+    for (let i = 0; i < 20; i++) g.act(id, { type: 'MOVE', direction: 1, steps: 60 });
+    expect(Math.abs(t.x - x0)).toBeLessThanOrEqual(41);
+  });
+});
+
+describe('weapons', () => {
+  it.each(WEAPON_IDS)('%s resolves, leaves its mark and settles', (id: WeaponId) => {
+    const g = game([setup('a', 0), setup('b', 1)], { seed: 9 });
+    g.until('a');
+    if (id === 'NUKE') g.m.round = 5;
+    const a = g.m.tank('a')!;
+    const before = g.m.terrain.checksum();
+    expect(g.fire('a', { weaponId: id, direction: a.dir, angle: 50, power: 48 })).toEqual({ ok: true });
+    expect(g.m.terrain.checksum()).not.toBe(before);
+    const f = g.of('weapon:fire')[0];
+    expect(f.duration).toBeGreaterThan(300);
+    expect(f.duration).toBeLessThan(20000);
+    const last = Math.max(...g.events.map((e) => e.at));
+    expect(last - f.at).toBeLessThanOrEqual(f.duration + 50);
+    g.settle();
+    expect(g.m.current!.id).toBe('b');
+  });
+  const spawned = (id: WeaponId, visual: string) => {
+    const g = game(); g.until('a');
+    g.fire('a', { weaponId: id, direction: g.m.tank('a')!.dir, angle: 55, power: 50 });
+    return { g, n: g.of('projectile:spawn').filter((p) => p.visual === visual).length };
+  };
+  it('counts are right: triple 3, cluster 7, air strike 8, meteor 6, storm 5', () => {
+    expect(spawned('TRIPLE', 'dart').n).toBe(3);
+    expect(spawned('CLUSTER_BOMB', 'bomblet').n).toBe(7);
+    expect(spawned('AIR_STRIKE', 'bomb').n).toBe(8);
+    expect(spawned('METEOR', 'meteor').n).toBe(6);
+    expect(spawned('LIGHTNING', '').g.of('fx:strike')).toHaveLength(5);
+  });
+  it('drill tunnels before exploding, bounce reflects at most 3 times', () => {
+    const d = spawned('DRILL', 'drill').g;
+    expect(d.of('projectile:drill')).toHaveLength(1);
+    expect(d.of('terrain:destroy').filter((e) => e.op.k === 'dig').length).toBeGreaterThan(0);
+    const b = spawned('BOUNCE', 'bounce').g.of('projectile:bounce');
+    expect(b.length).toBeGreaterThan(0);
+    expect(b.length).toBeLessThanOrEqual(3);
+  });
+  it('black hole drags tanks towards its centre', () => {
+    const g = game(); g.until('a');
+    const b = g.m.tank('b')!;
+    const spot = { x: b.x - 170, y: b.y };
+    const r = new Resolver(g.m, g.m.tank('a')!, WEAPONS.BLACK_HOLE);
+    r.impact([WEAPONS.BLACK_HOLE.impact[0]], { ...spot, vx: 0, vy: 1, direct: null, critical: false, projectile: 0 });
+    const x0 = b.x; r.run();
+    expect(b.x).toBeLessThan(x0 - 60);
+  });
+});
+
+describe('status effects and zones', () => {
+  const hit = (weaponId: WeaponId) => {
+    const g = game(); g.until('a');
+    const b = g.m.tank('b')!, a = g.m.tank('a')!;
+    const r = new Resolver(g.m, a, WEAPONS[weaponId]);
+    r.impact(WEAPONS[weaponId].impact, { x: b.x + 30, y: b.y - 5, vx: 0, vy: 100, direct: null, critical: false, projectile: 0 });
+    r.run();
+    return { g, b, a };
+  };
+  it('ice blocks movement for one turn but not firing', () => {
+    const { g } = hit('ICE');
+    g.act('a', { type: 'SKIP' });
+    expect(g.act('b', { type: 'MOVE', direction: 1, steps: 3 })).toEqual({ ok: false, error: 'FROZEN' });
+    expect(g.fire('b')).toEqual({ ok: true });
+    g.settle(); g.until('b');
+    expect(g.act('b', { type: 'MOVE', direction: 1, steps: 3 })).not.toEqual({ ok: false, error: 'FROZEN' });
+  });
+  it('EMP jams skills for two turns', () => {
+    const { g } = hit('EMP');
+    for (let i = 0; i < 2; i++) { g.act('a', { type: 'SKIP' }); expect(g.act('b', { type: 'SKILL' })).toEqual({ ok: false, error: 'SKILL_JAMMED' }); g.act('b', { type: 'SKIP' }); }
+    g.act('a', { type: 'SKIP' });
+    expect(g.act('b', { type: 'SKILL' })).toEqual({ ok: true });
+  });
+  it('napalm burns every round for three rounds', () => {
+    const { g } = hit('NAPALM');
+    expect(g.m.zones).toHaveLength(1);
+    for (let i = 0; i < 12; i++) g.act(g.m.current!.id, { type: 'SKIP' });
+    expect(g.of('tank:damage').filter((e) => e.tag === 'burn').length).toBeGreaterThanOrEqual(2);
+    expect(g.m.zones).toHaveLength(0);
+  });
+  it('cloak hides position from opponents until the next own turn', () => {
+    const g = game([setup('a', 0, { type: 'PHANTOM' }), setup('b', 1)]); g.until('a');
+    expect(g.act('a', { type: 'SKILL' })).toEqual({ ok: true });
+    g.act('a', { type: 'MOVE', direction: 1, steps: 5 });
+    const mv = g.of('tank:move').at(-1)!;
+    expect(redactEvent(mv as GameEvent, 1, g.m.tanks)).toBeNull();
+    expect(redactEvent(mv as GameEvent, 0, g.m.tanks)).not.toBeNull();
+    const view = redactSnapshot(g.m.snapshot(0), 1).tanks.find((t) => t.id === 'a')!;
+    expect(view.hidden).toBe(true);
+    expect(view.x).toBe(-9999);
+    expect(view.items).toEqual({});
+    g.act('a', { type: 'SKIP' }); g.act('b', { type: 'SKIP' });
+    expect(redactSnapshot(g.m.snapshot(0), 1).tanks.find((t) => t.id === 'a')!.hidden).toBeUndefined();
+  });
+});
+
+describe('items', () => {
+  it('one per turn, consumed, validated', () => {
+    const g = game(), id = g.m.current!.id, t = g.m.tank(id)!;
+    expect(g.act(id, { type: 'ITEM', itemId: 'NUKE' })).toEqual({ ok: false, error: 'NO_ITEM' });
+    expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: true });
+    expect(t.shield).toBe(150);
+    expect(g.act(id, { type: 'ITEM', itemId: 'VISION' })).toEqual({ ok: false, error: 'ITEM_USED' });
+    g.act(id, { type: 'SKIP' }); g.until(id);
+    expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: false, error: 'NO_ITEM' });
+    expect(g.act(id, { type: 'ITEM', itemId: 'TELEPORT', x: 1100 })).toEqual({ ok: true });
+    expect(Math.abs(t.x - 1100)).toBeLessThan(260);
+  });
+});
+
+describe('terrain and falling', () => {
+  it('a tank falls when the ground under it is removed and takes fall damage', () => {
+    const g = game(), t = g.m.tank('b')!, y0 = t.y;
+    const r = new Resolver(g.m, g.m.tank('a')!, WEAPONS.STANDARD);
+    for (let i = 0; i < 6; i++) r.carve({ x: t.x, y: y0 + 30 + i * 45, r: 55 });
+    r.run();
+    expect(t.y).toBeGreaterThan(y0 + 150);
+    expect(g.m.terrain.solid(t.x, t.y - 5)).toBe(false);
+    expect(t.hp).toBeLessThan(1000);
+  });
+  it('dropping into the hazard eliminates the tank and ends the match', () => {
+    const g = game(); g.until('a');
+    const t = g.m.tank('b')!;
+    const r = new Resolver(g.m, g.m.tank('a')!, WEAPONS.STANDARD);
+    for (let y = t.y; y < 1300; y += 40) r.carve({ x: t.x, y, r: 60 });
+    r.run();
+    expect(t.alive).toBe(false);
+    g.act('a', { type: 'SKIP' });
+    expect(g.m.phase).toBe('ended');
+    expect(g.m.result!.winner).toBe(0);
+  });
+});
+
+describe('win condition and determinism', () => {
+  it('forfeit after 60 s offline, not before', () => {
+    const g = game(); g.m.setConnected('b', false, g.now);
+    g.wait(55000); expect(g.m.phase).not.toBe('ended');
+    g.wait(6000); expect(g.m.result!.winner).toBe(0);
+    const h = game(); h.m.setConnected('b', false, h.now); h.wait(30000); h.m.setConnected('b', true, h.now); h.wait(40000);
+    expect(h.m.phase).not.toBe('ended');
+  });
+  const play = (map: (typeof MAP_IDS)[number], level: 'easy' | 'normal' | 'hard' | 'expert', seed: number, n = 2) => {
+    const g = game(Array.from({ length: n }, (_, i) => setup(`p${i}`, n === 2 ? i : i % 2, { bot: level, type: TANK_IDS[(i + seed) % 6] })), { map, seed, crates: true, mode: n === 2 ? '1v1' : '4v4' });
+    for (let i = 0; i < 60000 && g.m.phase !== 'ended'; i++) g.wait(50);
+    return g;
+  };
+  it.each(MAP_IDS)('bots finish a full match on %s without breaking the state', (map) => {
+    const g = play(map, 'hard', 11);
+    expect(g.m.phase).toBe('ended');
+    for (const t of g.m.tanks) { expect(Number.isFinite(t.x + t.y + t.hp)).toBe(true); expect(t.hp).toBeGreaterThanOrEqual(0); expect(t.fuel).toBeGreaterThanOrEqual(0); }
+    for (const t of g.m.tanks) for (const w of WEAPON_IDS) if (WEAPONS[w].ammo > 0) expect(t.ammo[w]).toBeGreaterThanOrEqual(0);
+  });
+  it('same seed and actions give byte-identical event logs', () => {
+    const a = play('FROZEN_MOUNTAIN', 'normal', 5), b = play('FROZEN_MOUNTAIN', 'normal', 5);
+    expect(a.events).toEqual(b.events);
+    expect(a.m.terrain.checksum()).toBe(b.m.terrain.checksum());
+  });
+  it('8 bots finish a 4v4', () => expect(play('DESTROYED_CITY', 'hard', 3, 8).m.phase).toBe('ended'));
+  it('expert out-shoots easy', () => {
+    const acc = (l: 'easy' | 'expert') => { let h = 0, s = 0; for (const seed of [1, 2, 3, 4]) for (const p of play('GREEN_VALLEY', l, seed).m.result!.players) { h += p.hits; s += p.shots; } return h / s; };
+    const e = acc('easy'), x = acc('expert');
+    console.log('accuracy easy', e.toFixed(2), 'expert', x.toFixed(2));
+    expect(x).toBeGreaterThan(e + 0.15);
+  });
+});

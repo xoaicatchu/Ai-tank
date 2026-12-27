@@ -1,0 +1,10 @@
+{
+  "name": "@tl/game-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "@tl/shared": "workspace:*", "@tl/physics": "workspace:*", "@tl/protocol": "workspace:*" }
+}
