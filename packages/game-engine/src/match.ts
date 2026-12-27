@@ -1,5 +1,5 @@
 import {
-  ENGINE_VERSION, FUEL_PER_TURN, ITEM_IDS, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, worldWidthFor,
+  ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, worldWidthFor,
   type ItemId, type WeaponId,
 } from '@tl/shared';
 import { generateMap, launchVelocity, moveStep, muzzleOf, pivotOf, Rng, supportY, Terrain, tiltAt, traceTerrain, rad, type CarveOp, type Env } from '@tl/physics';
@@ -96,7 +96,7 @@ export class Match implements World {
       id: p.id, name: p.name, team: p.team, type: p.type, paint: p.paint, x: at.x, y: at.y, tilt: tiltAt(this.terrain, at.x, at.y),
       hp: def.hp, maxHp: def.hp, shield: 0, fuel: FUEL_PER_TURN, angle: 45, dir: at.x < this.width / 2 ? 1 : -1, weapon: 'STANDARD',
       ammo: Object.fromEntries(WEAPON_IDS.map((w) => [w, practice ? -1 : WEAPONS[w].ammo])) as TankState['ammo'],
-      items, skillCd: 0, statuses: [], alive: true, connected: true, bot: p.bot ?? null, last: null,
+      items, skillCd: 0, flyCd: 0, statuses: [], alive: true, connected: true, bot: p.bot ?? null, last: null,
       stats: { damage: 0, shots: 0, hits: 0, kills: 0, taken: 0, weapons: {} },
     };
   }
@@ -149,6 +149,7 @@ export class Match implements World {
 
   private afterAction(now: number) {
     if (this.config.mode === 'practice') for (const t of this.tanks) if (!t.alive) this.respawn(t, now);
+    if (this.current?.alive) this.pickup(this.current, now);
     this.endTurn(now, 'fired');
   }
 
@@ -183,6 +184,7 @@ export class Match implements World {
     this.seen.clear();
     t.fuel = FUEL_PER_TURN;
     if (t.skillCd > 0) t.skillCd--;
+    if (t.flyCd > 0) t.flyCd--;
     const wasCloaked = t.statuses.some((s) => s.kind === 'cloak');
     t.statuses = t.statuses.filter((s) => s.kind !== 'cloak');
 
@@ -199,7 +201,7 @@ export class Match implements World {
     if (wasCloaked) this.send(now, { type: 'status:clear', tankId: t.id, status: 'cloak', x: t.x, y: t.y, tilt: t.tilt });
     this.send(now, {
       type: 'turn:start', turnId: this.turnId, round: this.round, tankId: t.id, wind: this.env.wind, endsAt: this.turnEndsAt, fuel: t.fuel, skillCd: t.skillCd,
-      tanks: this.tanks.map((k) => ({ id: k.id, statuses: structuredClone(k.statuses), skillCd: k.skillCd })), zones: structuredClone(this.zones),
+      tanks: this.tanks.map((k) => ({ id: k.id, statuses: structuredClone(k.statuses), skillCd: k.skillCd, flyCd: k.flyCd })), zones: structuredClone(this.zones),
     });
     if (wrapped && this.config.crates && this.round % 2 === 0 && this.crates.length < 3) this.dropCrate(now);
 
@@ -279,6 +281,7 @@ export class Match implements World {
     this.seen.add(key);
     switch (i.type) {
       case 'FIRE': return this.fire(t, i, now);
+      case 'FLY': return this.fly(t, i, now);
       case 'MOVE': return this.move(t, i.direction, i.steps, now);
       case 'AIM':
         t.angle = Math.round(i.angle * 10) / 10; t.dir = i.direction;
@@ -342,6 +345,27 @@ export class Match implements World {
     this.brains.get(t.id)?.observe(r.firstImpact, this);
     this.flush(r, now);
     this.resolveEndsAt = now + duration + TURN_GAP_MS + (r.kills ? 900 : 0);
+    return { ok: true };
+  }
+
+  private fly(t: TankState, i: Extract<Intent, { type: 'FLY' }>, now: number): IntentReply {
+    if (t.flyCd > 0) return fail('FLY_COOLDOWN');
+    if (t.statuses.some((s) => s.kind === 'frozen')) return fail('FROZEN');
+    this.fired = true;
+    this.phase = 'resolving';
+    t.angle = Math.round(i.angle * 10) / 10; t.dir = i.direction;
+    // the turn that follows takes one off again, so the button comes back after FLY_COOLDOWN full turns
+    t.flyCd = this.config.mode === 'practice' ? 0 : FLY_COOLDOWN + 1;
+    const power = Math.round(i.power * 10) / 10, r = new Resolver(this, t);
+    r.clearStatus(t, 'cloak');
+    r.emit({ type: 'tank:fly', tankId: t.id, angle: t.angle, power, dir: t.dir, cd: t.flyCd });
+    const m = muzzleOf(t.x, t.y, t.tilt, t.angle, t.dir), p = pivotOf(t.x, t.y, t.tilt), blocked = traceTerrain(this.terrain, p.x, p.y, m.x, m.y) >= 0;
+    const v = launchVelocity(t.angle, power, t.dir, FLY_SPEC.speed);
+    // no landing place (water, over the edge): the glider is lost and the tank stays where it was
+    r.launch(blocked ? p.x : m.x, blocked ? p.y : m.y, v.vx, v.vy, FLY_SPEC, { type: 'ballistic' }, [{ type: 'land' }]);
+    const ms = r.run();
+    this.flush(r, now);
+    this.resolveEndsAt = now + ms + TURN_GAP_MS;
     return { ok: true };
   }
 

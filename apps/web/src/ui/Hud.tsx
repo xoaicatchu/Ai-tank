@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as PE } from 'react';
-import { HP_NOTCH, ITEM_IDS, ITEMS, MAPS, MAX_WIND, TANKS, TEAM_COLORS, WEAPON_IDS, WEAPONS } from '@tl/shared';
+import { HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, TEAM_COLORS, WEAPON_IDS, WEAPONS, type ItemId } from '@tl/shared';
 import { battle } from '../game/BattleScene';
 import { click } from '../game/sound';
 import { useT } from '../i18n';
@@ -76,21 +76,25 @@ function PowerBar() {
 function Shells() {
   const { weapon, ammo, round, config, myTurn } = useHud(), { l, t } = useT(), box = useRef<HTMLDivElement>(null);
   useEffect(() => { const b = box.current, on = b?.querySelector<HTMLElement>('[data-on="true"]'); if (!b || !on) return; const l = on.offsetLeft - b.offsetLeft; if (l < b.scrollLeft) b.scrollLeft = l - 6; else if (l + on.offsetWidth > b.scrollLeft + b.clientWidth) b.scrollLeft = l + on.offsetWidth - b.clientWidth + 6; }, [weapon]);
-  return <div className="cut panel min-w-0"><div ref={box} data-scroll="x" data-hit className="shells flex gap-1 overflow-x-auto p-1" onWheel={(e) => { box.current!.scrollLeft += e.deltaY + e.deltaX; }}>{WEAPON_IDS.map((id, i) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className={`btn shell-btn ${id === weapon ? 'btn-on' : ''}`} onClick={() => { click(); if (myTurn) battle()?.select(id); }}><ShellPic id={id} w={small() ? 36 : 38} /><span className="num absolute bottom-0 right-1 text-xs font-bold">{lock ? `${t('round')} ${w.unlockRound}` : n < 0 ? '∞' : n}</span>{i < 9 && <span className="num absolute left-1 top-0 hidden text-[11px] text-white/60 lg:block">{i + 1}</span>}</button>; })}</div></div>;
+  return <div className="cut panel min-w-0"><div ref={box} data-scroll="x" data-hit className="shells flex gap-1 overflow-x-auto p-1" onWheel={(e) => { box.current!.scrollLeft += e.deltaY + e.deltaX; }}>{WEAPON_IDS.map((id, i) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className={`btn shell-btn ${id === weapon ? 'btn-on' : ''}`} onClick={() => { click(); if (myTurn) battle()?.select(id); }}><ShellPic id={id} w={small() ? 36 : 38} /><span className="num absolute bottom-0 right-1 text-xs font-bold">{lock ? `${t('round')} ${w.unlockRound}` : n < 0 ? '∞' : n}</span></button>; })}</div></div>;
 }
-function Items({ close }: { close: () => void }) {
-  const { items, itemUsed, myTurn, config } = useHud(), { l } = useT();
-  const own = ITEM_IDS.filter((i) => (items[i] ?? 0) > 0);
-  return <div className="cut panel absolute bottom-full right-0 bag mb-2 grid gap-1 p-2" data-hit>{own.map((i) => <Btn key={i} disabled={!myTurn || (itemUsed && config?.mode !== 'practice')} className="btn-ghost !justify-start !text-sm" title={l(ITEMS[i].desc)} onClick={() => { battle()?.item(i); close(); }}><span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-ink" style={{ color: ITEMS[i].color }}><ItemIcon id={i} /></span><span className="flex-1 text-left">{l(ITEMS[i].name)}</span><span className="num">{items[i]! > 90 ? '∞' : items[i]}</span></Btn>)}{!own.length && <p className="p-2 text-sm text-steel">0</p>}</div>;
+/** Fly, the tank's own skill and every carried item, always in sight: one press uses it. */
+function Support({ self }: { self: HudTank }) {
+  const { items, itemUsed, myTurn, config, flying, teleporting } = useHud(), { l, t } = useT(), scene = battle(), skill = TANKS[self.type].skill;
+  const jam = self.statuses.some((s) => s.kind === 'emp'), free = config?.mode === 'practice', own = config?.items ? (Object.keys(items) as ItemId[]) : [];
+  return <div className={`support ${own.length > 4 ? 'many' : ''}`} data-hit>
+    <button type="button" className={`sup sup-fly ${flying ? 'on' : ''}`} aria-pressed={flying} aria-label={t('fly')} title={t('flyHint')} disabled={!myTurn || self.flyCd > 0} onClick={() => { click(); scene?.fly(); }}><Icon n="fly" className="ico" /><b>{t('fly')}</b><i className="k">F</i>{self.flyCd > 0 && <span className="cd num">{self.flyCd}</span>}</button>
+    <button type="button" className="sup" style={{ ['--k' as string]: '#7c4dff' }} title={`${l(skill.name)}: ${l(skill.desc)}`} aria-label={l(skill.name)} disabled={!myTurn || self.skillCd > 0 || jam} onClick={() => { click(); scene?.skill(); }}><SkillIcon id={skill.id} className="ico" /><b>{l(skill.name)}</b><i className="k">G</i>{(jam || self.skillCd > 0) && <span className="cd num">{jam ? <Icon n="lock" /> : self.skillCd}</span>}</button>
+    {own.map((i, n) => <button key={i} type="button" className={`sup ${i === 'TELEPORT' && teleporting ? 'on' : ''}`} style={{ ['--k' as string]: ITEMS[i].color }} title={`${l(ITEMS[i].name)}: ${l(ITEMS[i].desc)}`} aria-label={l(ITEMS[i].name)} disabled={!myTurn || !items[i] || (itemUsed && !free)} onClick={() => { click(); scene?.item(i); }}><ItemIcon id={i} className="ico" /><b>{l(ITEMS[i].name)}</b><i className="k">{n + 1}</i>{items[i]! > 1 && items[i]! < 90 && <i className="n num">{items[i]}</i>}</button>)}
+  </div>;
 }
 
 export function Hud() {
-  const h = useHud(), { t, l } = useT(), p = usePrefs(), app = useApp(), [bag, setBag] = useState(false), scene = battle();
+  const h = useHud(), { t, l } = useT(), p = usePrefs(), app = useApp(), scene = battle();
   const self = h.tanks.find((k) => k.id === h.self) ?? h.tanks[0];
-  useEffect(() => { if (!h.myTurn) setBag(false); }, [h.myTurn]);
   if (!h.ready || !self) return null;
   const others = h.tanks.filter((k) => k.id !== self.id).sort((a, b) => +(a.team === self.team) - +(b.team === self.team) || +b.alive - +a.alive);
-  const skill = TANKS[self.type].skill, jam = self.statuses.some((s) => s.kind === 'emp'), watch = !h.mine.length, tiny = small() && h.tanks.length > 2, max = small() ? (tiny ? 1 : 2) : 4;
+  const watch = !h.mine.length, tiny = small() && h.tanks.length > 2, max = small() ? (tiny ? 1 : 2) : 4;
   const fuel = Math.max(0, h.fuel);
   return <div className="hud">
     <div className="hud-tl flex flex-col items-start gap-1.5"><Card t={self} me />{!small() && <MiniMap />}
@@ -108,6 +112,7 @@ export function Hud() {
       {others.length > max && !tiny && <div className="cut panel flex gap-1.5 px-2 py-1">{others.slice(max).map((k) => <span key={k.id} title={k.name} className={`w-9 ${k.alive ? '' : 'opacity-30'}`}><span className="bar block !h-1.5" style={{ ['--k' as string]: TEAM_COLORS[k.team % 8] }}><i style={{ width: `${(k.hp / k.maxHp) * 100}%` }} /></span></span>)}</div>}
     </div>
     {h.banner && <div key={h.banner.key} className="banner stencil text-4xl text-amber title sm:text-6xl">{h.banner.text}{h.banner.sub && <div className="font-sans text-lg font-bold text-chalk [text-shadow:0_2px_4px_#000]">{h.banner.sub}</div>}</div>}
+    {h.flying && h.myTurn && <div className="left-1/2 top-[22%] -translate-x-1/2"><div className="sup-tip">{t('flyHint')}</div></div>}
     {(h.teleporting || h.placing) && <div className="left-1/2 top-[22%] flex -translate-x-1/2 items-center gap-3"><div className="cut bg-[#6d28d9] px-4 py-2 font-bold">{t(h.placing ? 'placeTarget' : 'pickSpot')}</div><Btn onClick={() => useHud.setState({ teleporting: false, placing: false })}>{t('cancel')}</Btn></div>}
 
     {!watch && <>
@@ -125,21 +130,17 @@ export function Hud() {
         <Shells />
       </div>
 
-      <div className={`hud-br flex items-end gap-1.5 dock ${h.myTurn || h.charging ? '' : 'away'}`}>
-        <div className="flex flex-col gap-1.5">
+      <div className={`hud-br flex flex-col items-end gap-2 dock ${h.myTurn || h.charging ? '' : 'away'}`}>
+        <Support self={self} />
+        <div className="flex items-end gap-1.5"><div className="flex flex-col gap-1.5">
           <Hold label={`${t('angle')} +`} className="!px-0 w-[50px] sm:w-[58px] h-[44px] sm:h-[52px]" disabled={!h.myTurn} down={() => scene?.holdAngle(1)} up={() => scene?.holdAngle(0)}><Icon n="up" /><Key k="W" /></Hold>
           <Hold label={`${t('angle')} -`} className="!px-0 w-[50px] sm:w-[58px] h-[44px] sm:h-[52px]" disabled={!h.myTurn} down={() => scene?.holdAngle(-1)} up={() => scene?.holdAngle(0)}><Icon n="down" /><Key k="S" /></Hold>
           <div className="flex gap-0.5">{[-0.1, 0.1].map((d) => <Hold key={d} label={`${d}°`} className="!min-h-7 !px-0 w-[24px] sm:w-[28px] !text-xs [--c:4px]" disabled={!h.myTurn} down={() => scene?.holdAngle(d)} up={() => scene?.holdAngle(0)}>{d > 0 ? '+.1' : '-.1'}</Hold>)}</div>
         </div>
         <div className="relative flex flex-col items-end gap-1.5">
-          {bag && <Items close={() => setBag(false)} />}
-          <div className="flex gap-1.5">
-            <Btn className="relative !px-3" title={`${l(skill.name)}: ${l(skill.desc)}`} aria-label={l(skill.name)} disabled={!h.myTurn || self.skillCd > 0 || jam} onClick={() => scene?.skill()}><SkillIcon id={skill.id} className="h-6 w-6 fill-current" /><Key k="F" />{(jam || self.skillCd > 0) && <span className="num stencil absolute inset-0 grid place-items-center text-xl text-amber">{jam ? <Icon n="lock" /> : self.skillCd}</span>}</Btn>
-            {h.config?.items && <Btn className={`!px-3 ${bag ? 'btn-on' : ''}`} title={t('items')} aria-label={t('items')} disabled={!h.myTurn} onClick={() => setBag(!bag)}><Icon n="bag" className="h-6 w-6 fill-current" /></Btn>}
-          </div>
-          <Hold label={t('fire')} className={`btn-fire fire stencil ${h.myTurn ? 'live' : ''}`} disabled={!h.myTurn && !h.charging} down={() => (p.fireMode === 'hold' ? scene?.charge() : undefined)} up={() => (p.fireMode === 'hold' ? scene?.release() : scene?.fire())}>{t('fire')}<Key k={t('space')} /></Hold>
+          <Hold label={t('fire')} className={`btn-fire fire stencil ${h.myTurn ? 'live' : ''}`} disabled={!h.myTurn && !h.charging} down={() => (p.fireMode === 'hold' ? scene?.charge() : undefined)} up={() => (p.fireMode === 'hold' ? scene?.release() : scene?.fire())}>{t(h.flying ? 'fly' : 'fire')}<Key k={t('space')} /></Hold>
           <button type="button" className="cut panel px-2 py-0.5 text-xs font-bold text-chalk" onClick={() => { click(); p.set({ fireMode: p.fireMode === 'hold' ? 'drag' : 'hold' }); }}>{t(p.fireMode)}</button>
-        </div>
+        </div></div>
       </div></>}
     {h.kind === 'replay' && <div className="hud-bc !w-auto"><Btn className="btn-fire" onClick={() => app.go(app.room ? 'room' : 'home')}><Icon n="close" />{t('close')}</Btn></div>}
     {watch && h.kind === 'online' && <div className="hud-bc !w-auto cut panel px-4 py-2 font-bold">{t('spectators')}</div>}

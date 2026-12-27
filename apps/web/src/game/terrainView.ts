@@ -87,7 +87,7 @@ export class TerrainView {
     for (let cy = Math.floor(y0 / C); cy * C < y1; cy++) for (let cx = Math.floor(x0 / C); cx * C < x1; cx++) {
       // one extra pixel around each chunk hides filtering seams
       const ax = Math.max(x0 - PAD, cx * C - PAD), ay = Math.max(y0 - PAD, cy * C - PAD), bx = Math.min(x1 + PAD, (cx + 1) * C + PAD), by = Math.min(y1 + PAD, (cy + 1) * C + PAD);
-      this.paint(cx, cy, ax, ay, bx - ax, by - ay);
+      if (bx > ax && by > ay) this.paint(cx, cy, ax, ay, bx - ax, by - ay); // a crater past the border leaves nothing to paint
     }
   }
 

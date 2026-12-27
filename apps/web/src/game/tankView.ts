@@ -57,6 +57,8 @@ export class TankView {
     if (explode) img.setPosition(this.x, this.y - 30);
   }
 
+  /** While flying the scene moves the tank along the path of its glider. */
+  flying = false;
   update(dt: number, zoom: number, current: boolean, dpr: number, time: number, icons: { ally: boolean | null }) {
     if (this.motion) {
       const m = this.motion; m.t += dt;

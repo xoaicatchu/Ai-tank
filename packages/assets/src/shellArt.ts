@@ -33,6 +33,7 @@ export function drawShell(c: Ctx, visual: string) {
     case 'gas': rpath(c, [[-7, -4.6], [6, -4.6], [6, 4.6], [-7, 4.6]], 3.4); c.fillStyle = vgrad(c, -5, 5, [0, '#c6f68d'], [0.4, '#7cc63a'], [1, '#23520a']); c.fill(); c.strokeStyle = INK; c.lineWidth = 1.1; c.stroke(); c.fillStyle = '#e8ecef'; c.fillRect(6, -2, 3, 4); dot(c, -0.5, 0, 2.5, '#1b2d0c'); dot(c, -1.4, -0.5, 0.7, '#c6f68d'); dot(c, 0.5, -0.5, 0.7, '#c6f68d'); break;
     case 'beacon': sphere(c, 4.6, '#ffc46b', '#9d0208'); c.strokeStyle = '#ffe3a8'; c.lineWidth = 0.9; c.beginPath(); c.arc(0, 0, 7, 0, 5); c.stroke(); break;
     case 'meteor': path(c, [[9, 1], [5, -7], [-3, -8], [-9, -2], [-7, 6], [1, 9], [7, 6]]); c.fillStyle = rgrad(c, 4, 2, 13, [0, '#ffdf8a'], [0.35, '#e8590c'], [1, '#2b1410']); c.fill(); c.strokeStyle = '#1a0b08'; c.lineWidth = 1.1; c.stroke(); dot(c, -2, -3, 1.8, css([20, 8, 6], 0.6)); dot(c, 0, 4, 1.3, css([20, 8, 6], 0.6)); break;
+    case 'fly': path(c, [[18, 0], [-14, -9], [-9, 0], [-14, 7]]); c.fillStyle = vgrad(c, -9, 7, [0, '#ffffff'], [0.55, '#dfe9f5'], [1, '#8fa4bd']); c.fill(); c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke(); path(c, [[18, 0], [-9, 0], [-13, 9]]); c.fillStyle = '#e8432e'; c.fill(); c.stroke(); break;
     default: sphere(c, 4, '#ffd166', '#a53a12');
   }
 }

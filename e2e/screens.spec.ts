@@ -8,7 +8,7 @@ const sizes = [[1920, 1080], [1366, 768], [844, 390], [932, 430]] as const;
 /** Every HUD block inside the screen, none on top of another, page not scrolled, big enough to touch. */
 async function layout(page: Page) {
   const r = await page.evaluate(() => {
-    const W = innerWidth, H = innerHeight, box = Array.from(document.querySelectorAll<HTMLElement>('.hud-tl,.hud-tc,.hud-tr,.hud-bl,.hud-bc,.hud-br')).filter((e) => !e.classList.contains('away')).map((e) => { const b = e.getBoundingClientRect(); return { n: e.className.split(' ')[0], l: b.left, t: b.top, r: b.right, b: b.bottom }; }), bad: string[] = [];
+    const W = innerWidth, H = innerHeight, box = Array.from(document.querySelectorAll<HTMLElement>('.hud-tl,.hud-tc,.hud-tr,.hud-bl,.hud-bc,.hud-br>*')).filter((e) => !e.closest('.away')).map((e) => { const b = e.getBoundingClientRect(); return { n: e.className.split(' ')[0] || e.parentElement!.className.split(' ')[0], l: b.left, t: b.top, r: b.right, b: b.bottom }; }), bad: string[] = [];
     for (const a of box) if (a.l < -1 || a.t < -1 || a.r > W + 1 || a.b > H + 1) bad.push(`${a.n} leaves the screen`);
     box.forEach((a, i) => box.slice(i + 1).forEach((c) => { if (a.l < c.r - 1 && c.l < a.r - 1 && a.t < c.b - 1 && c.t < a.b - 1) bad.push(`${a.n} overlaps ${c.n}`); }));
     const fire = document.querySelector('.fire')!.getBoundingClientRect(), pad = document.querySelector('.pad')!.getBoundingClientRect(), cv = document.querySelector('canvas')!.getBoundingClientRect();
@@ -26,7 +26,7 @@ for (const [width, height] of sizes) test(`screens at ${width}x${height}`, async
   // a full 4v4 is the most crowded battle HUD
   await c.button('Chơi với máy').click(); await p.getByRole('radio', { name: 'Đảo núi lửa' }).click(); await p.getByRole('button', { name: '4v4' }).or(p.getByRole('radio', { name: '4v4' })).first().click(); await shot('solo');
   await c.button('Hai người một máy').click(); await expect(p.locator('.fire')).toBeEnabled({ timeout: 25_000 }); await p.waitForTimeout(900); await layout(p); await shot('battle');
-  await c.button('Vật phẩm').click(); await p.waitForTimeout(150); await shot('items'); await p.locator('.hud-tr').getByRole('button', { name: 'Cài đặt' }).click(); await p.waitForTimeout(150); await shot('menu'); await c.button('Bỏ trận').click();
+  await expect(p.getByRole('button', { name: 'Lá chắn' })).toBeVisible(); await c.button('Bay').click(); await p.waitForTimeout(300); await shot('items'); await p.keyboard.press('Escape'); await p.locator('.hud-tr').getByRole('button', { name: 'Cài đặt' }).click(); await p.waitForTimeout(150); await shot('menu'); await c.button('Bỏ trận').click();
   await c.button('Chơi với máy').click(); await p.getByRole('radio', { name: '4v4' }).or(p.getByRole('button', { name: '4v4' })).first().click(); await c.button('Bắt đầu').click(); await expect(p.locator('.hud')).toBeVisible({ timeout: 25_000 }); await p.waitForTimeout(1500); await layout(p); await shot('battle-4v4');
   expect(c.errors).toEqual([]);
 });

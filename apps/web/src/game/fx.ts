@@ -79,6 +79,7 @@ export class Fx {
     const glow = (rate: number, c0: number, c1: number, s = 0.3, life = 0.3) => per(rate, () => ({ frame: 'fx-fire', x, y, vx: R(-16, 16), vy: R(-16, 16), life: R(0.6, 1.2) * life, s0: s, s1: s * 0.15, a0: 0.8, c0, c1, add: true, rot: R(0, 6) }));
     switch (v) {
       case 'shell': puff(48, 0xf1ece2, 0xa9a49c, 0.17, 0.8); break;
+      case 'fly': puff(60, 0xffffff, 0xbcd3ea, 0.3, 1.1, 0.5); break;
       case 'heavy': puff(70, 0x6b6460, 0x2e2b2b, 0.36, 1.4, 0.6); glow(50, 0xffa34d, 0xc22a05, 0.26); break;
       case 'dart': per(80, () => ({ frame: 'fx-spark', x, y, vx: vx * 0.1, vy: vy * 0.1, life: 0.28, s0: 0.5, s1: 0.1, face: true, c0: 0xffe066, c1: 0xff7a1c, add: true })); break;
       case 'canister': puff(40, 0xd8c98f, 0x8c7d4e, 0.2); break;

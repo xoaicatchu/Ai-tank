@@ -164,6 +164,12 @@ export class AiBrain {
         best = this.solve(m, me, at, WEAPONS.STANDARD, foes) ?? best;
       }
     }
+    if ((!best || best.miss > 200) && this.level !== 'easy' && !steps.length && !frozen && me.flyCd === 0) {
+      const dir = foes[0].x >= me.x ? 1 : -1;
+      steps.push({ delay: 900, intent: { type: 'AIM', angle: 68, direction: dir } as never });
+      steps.push({ delay: 500, intent: { type: 'FLY', angle: 68, power: rng.range(48, 62), direction: dir } as never });
+      return steps;
+    }
     if (!best) {
       const f = foes[0], dir = f.x >= me.x ? 1 : -1;
       best = { angle: 60, power: clamp(Math.sqrt(Math.abs(f.x - me.x)) * 2.3, 30, 100), dir, miss: 999, score: 0, target: f, weapon: usable.includes('DRILL') ? 'DRILL' : 'STANDARD', x: f.x };

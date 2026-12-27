@@ -34,18 +34,18 @@ export const useApp = create<AppState>((set) => ({
   say: (notice) => { set({ notice }); clearTimeout(noticeTimer); noticeTimer = window.setTimeout(() => set({ notice: null }), 2800); },
 }));
 
-export interface HudTank extends Pick<TankState, 'id' | 'name' | 'team' | 'type' | 'paint' | 'hp' | 'maxHp' | 'shield' | 'statuses' | 'alive' | 'connected' | 'bot' | 'skillCd'> {}
+export interface HudTank extends Pick<TankState, 'id' | 'name' | 'team' | 'type' | 'paint' | 'hp' | 'maxHp' | 'shield' | 'statuses' | 'alive' | 'connected' | 'bot' | 'skillCd' | 'flyCd'> {}
 export interface Hud {
   ready: boolean; config: MatchConfig | null; mine: string[]; team: number | null; kind: 'local' | 'online' | 'replay';
   tanks: HudTank[]; current: string | null; round: number; turnId: number; wind: number; phase: Phase; endsAt: number; left: number;
   /** the tank the panel shows: mine, or whichever local player has the turn */
   self: string | null; myTurn: boolean; fuel: number; angle: number; power: number; dir: 1 | -1; charging: boolean; last: { angle: number; power: number } | null;
-  weapon: WeaponId; ammo: Partial<Record<WeaponId, number>>; items: Partial<Record<ItemId, number>>; itemUsed: boolean; teleporting: boolean; placing: boolean;
+  weapon: WeaponId; ammo: Partial<Record<WeaponId, number>>; items: Partial<Record<ItemId, number>>; itemUsed: boolean; flying: boolean; teleporting: boolean; placing: boolean;
   free: boolean; result: MatchResult | null; eloDelta: Record<string, { before: number; delta: number }>; menu: boolean; chatOpen: boolean; banner: { text: string; sub?: string; key: number } | null; gravity: number;
 }
 export const emptyHud: Hud = {
   ready: false, config: null, mine: [], team: null, kind: 'local', tanks: [], current: null, round: 1, turnId: 0, wind: 0, phase: 'aiming', endsAt: 0, left: 0, self: null, myTurn: false,
-  fuel: 100, angle: 45, power: 50, dir: 1, charging: false, last: null, weapon: 'STANDARD', ammo: {}, items: {}, itemUsed: false, teleporting: false, placing: false, free: false,
+  fuel: 100, angle: 45, power: 50, dir: 1, charging: false, last: null, weapon: 'STANDARD', ammo: {}, items: {}, itemUsed: false, flying: false, teleporting: false, placing: false, free: false,
   result: null, eloDelta: {}, menu: false, chatOpen: false, banner: null, gravity: 1,
 };
 export const useHud = create<Hud>(() => ({ ...emptyHud }));

@@ -19,6 +19,7 @@ export type ImpactSpec =
   | { type: 'explode'; damage: number; radius: number; crater: number; knockback: number; delay?: number }
   | { type: 'zone'; zone: ZoneKind; rounds: number; damage: number; size: number }
   | { type: 'status'; status: StatusKind; turns: number; radius: number }
+  | { type: 'land' }
   | { type: 'arcs'; radius: number }
   | { type: 'blackhole'; radius: number; duration: number; force: number }
   | { type: 'airstrike'; bombs: number; spacing: number; child: ProjectileSpec; childImpact: ImpactSpec[] }
@@ -62,6 +63,9 @@ const shell = (visual: string, o: Partial<ProjectileSpec> = {}): ProjectileSpec 
 const boom = (damage: number, radius: number, crater: number, knockback = 160): ImpactSpec => ({
   type: 'explode', damage, radius, crater, knockback,
 });
+
+/** The glider carries the tank itself along the path of a standard shell. */
+export const FLY_SPEC: ProjectileSpec = shell('fly', { radius: 5 });
 
 export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
   STANDARD: {

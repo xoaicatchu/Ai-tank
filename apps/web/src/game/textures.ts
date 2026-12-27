@@ -17,7 +17,7 @@ function canvas(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c
 /** All particles and shells share one atlas, so hundreds of them batch into a few draw calls. */
 export function buildAtlas(scene: Phaser.Scene) {
   if (scene.textures.exists('fx')) return;
-  const visuals = new Set<string>();
+  const visuals = new Set<string>(['fly']);
   for (const w of Object.values(WEAPONS)) {
     visuals.add(w.projectile.visual);
     if (w.behavior.type === 'cluster') visuals.add(w.behavior.child.visual);

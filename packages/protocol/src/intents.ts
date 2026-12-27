@@ -12,6 +12,8 @@ export const IntentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('FIRE'), ...base, angle, power: z.number().finite().min(0).max(100), direction: dir, weaponId }),
   z.object({ type: z.literal('MOVE'), ...base, direction: dir, steps: z.number().int().min(1).max(60) }),
   z.object({ type: z.literal('AIM'), ...base, angle, direction: dir }),
+  /** Fire the tank itself: it lands where a standard shell would have hit. Uses up the shot. */
+  z.object({ type: z.literal('FLY'), ...base, angle, power: z.number().finite().min(0).max(100), direction: dir }),
   z.object({ type: z.literal('SELECT'), ...base, weaponId }),
   z.object({ type: z.literal('ITEM'), ...base, itemId, x: z.number().finite().optional() }),
   z.object({ type: z.literal('SKILL'), ...base }),
@@ -21,6 +23,6 @@ export const IntentSchema = z.discriminatedUnion('type', [
 export type Intent = z.infer<typeof IntentSchema>;
 export type IntentError =
   | 'NOT_IN_MATCH' | 'NOT_YOUR_TURN' | 'WRONG_TURN' | 'TURN_OVER' | 'ALREADY_FIRED' | 'DUPLICATE' | 'NO_AMMO' | 'LOCKED'
-  | 'NO_ITEM' | 'ITEM_USED' | 'ITEMS_OFF' | 'BAD_TARGET' | 'FROZEN' | 'NO_FUEL' | 'BLOCKED' | 'SKILL_COOLDOWN' | 'SKILL_JAMMED'
+  | 'NO_ITEM' | 'ITEM_USED' | 'ITEMS_OFF' | 'BAD_TARGET' | 'FROZEN' | 'NO_FUEL' | 'BLOCKED' | 'SKILL_COOLDOWN' | 'SKILL_JAMMED' | 'FLY_COOLDOWN'
   | 'INVALID' | 'RATE_LIMITED' | 'MATCH_OVER';
 export type IntentReply = { ok: true } | { ok: false; error: IntentError };

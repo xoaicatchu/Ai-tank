@@ -165,6 +165,19 @@ export class Resolver {
     this.emit({ type: 'crate:destroy', id: c.id, x: c.x, y: c.y });
   }
 
+  /** The shooter arrives with the glider: step back out of the rock, then let gravity settle the tank. */
+  land(hit: Hit) {
+    const t = this.shooter!, l = Math.hypot(hit.vx, hit.vy) || 1, free = (x: number, y: number) => ![-12, 0, 12].some((d) => this.w.terrain.solid(x + d, y - 24) || this.w.terrain.solid(x + d, y - 12));
+    let x = hit.x, y = hit.y;
+    for (let i = 0; i < 60 && !free(x, y); i++) { x -= (hit.vx / l) * 2; y -= (hit.vy / l) * 2 + 1; }
+    if (!free(x, y)) return;
+    const from = t.x;
+    t.x = clamp(Math.round(x), 20, this.w.terrain.width - 20); t.y = Math.round(y); t.tilt = tiltAt(this.w.terrain, t.x, t.y);
+    this.emit({ type: 'tank:land', tankId: t.id, x: t.x, y: t.y, tilt: t.tilt });
+    const b = this.wake(t);
+    b.vx = Math.sign(t.x - from) * 40;
+  }
+
   // ---------------------------------------------------------------- damage
   explode(x: number, y: number, s: { damage: number; radius: number; crater: number; knockback: number }, hit: Hit | null, carveKind?: CarveOp['k'], tag?: HitTag) {
     this.emit({ type: 'projectile:impact', id: hit?.projectile ?? 0, weaponId: this.weapon?.id ?? 'STANDARD', x: Math.round(x), y: Math.round(y), radius: s.radius, damage: s.damage, kind: 'explode' });

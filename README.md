@@ -44,10 +44,13 @@ Không có `DATABASE_URL` và `REDIS_URL` thì server vẫn chạy đủ tính n
 |---|---|
 | A / D | Di chuyển |
 | W / S, mũi tên lên / xuống | Góc bắn 1°, giữ Shift để chỉnh 0.1° |
-| Q / E | Đổi hướng |
+| X | Đổi hướng |
+| F | Bay: phát bắn kế tiếp đưa xe tới chỗ rơi |
+| 1–8 | Dùng vật phẩm |
+| G | Kỹ năng xe |
 | SPACE | Giữ để nạp lực, thả để bắn |
-| 1–9 | Chọn đạn |
-| R / F / C | Xem phát trước / Kỹ năng / Đưa camera về xe |
+| Q / E | Chọn đạn |
+| R / C | Xem phát trước / Đưa camera về xe |
 | Kéo chuột / cuộn | Camera / Zoom |
 | ENTER / ESC | Chat / Menu |
 

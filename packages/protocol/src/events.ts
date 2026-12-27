@@ -11,7 +11,7 @@ export type HitTag = 'direct' | 'critical' | 'burn' | 'gas' | 'fall' | 'drown' |
  */
 export type EventBody =
   | { type: 'match:start' }
-  | { type: 'turn:start'; turnId: number; round: number; tankId: string; wind: number; endsAt: number; fuel: number; skillCd: number; tanks: { id: string; statuses: TankState['statuses']; skillCd: number }[]; zones: ZoneState[] }
+  | { type: 'turn:start'; turnId: number; round: number; tankId: string; wind: number; endsAt: number; fuel: number; skillCd: number; tanks: { id: string; statuses: TankState['statuses']; skillCd: number; flyCd: number }[]; zones: ZoneState[] }
   | { type: 'turn:end'; turnId: number; tankId: string; reason: 'fired' | 'timeout' | 'skip' }
   | { type: 'tank:move'; tankId: string; x: number; y: number; tilt: number; fuel: number; dir: 1 | -1 }
   | { type: 'tank:aim'; tankId: string; angle: number; dir: 1 | -1 }
@@ -40,6 +40,8 @@ export type EventBody =
   | { type: 'fx:portal'; x: number; y: number; duration: number }
   | { type: 'fx:pulse'; x: number; y: number; radius: number }
   | { type: 'item:use'; tankId: string; itemId: ItemId; left: number; x?: number; y?: number; tilt?: number; fuel?: number; wind?: number; ammo?: TankState['ammo'] }
+  | { type: 'tank:fly'; tankId: string; angle: number; power: number; dir: 1 | -1; cd: number }
+  | { type: 'tank:land'; tankId: string; x: number; y: number; tilt: number }
   | { type: 'skill:use'; tankId: string; skillId: SkillId; fuel?: number; cd: number }
   | { type: 'crate:drop'; crate: CrateState; path: number[]; dt: number }
   | { type: 'crate:fall'; id: number; y: number }

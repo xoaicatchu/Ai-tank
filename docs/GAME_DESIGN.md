@@ -67,6 +67,10 @@ Lấy theo cách chơi bắn góc của Gunny/DDTank ([bảng lực góc 30°](h
 - Gió 1,0 bù khoảng 1° góc bắn.
 - Đạn có lực cản nên đi ra nhanh, rơi xuống dốc hơn. Lực nạp đều, 3,6 giây tới 100% rồi chạy ngược lại.
 
+## Bay (F)
+
+Bấm Bay rồi ngắm và bắn như đạn thường: xe bay theo đúng đường đạn và đáp ở chỗ rơi. Tốn lượt bắn, không gây sát thương, hồi 2 lượt của mình. Bay ra nước hoặc ngoài bản đồ thì xe đứng yên tại chỗ cũ. Đang đóng băng thì không bay được. Vật phẩm dùng phím 1 đến 8, kỹ năng xe phím G.
+
 ## Màn chơi
 
 - Khi ngắm, camera lùi ra để thấy cả xe đang bắn và đối thủ gần nhất. Quá xa thì nghiêng về phía đối thủ.

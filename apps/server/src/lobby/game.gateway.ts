@@ -11,7 +11,7 @@ import { Hub } from './hub';
 
 /** Allows `burst` calls at once and `rate` per second after that. */
 class Bucket { private left: number; private at = Date.now(); constructor(private burst: number, private rate: number) { this.left = burst; } take() { const n = Date.now(); this.left = Math.min(this.burst, this.left + ((n - this.at) / 1000) * this.rate); this.at = n; if (this.left < 1) return false; this.left--; return true; } }
-const INTENTS: Record<string, string> = { [C2S.fire]: 'FIRE', [C2S.move]: 'MOVE', [C2S.aim]: 'AIM', [C2S.select]: 'SELECT', [C2S.item]: 'ITEM', [C2S.skill]: 'SKILL', [C2S.skip]: 'SKIP' };
+const INTENTS: Record<string, string> = { [C2S.fire]: 'FIRE', [C2S.move]: 'MOVE', [C2S.aim]: 'AIM', [C2S.select]: 'SELECT', [C2S.item]: 'ITEM', [C2S.skill]: 'SKILL', [C2S.fly]: 'FLY', [C2S.skip]: 'SKIP' };
 const None = z.unknown();
 
 @WebSocketGateway({ pingInterval: 5000, pingTimeout: 8000, maxHttpBufferSize: 8192, serveClient: false })

@@ -13,6 +13,7 @@ export interface TankState {
   ammo: Record<WeaponId, number>;
   items: Partial<Record<ItemId, number>>;
   skillCd: number;
+  flyCd: number;
   statuses: { kind: StatusKind; turns: number }[];
   alive: boolean; connected: boolean; bot: BotLevel | null;
   last: { angle: number; power: number; dir: 1 | -1 } | null;

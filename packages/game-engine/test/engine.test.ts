@@ -314,3 +314,33 @@ describe('fair openings', () => {
     expect(lost).toEqual([]);
   }, 60000);
 });
+
+describe('fly', () => {
+  const fly = (g: ReturnType<typeof game>, o = {}) => g.act('a', { type: 'FLY', angle: 60, power: 45, direction: 1, ...o });
+  it('carries the tank to the place where a standard shell would land and uses up the shot', () => {
+    const g = game(); g.until('a'); const t = g.m.tank('a')!, x = t.x, hp = t.hp;
+    expect(fly(g)).toEqual({ ok: true });
+    expect(g.fire('a')).toMatchObject({ error: 'ALREADY_FIRED' });
+    const path = g.of('projectile:spawn').at(-1)!.path, land = g.of('tank:land').at(-1)!;
+    expect(Math.abs(land.x - path.at(-2)!)).toBeLessThan(60);
+    g.settle();
+    expect(Math.abs(t.x - x)).toBeGreaterThan(150); expect(t.alive).toBe(true); expect(t.hp).toBeGreaterThan(hp - 60);
+    expect(g.of('terrain:destroy')).toHaveLength(0);
+  });
+  it('recharges for two of its own turns', () => {
+    const g = game(); g.until('a'); fly(g); g.settle();
+    for (let i = 0; i < 2; i++) { g.until('b'); g.until('a'); expect(fly(g)).toMatchObject({ error: 'FLY_COOLDOWN' }); }
+    g.until('b'); g.until('a'); expect(fly(g)).toEqual({ ok: true });
+  });
+  it('keeps the tank where it was when the glider finds no ground', () => {
+    const g = game(); g.until('a'); const t = g.m.tank('a')!, x = t.x;
+    fly(g, { angle: 45, power: 100, direction: -1 }); g.settle();
+    expect(t.x).toBe(x); expect(t.alive).toBe(true);
+  });
+  it('never leaves a tank inside the ground, on any map', () => {
+    for (const map of MAP_IDS) for (const power of [25, 50, 75]) for (const angle of [30, 65]) {
+      const g = game(undefined, { map, seed: 7 }); g.until('a'); const t = g.m.tank('a')!; fly(g, { power, angle }); g.settle();
+      if (t.alive) expect(g.m.terrain.solid(t.x, t.y - 20), `${map} ${angle} ${power}`).toBe(false);
+    }
+  });
+});

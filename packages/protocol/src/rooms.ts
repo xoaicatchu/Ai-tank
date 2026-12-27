@@ -46,7 +46,7 @@ export type Reply<T = object> = ({ ok: true } & T) | { ok: false; error: string 
 export const C2S = {
   roomCreate: 'room:create', roomJoin: 'room:join', roomLeave: 'room:leave', roomUpdate: 'room:update',
   ready: 'player:ready', start: 'match:start', reconnect: 'match:reconnect', chat: 'chat:message',
-  move: 'tank:move', aim: 'tank:aim', select: 'weapon:select', fire: 'weapon:fire', item: 'item:use', skill: 'skill:use', skip: 'turn:skip',
+  move: 'tank:move', aim: 'tank:aim', select: 'weapon:select', fire: 'weapon:fire', item: 'item:use', skill: 'skill:use', fly: 'tank:fly', skip: 'turn:skip',
   queueJoin: 'queue:join', queueLeave: 'queue:leave', ping: 'net:ping', terrain: 'terrain:sync',
 } as const;
 export const S2C = { room: 'room:update', roomClosed: 'room:closed', snapshot: 'match:snapshot', chat: 'chat:message', queue: 'queue:update', rating: 'match:rating' } as const;

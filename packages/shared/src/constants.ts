@@ -24,6 +24,9 @@ export const MAX_PROJECTILE_LIFE = 14; // s
 export const WORLD_HEIGHT = 1300;
 export const OUT_OF_BOUNDS = 700;
 
+/** Own turns to wait before the glider can be used again */
+export const FLY_COOLDOWN = 2;
+
 export const TURN_SECONDS = 25;
 export const MAX_ROUNDS = 40;
 export const RECONNECT_SECONDS = 60;

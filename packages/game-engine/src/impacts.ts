@@ -51,6 +51,8 @@ export const IMPACTS: Registry = {
     }
   },
 
+  land(_s, hit, r) { r.land(hit); },
+
   arcs(s, hit, r) {
     const targets = near(r, hit.x, hit.y, s.radius).map((t) => ({ x: Math.round(t.x), y: Math.round(t.y - TANK_CENTER_Y) }));
     r.emit({ type: 'fx:arcs', x: Math.round(hit.x), y: Math.round(hit.y), targets, radius: s.radius });
