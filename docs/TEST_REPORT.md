@@ -10,7 +10,7 @@ Ngày chạy: 27/12/2026. Mọi con số dưới đây lấy từ lượt chạy
 | Luật trận, vũ khí, AI, cân bằng | `npx vitest run packages/game-engine` | 67/67 đạt |
 | Server tích hợp, lưu trong bộ nhớ | `npx vitest run apps/server` | 20/20 đạt |
 | Kiểu dữ liệu | `pnpm typecheck`, `npx tsc -p e2e --noEmit` | sạch |
-| PvP online đủ một trận, 2 trình duyệt | `npx playwright test pvp` | đạt, 5 phát bắn, 3 vòng, 51 giây |
+| PvP online đủ một trận, 2 trình duyệt | `npx playwright test pvp` | đạt, 5 phát bắn, 3 vòng, 56 giây (sau khi thay đồ họa 3D) |
 | Đủ 15 vũ khí bắn trên trình duyệt | `npx playwright test weapons` | 3/3 phần đạt |
 | Giao diện 1920x1080, 1366x768, 844x390, 932x430 | `npx playwright test screens` | 4/4 đạt, ảnh ở `docs/screenshots/` |
 | Rò rỉ bộ nhớ khi chơi nhiều trận | `npx playwright test leak` | đạt, heap 9,6 → 10,1 → 10,5 MB; listener 189 → 192 → 195 |

@@ -14,6 +14,7 @@ export function MiniMap() {
     const draw = () => {
       const m = battle()?.overview(); if (!m) return;
       const k = Math.min(2, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * k), H = Math.round((W * (m.height - TOP)) / m.width);
+      if (!W || H < 1) return; // the canvas has no size while its screen is being taken down
       if (cv.width !== W || cv.height !== H) { cv.width = ground.width = W; cv.height = ground.height = H; seen = -1; }
       const s = W / m.width, X = (x: number) => x * s, Y = (y: number) => (y - TOP) * s;
       if (seen !== m.carves) {
