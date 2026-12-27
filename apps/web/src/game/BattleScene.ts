@@ -1,0 +1,553 @@
+import Phaser from 'phaser';
+import { hexNum, THEMES } from '@tl/assets';
+import { MAPS, TANKS, WEAPON_IDS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
+import { clamp, generateMap, moveStep, previewShot, rad, tankCircle, Terrain } from '@tl/physics';
+import type { GameEvent, IntentReply, MatchSnapshot, TankState, ZoneState } from '@tl/protocol';
+import { errText, lt, tr } from '../i18n';
+import { emptyHud, useApp, useHud, usePrefs, type Quality } from '../store';
+import { Backdrop } from './backdrop';
+import { Fx } from './fx';
+import { LensPipeline } from './lens';
+import type { IntentInput, Session } from './session';
+import { music, sound } from './sound';
+import { TankView } from './tankView';
+import { TerrainView } from './terrainView';
+import { buildAtlas, SHELL_SCALE } from './textures';
+
+const FONT = '"Saira Stencil One", "Saira Semi Condensed", sans-serif';
+export const QUALITY: Record<Exclude<Quality, 'auto'>, { density: number; max: number; dpr: number; distort: boolean; low: boolean }> = {
+  low: { density: 0.35, max: 260, dpr: 1, distort: false, low: true },
+  medium: { density: 0.65, max: 520, dpr: 1.5, distort: false, low: false },
+  high: { density: 1, max: 900, dpr: 2, distort: true, low: false },
+  ultra: { density: 1.5, max: 1500, dpr: 2.5, distort: true, low: false },
+};
+export const autoQuality = (): Exclude<Quality, 'auto'> => {
+  const cores = navigator.hardwareConcurrency ?? 4, touch = matchMedia('(pointer: coarse)').matches;
+  return cores <= 2 ? 'low' : touch || cores <= 4 ? 'medium' : 'high';
+};
+interface Shell { id: number; owner: string; visual: string; path: number[]; dt: number; t: number; img: Phaser.GameObjects.Image; end: string; drill?: { x: number; y: number; dx: number; dy: number; dur: number; t: number }; main: boolean }
+type CamMode = 'tank' | 'shell' | 'point' | 'free';
+
+let active: BattleScene | null = null;
+export const battle = () => active;
+
+export class BattleScene extends Phaser.Scene {
+  private session!: Session;
+  private terrain!: Terrain; private view!: TerrainView; private back!: Backdrop; fx!: Fx;
+  private tanks = new Map<string, TankView>(); private state = new Map<string, TankState>();
+  private shells: Shell[] = []; private zones: ZoneState[] = [];
+  private crates = new Map<number, { img: Phaser.GameObjects.Image; chute: Phaser.GameObjects.Image | null; path: number[]; dt: number; t: number; y: number }>();
+  private planes: { img: Phaser.GameObjects.Image; x0: number; x1: number; dur: number; t: number; kind: string }[] = [];
+  private queue: GameEvent[] = []; private seq = 0;
+  private clock = 0; private slow = 0; private hazardY = 0; private carves = 0;
+  private gauge!: Phaser.GameObjects.Graphics; private popups: Phaser.GameObjects.Text[] = [];
+  private lens: LensPipeline | null = null;
+  // camera
+  private cx = 0; private cy = 0; private zoom = 1; private mode: CamMode = 'tank'; private point = { x: 0, y: 0, until: 0 }; private userZoom = 1; private shakeP = 0; private lastImpact: { x: number; y: number } | null = null;
+  // control
+  private moveDir: 0 | 1 | -1 = 0; private pred = { x: 0, y: 0, tilt: 0, fuel: 100 }; private auth = { x: 0, y: 0, tilt: 0, fuel: 100 }; private pend: { dir: 1 | -1; n: number }[] = []; private acc = 0; private unsent = 0; private sendAt = 0; private fired = false; private aimDirty = false; private aimAt = 0; private angleHold = 0; private angleHeld = 0; private keys = new Set<string>();
+  private pinch = 0; private drag: { x: number; y: number; aim: boolean; moved: number } | null = null; private tickSec = -1; private fpsT = 0; private fpsN = 0; private gravity = 1; private hudAt = 0;
+  private quality!: Exclude<Quality, 'auto'>;
+  onEnd: () => void = () => {};
+  stats = { events: 0, fps: 60 };
+
+  constructor() { super('battle'); }
+  /** Phaser reuses this instance on restart (used for a full resync), so every field is reset here. */
+  init(d: { session: Session }) {
+    this.session = d.session;
+    this.tanks.clear(); this.state.clear(); this.crates.clear(); this.keys.clear(); this.engines.clear();
+    this.shells = []; this.zones = []; this.planes = []; this.queue = []; this.popups = []; this.pend = []; this.gaugeText = [];
+    this.lens = null; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
+  }
+
+  create() {
+    active = this;
+    const p = usePrefs.getState();
+    this.quality = p.quality === 'auto' ? autoQuality() : p.quality;
+    const q = QUALITY[this.quality];
+    buildAtlas(this);
+    this.fx = new Fx(this, this.session.snapshot().config.map, { density: q.density, max: q.max, flash: p.reduceFlash ? 0.3 : 1, distort: q.distort }, (x, y) => this.terrain.solid(x, y));
+    this.fx.shake = (k) => this.shake(k);
+    if (q.distort && this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer) {
+      this.renderer.pipelines.addPostPipeline('Lens', LensPipeline);
+    }
+    this.gauge = this.add.graphics().setDepth(18);
+    this.load_(this.session.snapshot());
+    this.bindInput();
+    music('battle');
+    sound()?.loop('wind', 'wind');
+    this.scale.on('resize', this.fit, this);
+    this.fit();
+    this.events.once('destroy', () => this.cleanup());
+    this.events.once('shutdown', () => { this.scale.off('resize', this.fit, this); this.view.destroy(); });
+  }
+  private cleanup() { if (active === this) active = null; sound()?.stopLoops(); window.removeEventListener('keydown', this.kd); window.removeEventListener('keyup', this.ku); window.removeEventListener('blur', this.blur); }
+
+  // ================================================================ state
+  private load_(s: MatchSnapshot) {
+    const gen = generateMap(s.config.map, s.config.seed, s.width, s.players, s.height);
+    const pristine = gen.terrain.clone();
+    this.terrain = gen.terrain; this.hazardY = gen.hazardY;
+    for (const op of s.carves) this.terrain.carve(op);
+    this.carves = s.carves.length;
+    this.view = new TerrainView(this, this.terrain, s.config.map, pristine);
+    for (const op of s.carves) this.view.scorch(op);
+    this.back = new Backdrop(this, s.config.map, this.terrain, this.hazardY, s.config.seed, QUALITY[this.quality].low, (x, y) => this.fx.debris(x, y, 16, 6));
+    this.back.carved();
+    this.gravity = s.config.practice?.gravity ?? MAPS[s.config.map].gravity;
+    for (const t of s.tanks) { this.state.set(t.id, t); const v = new TankView(this, t, this.fx, (x, y) => this.terrain.solid(x, y)); this.tanks.set(t.id, v); this.syncStatus(t); }
+    this.zones = s.zones;
+    for (const c of s.crates) this.addCrate(c.id, [c.x, c.y], 0.05, c.y);
+    this.seq = s.seq; this.clock = this.session.now() - this.session.delay;
+    const mine = this.session.mine;
+    useHud.setState({ ...emptyHud, ready: true, config: s.config, mine, team: this.session.team, kind: this.session.kind, round: s.round, turnId: s.turnId, wind: s.wind, phase: s.phase, endsAt: s.turnEndsAt, current: s.current, itemUsed: s.itemUsed, self: mine.includes(s.current ?? '') ? s.current : mine[0] ?? null, gravity: this.gravity, result: s.result });
+    this.fired = s.phase !== 'aiming';
+    this.adopt();
+    const f = this.tanks.get(s.current ?? mine[0] ?? s.tanks[0].id)!;
+    this.cx = f.hidden ? s.width / 2 : f.x; this.cy = f.hidden ? 700 : f.y - 60; this.zoom = this.baseZoom() * 0.8; this.mode = 'tank';
+    this.syncHud();
+  }
+  private syncStatus(t: TankState) { const v = this.tanks.get(t.id)!, has = (k: string) => t.statuses.some((s) => s.kind === k); v.cloak = has('cloak'); v.frozen = has('frozen'); if (!v.cloak) v.hidden = !!t.hidden && v.hidden; v.shield = t.shield; }
+  /** Load the acting player's aim into the panel. */
+  private adopt() {
+    const h = useHud.getState(), id = h.current && h.mine.includes(h.current) ? h.current : h.self, t = id ? this.state.get(id) : null;
+    if (!t) return;
+    this.auth = { x: t.x, y: t.y, tilt: t.tilt, fuel: t.fuel }; this.pred = { ...this.auth }; this.pend = []; this.unsent = 0;
+    useHud.setState({ self: t.id, angle: t.angle, dir: t.dir, power: t.last?.power ?? 60, last: t.last ? { angle: t.last.angle, power: t.last.power } : null, weapon: t.weapon, ammo: t.ammo, items: t.items, fuel: t.fuel, charging: false });
+  }
+  private syncHud() {
+    useHud.setState({ tanks: [...this.state.values()].map(({ id, name, team, type, paint, hp, maxHp, shield, statuses, alive, connected, bot, skillCd }) => ({ id, name, team, type, paint, hp, maxHp, shield, statuses: [...statuses], alive, connected, bot, skillCd })) });
+    const h = useHud.getState(), s = h.self ? this.state.get(h.self) : null;
+    useHud.setState({ myTurn: !this.fired && h.phase === 'aiming' && !!h.current && h.mine.includes(h.current) && !h.result, ...(s ? { ammo: { ...s.ammo }, items: { ...s.items }, fuel: s.fuel } : {}) });
+  }
+  get me() { const h = useHud.getState(); return h.myTurn && h.self ? this.tanks.get(h.self)! : null; }
+
+  // ================================================================ loop
+  update(_t: number, ms: number) {
+    const dt = Math.min(ms, 100) / 1000, s = this.session;
+    s.update(ms);
+    const fresh = s.takeResync();
+    if (fresh) { s.snapshot = () => fresh; this.cleanup(); this.scene.restart({ session: s }); return; }
+    const inc = s.drain();
+    if (inc.length) { this.queue.push(...inc.filter((e) => e.seq > this.seq)); this.queue.sort((a, b) => a.at - b.at || a.seq - b.seq); }
+    // playback clock: slows briefly on a kill, then catches up without touching the simulation
+    const goal = s.now() - s.delay, lag = goal - this.clock;
+    this.slow = Math.max(0, this.slow - dt);
+    const rate = this.slow > 0 ? 0.28 : lag > 3000 ? lag / (dt * 1000) : lag > 30 ? 1.3 : lag < -50 ? 0 : 1;
+    const step = Math.min(dt * rate, Math.max(0, lag / 1000));
+    this.clock += step * 1000;
+    while (this.queue.length && this.queue[0].at <= this.clock) { const e = this.queue.shift()!; this.seq = Math.max(this.seq, e.seq); this.stats.events++; try { this.apply(e, (this.clock - e.at) / 1000); } catch (err) { console.error('event failed', e.type, err); } }
+
+    this.control(dt);
+    const time = this.clock / 1000, h = useHud.getState(), dpr = this.dpr();
+    this.updateShells(step);
+    this.updateCrates(step);
+    for (const [id, v] of this.tanks) {
+      const st = this.state.get(id)!;
+      v.update(v.motion ? step : dt, this.cameras.main.zoom, h.current === id && !h.result, dpr, time, { ally: this.session.team === null ? null : st.team === this.session.team });
+      const near = Math.abs(v.x - this.cx) < this.scale.width / this.zoom;
+      if (!v.alive) { if (near && v.y < this.hazardY + 5) this.fx.wreck(v.x, v.y, step); }
+      else if (!v.hidden && near) { const bad = 1 - v.hp / v.maxHp / 0.4; if (bad > 0) this.fx.damaged(v.x, v.y, Math.min(1, bad + 0.2), step); this.fx.exhaust(v.x, v.y, v.dir, v.moving > 0, step); if (v.moving > 0.5 && !v.motion) this.fx.tracks(v.x, v.y, v.dir, step); }
+      const eng = `eng-${id}`;
+      if (h.current === id && v.alive && v.moving > 0.3 && !v.hidden) sound()?.loop(eng, 'engine', TANKS[st.type].engine).set(1, 0.3); else if (sound() && this.engines.has(eng)) sound()!.loop(eng, 'engine').stop();
+      if (v.moving > 0.3) this.engines.add(eng); else this.engines.delete(eng);
+    }
+    for (const z of this.zones) this.fx.zone(z, step);
+    this.fx.p.wind = h.wind * 6;
+    this.fx.update(step || dt * 0.2);
+    this.camera(dt);
+    this.back.update(dt, this.cameras.main, h.wind);
+    const c = this.cameras.main, W = c.width / c.zoom, H = c.height / c.zoom;
+    this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), dt, h.wind);
+    this.drawGauge();
+    this.updateLens();
+    if ((this.hudAt += dt) > 0.15) { this.hudAt = 0; this.clockHud(); }
+    this.autoTune(dt);
+  }
+  private engines = new Set<string>();
+  private clockHud() {
+    const h = useHud.getState(); if (!h.endsAt || h.phase !== 'aiming') { if (h.left) useHud.setState({ left: 0 }); return; }
+    const left = Math.max(0, (h.endsAt - this.session.now()) / 1000); useHud.setState({ left });
+    const s = Math.ceil(left); if (s <= 5 && s > 0 && s !== this.tickSec && h.myTurn) sound()?.sfx('tick'); this.tickSec = s;
+  }
+  private autoTune(dt: number) {
+    this.fpsT += dt; this.fpsN++;
+    if (this.fpsT < 3) return;
+    const fps = this.fpsN / this.fpsT; this.stats.fps = Math.round(fps); this.fpsT = this.fpsN = 0;
+    if (usePrefs.getState().quality !== 'auto') return;
+    // shed particles first, resolution second
+    if (fps < 42) { this.fx.o.density = Math.max(0.25, this.fx.o.density * 0.75); if (fps < 32 && this.quality !== 'low') { this.quality = this.quality === 'high' || this.quality === 'ultra' ? 'medium' : 'low'; resizeBattle(QUALITY[this.quality].dpr); } }
+  }
+  private updateLens() {
+    if (!this.fx.o.distort) return;
+    const l = this.fx.lens(), cam = this.cameras.main;
+    if (l && !this.lens) { cam.setPostPipeline('Lens'); this.lens = (Array.isArray(cam.getPostPipeline('Lens')) ? (cam.getPostPipeline('Lens') as LensPipeline[])[0] : cam.getPostPipeline('Lens')) as LensPipeline; }
+    if (!l && this.lens) { cam.removePostPipeline('Lens'); this.lens = null; }
+    if (l && this.lens) { this.lens.cx = ((l.x - this.cx) * cam.zoom) / cam.width + 0.5; this.lens.cy = ((l.y - this.cy) * cam.zoom) / cam.height + 0.5; this.lens.radius = (l.r * cam.zoom) / cam.height; this.lens.strength = l.k; }
+  }
+
+  // ================================================================ events
+  private place(x: number, y = 700) { const d = Math.hypot(x - this.cx, (y - this.cy) * 0.7) * 1, r = this.scale.width / this.zoom; return { gain: clamp(1.15 - d / (r * 1.5), 0.12, 1), pan: clamp((x - this.cx) / (r * 0.6), -0.9, 0.9) }; }
+  private apply(e: GameEvent, late: number) {
+    const S = sound(), T = 'tankId' in e ? this.tanks.get(e.tankId) : undefined, st = 'tankId' in e ? this.state.get(e.tankId) : undefined, h = useHud.getState();
+    const mine = 'tankId' in e && h.mine.includes(e.tankId);
+    switch (e.type) {
+      case 'match:start': break;
+      case 'turn:start': {
+        for (const k of e.tanks) { const q = this.state.get(k.id)!; q.statuses = k.statuses; q.skillCd = k.skillCd; this.syncStatus(q); }
+        this.zones = e.zones; this.fired = false; st!.fuel = e.fuel;
+        const me = h.mine.includes(e.tankId);
+        useHud.setState({ current: e.tankId, round: e.round, turnId: e.turnId, wind: e.wind, endsAt: e.endsAt, phase: 'aiming', itemUsed: false, charging: false, teleporting: false, placing: false, power: h.power });
+        if (me) { useHud.setState({ self: e.tankId }); this.adopt(); S?.sfx('turn'); S?.sfx('load', { gain: 0.6 }); }
+        if (h.config?.mode !== 'practice' || e.turnId === 1) this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round === 5 && h.round < 5 ? tr('nukeOpen') : undefined);
+        this.mode = 'tank';
+        const w = Math.abs(e.wind) / 15; S?.loop('wind', 'wind').set(w, MAPS[h.config!.map].maxWind ? 0.08 + w * 0.5 : 0.02);
+        break;
+      }
+      case 'turn:end': useHud.setState({ endsAt: 0, left: 0, charging: false }); this.fired = true; this.stopCharge(); for (const k of ['vision', 'boost']) st!.statuses = st!.statuses.filter((q) => q.kind !== k); break;
+      case 'tank:move':
+        st!.x = e.x; st!.y = e.y; st!.tilt = e.tilt; st!.fuel = e.fuel; st!.dir = e.dir;
+        if (mine && this.session.kind !== 'replay') this.reconcile(e);
+        else { T!.target(e.x, e.y, e.tilt); T!.dir = e.dir; T!.moving = 1; }
+        break;
+      case 'tank:aim': if (!mine || h.self !== e.tankId || !h.myTurn) { T!.dir = e.dir; this.tweens.add({ targets: T!, angle: e.angle, duration: 110 }); if (!T!.hidden) S?.sfx('servo', this.place(T!.x)); } st!.angle = e.angle; st!.dir = e.dir; break;
+      case 'tank:motion': {
+        const p = e.path, n = p.length; T!.motion = { path: p, dt: e.dt, t: late, splash: e.splash }; st!.x = p[n - 3]; st!.y = p[n - 2]; st!.tilt = p[n - 1];
+        if (h.self === e.tankId) { this.auth = { x: st!.x, y: st!.y, tilt: st!.tilt, fuel: st!.fuel }; this.pred = { ...this.auth }; this.pend = []; this.unsent = 0; }
+        break;
+      }
+      case 'weapon:select': st!.weapon = e.weaponId; break;
+      case 'weapon:fire': {
+        const w = WEAPONS[e.weaponId]; T!.dir = e.dir; T!.angle = e.angle; st!.angle = e.angle; st!.dir = e.dir; st!.ammo[e.weaponId] = e.ammoLeft; st!.last = { angle: e.angle, power: e.power, dir: e.dir }; st!.statuses = st!.statuses.filter((q) => q.kind !== 'double');
+        this.fired = true; useHud.setState({ phase: 'resolving', endsAt: 0, left: 0, charging: false }); this.stopCharge();
+        if (mine) useHud.setState({ last: { angle: e.angle, power: e.power } });
+        if (!T!.hidden) { const m = T!.muzzle(); this.fx.muzzle(m.x, m.y, m.rot, e.weaponId); this.fx.land(T!.x, T!.y, 0.2); T!.fired(e.power); }
+        S?.fire(e.weaponId, this.place(T!.hidden ? this.cx : T!.x)); this.shake(2 + w.projectile.radius * 0.7); this.mode = 'shell';
+        break;
+      }
+      case 'projectile:spawn': {
+        const main = !this.shells.some((s) => s.main);
+        this.shells.push({ id: e.id, owner: e.owner, visual: e.visual, path: e.path, dt: e.dt, t: late, img: this.add.image(e.path[0], e.path[1], 'fx', `shell-${e.visual}`).setScale(1.25 / SHELL_SCALE).setDepth(8), end: e.end, main });
+        if (main) S?.loop('whistle', 'whistle').set(0.3, 0.02);
+        this.mode = this.mode === 'free' ? 'free' : 'shell'; break;
+      }
+      case 'projectile:bounce': this.fx.bounce(e.x, e.y, e.nx, e.ny); S?.sfx('bounce', this.place(e.x)); this.shake(1.5); break;
+      case 'projectile:drill': {
+        const s = this.shells.find((q) => q.id === e.id); const l = Math.hypot(e.x2 - e.x, e.y2 - e.y) || 1;
+        if (s) { s.drill = { x: e.x, y: e.y, dx: (e.x2 - e.x) / l, dy: (e.y2 - e.y) / l, dur: e.duration, t: 0 }; s.path = [e.x, e.y]; }
+        S?.loop('drill', 'drill').set(1, this.place(e.x).gain * 0.7); this.time.delayedCall(e.duration * 1000, () => S?.loop('drill', 'drill').stop()); break;
+      }
+      case 'projectile:impact':
+        this.lastImpact = { x: e.x, y: e.y };
+        if (e.kind === 'split') { this.fx.split(e.x, e.y); S?.sfx('split', this.place(e.x)); }
+        else if (e.kind === 'mark') { this.fx.mark(e.x, e.y, hexNum(WEAPONS[e.weaponId].colors[0])); this.focus(e.x, e.y - 90, 1.6); }
+        else { this.fx.explode(e.weaponId, e.x, e.y, e.radius); S?.impact(e.weaponId, this.place(e.x, e.y)); this.shake(e.weaponId === 'NUKE' ? 30 : (e.radius / 62) * 6 * this.place(e.x).gain); this.focus(e.x, e.y - 40, e.weaponId === 'NUKE' ? 3 : 1.1); }
+        break;
+      case 'terrain:destroy': this.terrain.carve(e.op); this.carves++; this.view.scorch(e.op); this.back.carved(); break;
+      case 'terrain:checksum': if (this.session.kind === 'online' && this.terrain.checksum() !== e.value) { console.warn('terrain mismatch, resyncing'); this.session.requestTerrain?.(); } break;
+      case 'tank:damage': {
+        st!.hp = e.hp; st!.shield = e.shield; T!.hp = e.hp; T!.shield = e.shield; T!.hurt();
+        if (e.tag !== 'burn' && e.tag !== 'gas') this.fx.hit(T!.x, T!.y - 16); else S?.sfx('burn', this.place(T!.x));
+        S?.sfx('hit', this.place(T!.x));
+        this.popup(e.x, e.y, `-${e.amount}`, e.tag === 'critical' ? '#ffd23f' : e.tag === 'gas' ? '#b9ee55' : e.tag === 'burn' ? '#ff9a3d' : e.absorbed >= e.amount ? '#7fe3ff' : '#ffffff', e.tag === 'critical' ? 1.35 : 1);
+        if (e.tag === 'direct') this.popup(e.x, e.y - 28, tr('direct'), '#ff8a3c', 0.8); if (e.tag === 'critical') this.popup(e.x, e.y - 34, tr('critical'), '#ffd23f', 1);
+        break;
+      }
+      case 'tank:destroyed': {
+        st!.alive = false; st!.hp = 0; st!.statuses = []; T!.hidden = false; T!.shield = 0;
+        const drowned = e.y > this.hazardY - 8;
+        T!.wreck(!drowned); if (drowned) { this.fx.splash(e.x, this.hazardY + 12); S?.sfx('splash', this.place(e.x)); T!.root.setVisible(false); } else { this.fx.destroyed(e.x, e.y, hexNum(st!.paint)); S?.sfx('destroyed', this.place(e.x)); }
+        this.shake(13); this.focus(e.x, e.y - 40, 1.8);
+        this.slow = 0.75;
+        if (e.multi >= 2) this.banner(e.multi === 2 ? tr('dbl') : tr('multi'));
+        break;
+      }
+      case 'tank:heal': st!.hp = e.hp; T!.hp = e.hp; this.fx.sparkle(T!.x, T!.y, 0x4ade80); this.popup(T!.x, T!.y - 30, `+${e.amount}`, '#6ff29b', 1); S?.sfx('heal', this.place(T!.x)); break;
+      case 'tank:respawn': Object.assign(st!, { x: e.x, y: e.y, tilt: e.tilt, hp: e.hp, alive: true, statuses: [] }); T!.motion = null; T!.jump(e.x, e.y, e.tilt); T!.revive(e.hp); T!.root.setVisible(true); T!.frozen = T!.cloak = false; this.fx.teleport(e.x, e.y); break;
+      case 'tank:shield': st!.shield = e.shield; T!.shield = e.shield; this.fx.sparkle(T!.x, T!.y, 0x38d4ff); S?.sfx('shield', this.place(T!.x)); break;
+      case 'status:apply':
+        st!.statuses = [...st!.statuses.filter((q) => q.kind !== e.status), { kind: e.status, turns: e.turns }];
+        if (e.status === 'frozen') { T!.frozen = true; this.fx.sparkle(T!.x, T!.y, 0x8be4fb, 30); S?.sfx('freeze', this.place(T!.x)); }
+        if (e.status === 'cloak') { T!.cloak = true; this.fx.sparkle(T!.x, T!.y, 0xa78bfa, 36); S?.sfx('teleport', { gain: 0.5 }); if (!this.friendly(e.tankId)) { T!.hidden = true; } }
+        if (['vision', 'double', 'boost'].includes(e.status)) { this.fx.sparkle(T!.x, T!.y, 0xffc53d); S?.sfx('item'); }
+        break;
+      case 'status:clear': st!.statuses = st!.statuses.filter((q) => q.kind !== e.status); if (e.status === 'cloak') { if (T!.hidden && e.x !== undefined) { st!.x = e.x; st!.y = e.y!; T!.jump(e.x, e.y!, e.tilt ?? 0); this.fx.sparkle(e.x, e.y!, 0xa78bfa, 30); } T!.hidden = false; T!.cloak = false; } if (e.status === 'frozen') T!.frozen = false; break;
+      case 'zone:add': this.zones.push(e.zone); S?.sfx('burn', this.place(e.zone.points[0].x)); break;
+      case 'fx:arcs': this.fx.arcs(e.x, e.y, e.targets); break;
+      case 'fx:blackhole': this.fx.hole(e.x, e.y - 30, e.radius, e.duration); this.focus(e.x, e.y - 60, e.duration + 0.5); S?.loop('hole', 'hole').set(1, 0.8); this.time.delayedCall(e.duration * 1000, () => S?.loop('hole', 'hole').stop()); break;
+      case 'fx:plane': this.planes.push({ img: this.add.image(e.x0, e.y, 'fx', 'plane').setScale(e.kind === 'cargo' ? 0.42 : 0.5).setFlipX(e.x1 < e.x0).setDepth(9), x0: e.x0, x1: e.x1, dur: e.duration, t: late, kind: e.kind }); S?.sfx('plane', { gain: 0.8 }); break;
+      case 'fx:storm': this.fx.storm(e.x, e.y, e.duration); this.focus(e.x, e.y + 190, e.duration); break;
+      case 'fx:strike': this.fx.strike(e.x, e.y0, e.y); S?.sfx('thunder', this.place(e.x)); break;
+      case 'fx:portal': this.fx.portal(e.x, e.y, e.duration); S?.sfx('teleport', this.place(e.x)); break;
+      case 'fx:pulse': this.fx.pulse(e.x, e.y, e.radius); S?.sfx('pulse', this.place(e.x)); this.shake(5); break;
+      case 'item:use':
+        st!.items[e.itemId] = e.left; if (mine) useHud.setState({ itemUsed: h.config?.mode !== 'practice' });
+        if (e.fuel !== undefined) { st!.fuel = e.fuel; this.auth.fuel = this.pred.fuel = e.fuel; } if (e.wind !== undefined) useHud.setState({ wind: e.wind }); if (e.ammo) st!.ammo = e.ammo;
+        if (e.x !== undefined) { this.fx.teleport(T!.x, T!.y); Object.assign(st!, { x: e.x, y: e.y, tilt: e.tilt }); T!.jump(e.x, e.y!, e.tilt!); this.fx.teleport(e.x, e.y!); if (mine) this.adopt2(); S?.sfx('teleport'); this.mode = 'tank'; } else S?.sfx('item');
+        break;
+      case 'skill:use': st!.skillCd = e.cd; if (e.fuel !== undefined) { st!.fuel = e.fuel; this.auth.fuel = this.pred.fuel = e.fuel; } this.banner(lt(TANKS[st!.type].skill.name), st!.name); break;
+      case 'crate:drop': this.addCrate(e.crate.id, e.path, e.dt, e.crate.y); break;
+      case 'crate:fall': { const c = this.crates.get(e.id); if (c) this.tweens.add({ targets: c.img, y: e.y - 11, duration: 350, ease: 'Bounce.Out' }); break; }
+      case 'crate:destroy': case 'crate:pickup': {
+        const c = this.crates.get(e.id);
+        if (c) { if (e.type === 'crate:destroy') { this.fx.debris(e.x, e.y - 8, 26, 16, 0xb07b3d); } else { this.fx.sparkle(c.img.x, c.img.y, 0xffd23f, 30); S?.sfx('crate'); } c.img.destroy(); c.chute?.destroy(); this.crates.delete(e.id); }
+        if (e.type === 'crate:pickup' && e.reward) { const r = e.reward; if (r.item) st!.items[r.item] = (st!.items[r.item] ?? 0) + 1; if (r.weapon && st!.ammo[r.weapon] >= 0) st!.ammo[r.weapon]++; if (mine) this.reward(r); }
+        break;
+      }
+      case 'practice:env': this.gravity = e.gravity; useHud.setState({ wind: e.wind, gravity: e.gravity }); break;
+      case 'player:connection': st!.connected = e.connected; useApp.getState().say(`${st!.name} ${tr(e.connected ? 'came' : 'left')}`); break;
+      case 'match:end': {
+        useHud.setState({ phase: 'ended', endsAt: 0, charging: false }); this.stopCharge(); const won = this.session.team === null ? true : e.result.winner === this.session.team;
+        S?.loop('wind', 'wind').set(0, 0.05); this.time.delayedCall(this.session.kind === 'replay' ? 300 : 1500, () => { S?.sfx(won ? 'win' : 'lose'); useHud.setState({ result: e.result }); this.onEnd(); }); break;
+      }
+    }
+    this.syncHud();
+  }
+  private adopt2() { const t = this.state.get(useHud.getState().self!)!; this.auth = { x: t.x, y: t.y, tilt: t.tilt, fuel: t.fuel }; this.pred = { ...this.auth }; this.pend = []; this.unsent = 0; }
+  private friendly(id: string) { const t = this.state.get(id)!; return this.session.kind === 'replay' || (this.session.team === null ? this.session.mine.includes(id) && useHud.getState().current === id : t.team === this.session.team); }
+  private reward(r: { item?: ItemId; weapon?: WeaponId; hp?: number }) { import('@tl/shared').then(({ ITEMS }) => useApp.getState().say(r.item ? `+1 ${lt(ITEMS[r.item].name)}` : r.weapon ? `+1 ${lt(WEAPONS[r.weapon].name)}` : `+${r.hp} HP`)); }
+  private banner(text: string, sub?: string) { useHud.setState({ banner: { text, sub, key: Date.now() + Math.random() } }); }
+
+  private popup(x: number, y: number, text: string, color: string, k: number) {
+    let t = this.popups.find((q) => !q.visible);
+    if (!t) { t = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: '56px', color: '#fff', stroke: '#0b1020', strokeThickness: 12 }).setOrigin(0.5).setDepth(30); this.popups.push(t); }
+    const u = this.dpr() / this.zoom, j = (Math.random() - 0.5) * 30 * u;
+    t.setText(text).setColor(color).setPosition(x + j, y - 34).setVisible(true).setAlpha(1).setScale(0.2 * k * u);
+    this.tweens.add({ targets: t, scale: 0.44 * k * u, duration: 160, ease: 'Back.Out' });
+    this.tweens.add({ targets: t, y: y - 34 - 58 * u, duration: 1300, ease: 'Cubic.Out' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 900, duration: 400, onComplete: () => t!.setVisible(false) });
+  }
+
+  // ================================================================ moving things
+  private updateShells(dt: number) {
+    this.shells = this.shells.filter((s) => {
+      s.t += dt;
+      if (s.drill) {
+        const d = s.drill; d.t += dt; const k = Math.min(1, d.t / d.dur), L = d.dur * 300, x = d.x + d.dx * L * k, y = d.y + d.dy * L * k;
+        s.img.setPosition(x, y).setRotation(Math.atan2(d.dy, d.dx)); this.fx.drill(x, y, d.dx, d.dy, dt); if (k >= 1) { s.img.destroy(); return false; } return true;
+      }
+      const n = s.path.length / 2, f = s.t / s.dt, i = Math.floor(f);
+      if (i >= n - 1) { s.img.destroy(); if (!this.shells.some((q) => q !== s && q.t / q.dt < q.path.length / 2 - 1)) sound()?.loop('whistle', 'whistle').stop(); if (s.main) { const o = this.shells.find((q) => q !== s && q.t / q.dt < q.path.length / 2 - 1); if (o) o.main = true; } return false; }
+      const k = f - i, P = s.path, x0 = P[i * 2], y0 = P[i * 2 + 1], x1 = P[i * 2 + 2], y1 = P[i * 2 + 3], x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k, vx = (x1 - x0) / s.dt, vy = (y1 - y0) / s.dt;
+      const spin = ['bounce', 'meteor', 'emp', 'void'].includes(s.visual);
+      s.img.setPosition(x, y).setRotation(spin ? s.t * 9 : Math.atan2(vy, vx));
+      if (dt > 0) this.fx.trail(s.visual, x, y, vx, vy, dt);
+      if (s.main) sound()?.loop('whistle', 'whistle').set(clamp(0.5 + vy / 1400, 0, 1), 0.05 + 0.16 * clamp(Math.hypot(vx, vy) / 900, 0, 1));
+      return true;
+    });
+    this.planes = this.planes.filter((p) => { p.t += dt; const k = p.t / p.dur; p.img.x = p.x0 + (p.x1 - p.x0) * k; if (Math.random() < dt * 30) this.fx.p.emit({ frame: 'fx-smoke1', x: p.img.x - Math.sign(p.x1 - p.x0) * 60, y: p.img.y + 4, life: 1.2, s0: 0.1, s1: 0.4, a0: 0.3, c0: 0xdde3ea }); if (k >= 1) { p.img.destroy(); return false; } return true; });
+  }
+  private addCrate(id: number, path: number[], dt: number, y: number) {
+    const falling = path.length > 2;
+    this.crates.set(id, { img: this.add.image(path[0], path[1] - 11, 'fx', 'crate').setScale(0.27).setDepth(4), chute: falling ? this.add.image(path[0], path[1] - 50, 'fx', 'chute').setScale(0.42).setDepth(4) : null, path, dt, t: 0, y });
+  }
+  private updateCrates(dt: number) {
+    const wind = useHud.getState().wind;
+    for (const c of this.crates.values()) if (c.chute) {
+      c.t += dt; const n = c.path.length / 2, f = c.t / c.dt, i = Math.floor(f);
+      if (i >= n - 1) { c.img.setPosition(c.path[n * 2 - 2], c.path[n * 2 - 1] - 11).setRotation(0); const ch = c.chute; c.chute = null; this.tweens.add({ targets: ch, scaleY: 0.05, alpha: 0, y: ch.y + 34, duration: 600, onComplete: () => ch.destroy() }); sound()?.sfx('crate', this.place(c.img.x)); this.fx.land(c.img.x, c.y, 0.2); continue; }
+      const k = f - i, x = c.path[i * 2] + (c.path[i * 2 + 2] - c.path[i * 2]) * k, y = c.path[i * 2 + 1] + (c.path[i * 2 + 3] - c.path[i * 2 + 1]) * k, sw = Math.sin(c.t * 3) * 0.1 + wind * 0.012;
+      c.img.setPosition(x, y - 11).setRotation(sw); c.chute.setPosition(x + Math.sin(sw) * 40, y - 46).setRotation(sw);
+    }
+  }
+
+  // ================================================================ camera
+  dpr() { return this.scale.width / Math.max(1, window.innerWidth); }
+  private fit() { this.cameras.main.setSize(this.scale.width, this.scale.height); }
+  private small() { return window.innerHeight < 520; }
+  private baseZoom() { const w = window.innerWidth, view = this.small() ? 1080 : clamp(w * 0.86, 1150, 1650); return (w / view) * this.dpr(); }
+  private focus(x: number, y: number, sec: number) { if (this.mode === 'free') return; this.point = { x, y, until: this.clock + sec * 1000 }; if (!this.shells.length || this.mode !== 'shell') this.mode = 'point'; }
+  shake(p: number) { this.shakeP = Math.min(26, Math.max(this.shakeP, p * (usePrefs.getState().reduceShake ? 0.2 : 1))); }
+  recenter = () => { this.mode = 'tank'; this.userZoom = 1; useHud.setState({ free: false }); };
+  showLast = () => { const l = this.lastImpact, h = useHud.getState(); if (l) { this.mode = 'free'; this.point = { x: l.x, y: l.y - 40, until: Infinity }; this.fx.mark(l.x, l.y, 0xffc53d); useHud.setState({ free: true }); } if (h.last) useApp.getState().say(`${tr('lastShot')}: ${h.last.angle.toFixed(1)}°, ${h.last.power.toFixed(1)}%`); };
+  private camera(dt: number) {
+    const cam = this.cameras.main, h = useHud.getState(), base = this.baseZoom(), H = this.scale.height;
+    let x = this.cx, y = this.cy, z = base * this.userZoom, speed = 3.6;
+    const flying = this.shells.filter((s) => !s.drill);
+    if (this.mode === 'shell' && !this.shells.length) this.mode = this.point.until > this.clock ? 'point' : 'shell';
+    if (this.mode === 'shell' && this.shells.length) {
+      const m = this.shells.find((s) => s.main) ?? this.shells[0]; x = m.img.x; y = m.img.y;
+      const n = flying.length; if (n > 1) { x = flying.reduce((a, s) => a + s.img.x, 0) / n; y = flying.reduce((a, s) => a + s.img.y, 0) / n; }
+      const ground = Math.min(this.terrain.scanDown(clamp(x, 1, this.terrain.width - 2), Math.max(0, y)), 1200), alt = Math.max(0, ground - y), remain = (m.path.length / 2) * m.dt - m.t;
+      // wide while high, tighter as it comes down on the target
+      z = base * clamp(1.02 - alt / 1500, 0.5, 1.02) * (remain < 0.7 && !m.drill ? 1 + (0.7 - remain) * 0.3 : 1); y += Math.min(alt * 0.35, 230); speed = 6.5;
+    } else if (this.mode === 'point' && this.point.until > this.clock) { x = this.point.x; y = this.point.y; z = base * 0.98; speed = 4; }
+    else if (this.mode === 'free') { if (this.point.until === Infinity) { x = this.point.x; y = this.point.y; } speed = 8; }
+    else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { x = t.x + t.dir * 130 * (this.small() ? 0.8 : 1); y = t.y - 70; } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; } speed = 3.4; }
+    // keep the action above the control panel
+    const panel = (this.small() ? 0.13 : 0.1) * H;
+    const minZ = Math.max(this.scale.width / (this.terrain.width + 260), base * 0.42); z = clamp(z, minZ, base * 2.4);
+    const e = 1 - Math.exp(-dt * speed);
+    this.zoom += (z - this.zoom) * (1 - Math.exp(-dt * 3));
+    this.cx += (x - this.cx) * e; this.cy += (y + (this.mode === 'free' ? 0 : panel / this.zoom) - this.cy) * e;
+    const hw = this.scale.width / this.zoom / 2, hh = H / this.zoom / 2;
+    this.cx = hw * 2 > this.terrain.width + 240 ? this.terrain.width / 2 : clamp(this.cx, hw - 120, this.terrain.width - hw + 120);
+    this.cy = Math.min(this.cy, this.terrain.height + (panel * 1.5) / this.zoom - hh);
+    this.shakeP *= Math.exp(-dt * 5.5);
+    const s = (this.shakeP * this.dpr()) / this.zoom, t = this.fx.time * 47;
+    cam.setZoom(this.zoom); cam.setScroll(this.cx + Math.sin(t) * s - cam.width / 2, this.cy + Math.cos(t * 1.31) * s - cam.height / 2);
+  }
+  private toWorld(px: number, py: number) { return { x: this.cx + (px - this.scale.width / 2) / this.zoom, y: this.cy + (py - this.scale.height / 2) / this.zoom }; }
+
+  // ================================================================ aiming aids
+  private drawGauge() {
+    const g = this.gauge, h = useHud.getState(), t = this.me; g.clear();
+    if (!t || t.motion) { for (const l of this.gaugeText) l.setVisible(false); return; }
+    const u = this.dpr() / this.zoom, r0 = 62 * Math.max(1, u * 0.95), m = t.muzzle(), pt = (a: number, r: number) => [m.px + t.dir * Math.cos(rad(a)) * r, m.py - Math.sin(rad(a)) * r] as const;
+    const arc = (a0: number, a1: number, r: number, w: number, c: number, al: number) => { g.lineStyle(w, c, al); g.beginPath(); for (let a = a0; a <= a1 + 0.01; a += (a1 - a0) / 24 || 1) { const [x, y] = pt(a, r); if (a === a0) g.moveTo(x, y); else g.lineTo(x, y); } g.strokePath(); };
+    g.fillStyle(0x0b1020, 0.2); g.beginPath(); g.moveTo(m.px, m.py); for (let a = 0; a <= 90; a += 5) { const [x, y] = pt(a, r0 + 12 * u); g.lineTo(x, y); } g.closePath(); g.fillPath();
+    arc(0, 90, r0, 2 * u, 0x0b1020, 0.7); arc(0, 90, r0, 1.2 * u, 0xe6f1ff, 0.9);
+    for (let a = 0; a <= 90; a += 5) { const big = a % 15 === 0, [x0, y0] = pt(a, r0), [x1, y1] = pt(a, r0 + (big ? 9 : 5) * u); g.lineStyle((big ? 1.8 : 1) * u, big ? 0xffffff : 0xbcd3ea, 0.95).lineBetween(x0, y0, x1, y1); }
+    [0, 30, 60, 90].forEach((a, i) => { const [x, y] = pt(a, r0 + 18 * u); const l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: '"Saira Semi Condensed"', fontSize: '24px', fontStyle: '600', color: '#ffffff', stroke: '#0b1020', strokeThickness: 6 }).setOrigin(0.5).setDepth(19)); l.setVisible(true).setPosition(x, y).setScale(0.46 * u); });
+    if (h.last) { const [x0, y0] = pt(h.last.angle, r0 - 9 * u), [x1, y1] = pt(h.last.angle, r0 + 12 * u); g.lineStyle(2.4 * u, 0xfbbf24, 0.95).lineBetween(x0, y0, x1, y1); }
+    const [nx, ny] = pt(h.angle, r0 + 1 * u); g.fillStyle(0xff8a1f).fillCircle(nx, ny, 5 * u).lineStyle(1.6 * u, 0xffffff).strokeCircle(nx, ny, 5 * u);
+    const st = this.state.get(h.self!)!, w = WEAPONS[h.weapon], full = h.config?.mode === 'practice' || st.statuses.some((s) => s.kind === 'vision');
+    if (full) {
+      const foes = [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden).map((v) => tankCircle(v.x, v.y, 21 + w.projectile.radius)), n = w.count ?? 1;
+      for (let k = 0; k < n; k++) {
+        const p = previewShot(this.terrain, { x: this.pred.x, y: this.pred.y, tilt: this.pred.tilt, angle: h.angle + (k - (n - 1) / 2) * (w.spreadDeg ?? 0), power: h.power, dir: t.dir, spec: w.projectile }, { gravity: this.gravity, wind: h.wind }, foes, 12, 6);
+        for (let i = 2; i < p.points.length - 2; i += 2) { g.fillStyle(0xffffff, 0.9 - (i / p.points.length) * 0.4).fillCircle(p.points[i], p.points[i + 1], (i % 4 ? 1.5 : 2.3) * u); }
+        if (p.landed) g.lineStyle(2 * u, p.hit >= 0 ? 0xff4d4d : 0xffc53d).strokeCircle(p.x, p.y, 10 * u).lineBetween(p.x - 15 * u, p.y, p.x + 15 * u, p.y).lineBetween(p.x, p.y - 15 * u, p.x, p.y + 15 * u);
+      }
+    } else for (let i = 0; i < 7; i++) { const d = 14 * u + i * 13 * u, a = rad(h.angle); g.fillStyle(0xffffff, 0.95 - i * 0.12).fillCircle(m.x + t.dir * Math.cos(a) * d, m.y - Math.sin(a) * d, (2.6 - i * 0.2) * u); }
+    if (h.teleporting || h.placing) { const p = this.input.activePointer, q = this.toWorld(p.x, p.y), gy = this.terrain.scanDown(clamp(q.x, 0, this.terrain.width - 1), 0); if (gy < Infinity) { g.lineStyle(2 * u, 0xc084fc).strokeCircle(q.x, gy - 14, 20 * u).lineBetween(q.x, gy - 60 * u, q.x, gy); } }
+  }
+  private gaugeText: Phaser.GameObjects.Text[] = [];
+
+  // ================================================================ control, shared by keyboard, touch and HUD buttons
+  private async send(i: IntentInput): Promise<IntentReply> { const r = await this.session.send(i, useHud.getState().turnId); if (!r.ok && !['DUPLICATE', 'TURN_OVER', 'NOT_YOUR_TURN', 'WRONG_TURN'].includes(r.error)) { useApp.getState().say(errText(r.error)); sound()?.sfx('error'); } return r; }
+  setMove = (d: 0 | 1 | -1) => { this.moveDir = d; if (d && this.mode !== 'shell') this.recenter(); };
+  setAngle = (a: number) => { if (!this.me) return; const v = Math.round(clamp(a, 0, 90) * 10) / 10; if (v !== useHud.getState().angle) { useHud.setState({ angle: v }); this.aimDirty = true; sound()?.sfx('servo'); } };
+  nudge = (d: number) => this.setAngle(useHud.getState().angle + d);
+  holdAngle = (d: number) => { this.angleHold = d; this.angleHeld = 0; if (d) this.nudge(d); };
+  setDir = (d: 1 | -1) => { const t = this.me; if (!t || t.dir === d) return; t.dir = d; useHud.setState({ dir: d }); this.aimDirty = true; };
+  flip = () => { const t = this.me; if (t) this.setDir(t.dir === 1 ? -1 : 1); };
+  setPower = (p: number) => { if (this.me) useHud.setState({ power: Math.round(clamp(p, 0, 100) * 10) / 10 }); };
+  select = (w: WeaponId) => { const h = useHud.getState(); if (h.weapon === w) return; if (!h.myTurn) return; if (h.ammo[w] === 0) { useApp.getState().say(errText('NO_AMMO')); return; } if ((WEAPONS[w].unlockRound ?? 0) > h.round && h.config?.mode !== 'practice') { useApp.getState().say(errText('LOCKED')); return; } useHud.setState({ weapon: w }); sound()?.sfx('load'); void this.send({ type: 'SELECT', weaponId: w }); };
+  charge = () => { const h = useHud.getState(); if (!this.me || h.charging || h.teleporting) return; this.recenter(); useHud.setState({ charging: true, power: 0 }); sound()?.loop('charge', 'charge').set(0, 0.5); };
+  release = () => { if (!useHud.getState().charging) return; this.fire(); };
+  cancelCharge = () => { if (useHud.getState().charging) { useHud.setState({ charging: false, power: useHud.getState().last?.power ?? 60 }); this.stopCharge(); } };
+  private stopCharge() { const s = sound(); if (s && this.charging) s.loop('charge', 'charge').stop(); this.charging = false; }
+  private charging = false;
+  fire = () => {
+    const h = useHud.getState(), t = this.me; this.stopCharge(); if (!t || this.fired) { useHud.setState({ charging: false }); return; }
+    this.flushMove(); this.fired = true; useHud.setState({ charging: false, myTurn: false });
+    void this.send({ type: 'FIRE', angle: h.angle, power: h.power, direction: t.dir, weaponId: h.weapon }).then((r) => { if (!r.ok && r.error !== 'ALREADY_FIRED') { this.fired = false; this.syncHud(); } });
+  };
+  item = (id: ItemId) => { const h = useHud.getState(); if (!h.myTurn) return; if (id === 'TELEPORT') { useHud.setState({ teleporting: !h.teleporting }); return; } void this.send({ type: 'ITEM', itemId: id }); };
+  skill = () => { if (this.me) void this.send({ type: 'SKILL' }); };
+  skip = () => { if (this.me) void this.send({ type: 'SKIP' }); };
+  practice = (o: { wind?: number; gravity?: number; targetX?: number }) => void this.send({ type: 'PRACTICE', ...o });
+  now() { return this.session.now(); }
+  leave() { this.session.leave(); }
+
+  private control(dt: number) {
+    const h = useHud.getState(), t = this.me;
+    if (h.charging) { this.charging = true; const p = Math.min(100, h.power + dt * (h.power < 35 ? 34 : 46)); useHud.setState({ power: p }); sound()?.loop('charge', 'charge').set(p / 100, 0.35 + p / 260); }
+    if (!t || t.motion) return;
+    if (this.angleHold) { this.angleHeld += dt; if (this.angleHeld > 0.32) { this.angleAcc += dt * Math.abs(this.angleHold) * (this.angleHeld > 1.1 ? 42 : 17); const s = Math.abs(this.angleHold); if (this.angleAcc >= s) { const n = Math.floor(this.angleAcc / s); this.angleAcc -= n * s; this.nudge(Math.sign(this.angleHold) * n * s); } } }
+    const now = performance.now();
+    if (this.moveDir && !h.charging && !this.fired) {
+      const st = this.state.get(h.self!)!, def = TANKS[st.type], boost = st.statuses.some((s) => s.kind === 'boost');
+      if (st.statuses.some((s) => s.kind === 'frozen')) { useApp.getState().say(errText('FROZEN')); this.moveDir = 0; return; }
+      if (t.dir !== this.moveDir) { this.flushMove(); t.dir = this.moveDir; useHud.setState({ dir: this.moveDir }); }
+      this.acc += dt * def.speed * (boost ? 1.6 : 1);
+      let moved = false;
+      while (this.acc >= 1) { this.acc--; const r = moveStep(this.terrain, this.pred, this.moveDir, def.fuelPerPx * (boost ? 0.6 : 1)); if (r === 'nofuel' || r === 'blocked') { this.acc = 0; if (r === 'nofuel') this.moveDir = 0; break; } this.unsent++; moved = true; if (r === 'falling') { this.flushMove(); this.acc = 0; break; } }
+      if (moved) { t.target(this.pred.x, this.pred.y, this.pred.tilt); t.moving = 1; useHud.setState({ fuel: this.pred.fuel }); }
+      if (now - this.sendAt > 95) this.flushMove();
+    } else if (this.unsent) this.flushMove();
+    // the barrel follows the dial
+    t.angle += (h.angle - t.angle) * (1 - Math.exp(-dt * 26));
+    if (this.aimDirty && now - this.aimAt > 110) { this.aimDirty = false; this.aimAt = now; const st = this.state.get(h.self!)!; st.angle = h.angle; st.dir = t.dir; void this.session.send({ type: 'AIM', angle: h.angle, direction: t.dir }, h.turnId); }
+  }
+  private angleAcc = 0;
+  private flushMove() {
+    if (!this.unsent) return;
+    const n = Math.min(60, this.unsent), dir = this.me?.dir ?? 1; this.unsent = 0; this.sendAt = performance.now();
+    const entry = { dir, n }; this.pend.push(entry);
+    void this.session.send({ type: 'MOVE', direction: dir, steps: n }, useHud.getState().turnId).then((r) => { if (r.ok) return; const i = this.pend.indexOf(entry); if (i >= 0) { this.pend.splice(i, 1); this.replayMoves(); } if (r.error === 'BLOCKED' || r.error === 'FROZEN') useApp.getState().say(errText(r.error)); });
+  }
+  /** The server confirmed one batch: start from its answer and re-apply what it has not seen yet. */
+  private reconcile(e: { x: number; y: number; tilt: number; fuel: number }) { this.auth = { x: e.x, y: e.y, tilt: e.tilt, fuel: e.fuel }; this.pend.shift(); this.replayMoves(); }
+  private replayMoves() {
+    const h = useHud.getState(), st = h.self ? this.state.get(h.self) : null; if (!st) return;
+    const boost = st.statuses.some((s) => s.kind === 'boost'), f = TANKS[st.type].fuelPerPx * (boost ? 0.6 : 1), p = { ...this.auth }, t = this.tanks.get(st.id)!;
+    for (const m of [...this.pend, ...(this.unsent ? [{ dir: t.dir, n: this.unsent }] : [])]) for (let i = 0; i < m.n; i++) if (moveStep(this.terrain, p, m.dir, f) !== 'ok') break;
+    this.pred = p; if (!t.motion) t.target(p.x, p.y, p.tilt); st.fuel = p.fuel; useHud.setState({ fuel: p.fuel });
+  }
+
+  // ================================================================ input devices
+  private kd = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
+    const h = useHud.getState(); if (h.result) return;
+    if (e.code === 'Escape') { if (h.teleporting || h.placing) useHud.setState({ teleporting: false, placing: false }); else useHud.setState({ menu: !h.menu }); return; }
+    if (e.code === 'Enter') { e.preventDefault(); useHud.setState({ chatOpen: true }); return; }
+    if (h.menu) return;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+    if (e.repeat || this.keys.has(e.code)) return; this.keys.add(e.code);
+    const step = e.shiftKey ? 0.1 : 1;
+    switch (e.code) {
+      case 'KeyA': case 'ArrowLeft': this.setMove(-1); break; case 'KeyD': case 'ArrowRight': this.setMove(1); break;
+      case 'KeyW': case 'ArrowUp': this.holdAngle(step); break; case 'KeyS': case 'ArrowDown': this.holdAngle(-step); break;
+      case 'KeyQ': this.setDir(-1); break; case 'KeyE': this.setDir(1); break;
+      case 'Space': this.charge(); break; case 'KeyR': this.showLast(); break; case 'KeyF': this.skill(); break; case 'KeyC': this.recenter(); break;
+      default: { const n = /^Digit([1-9])$/.exec(e.code); if (n) this.select(WEAPON_IDS[+n[1] - 1]); }
+    }
+  };
+  private ku = (e: KeyboardEvent) => {
+    this.keys.delete(e.code);
+    if (e.code === 'Space') this.release();
+    if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)) this.setMove(this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? -1 : this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0);
+    if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(e.code)) this.holdAngle(0);
+  };
+  private blur = () => { this.keys.clear(); this.moveDir = 0; this.angleHold = 0; this.cancelCharge(); };
+  private bindInput() {
+    window.addEventListener('keydown', this.kd); window.addEventListener('keyup', this.ku); window.addEventListener('blur', this.blur);
+    this.input.addPointer(2);
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      const h = useHud.getState(), q = this.toWorld(p.x, p.y);
+      if (h.teleporting) { useHud.setState({ teleporting: false }); void this.send({ type: 'ITEM', itemId: 'TELEPORT', x: q.x }); return; }
+      if (h.placing) { useHud.setState({ placing: false }); this.practice({ targetX: q.x }); return; }
+      const t = this.me, r = 120 * (this.dpr() / this.zoom);
+      this.drag = { x: p.x, y: p.y, moved: 0, aim: !!t && p.button === 0 && Math.hypot(q.x - t.x, q.y - (t.y - 24)) < r };
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      const a = this.input.pointer1, b = this.input.pointer2;
+      if (a.isDown && b.isDown) { const d = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y); if (this.pinch) this.userZoom = clamp(this.userZoom * (d / this.pinch), 0.45, 2.2); this.pinch = d; this.drag = null; return; }
+      this.pinch = 0;
+      if (!p.isDown || !this.drag) return;
+      const dx = p.x - this.drag.x, dy = p.y - this.drag.y; this.drag.moved += Math.abs(dx) + Math.abs(dy);
+      if (this.drag.aim) { const t = this.me; if (!t || this.drag.moved < 8 * this.dpr()) return; const m = t.muzzle(), q = this.toWorld(p.x, p.y), vx = q.x - m.px, vy = m.py - q.y; if (Math.hypot(vx, vy) < 16) return; this.setDir(vx >= 0 ? 1 : -1); this.setAngle(clamp((Math.atan2(vy, Math.abs(vx)) * 180) / Math.PI, 0, 90)); return; }
+      if (this.drag.moved > 6 * this.dpr()) { this.mode = 'free'; this.point.until = 0; if (!useHud.getState().free) useHud.setState({ free: true }); this.cx -= dx / this.zoom; this.cy -= dy / this.zoom; }
+      this.drag.x = p.x; this.drag.y = p.y;
+    });
+    this.input.on('pointerup', () => { this.drag = null; this.pinch = 0; });
+    this.input.on('wheel', (_p: unknown, _o: unknown, _x: number, dy: number) => { this.userZoom = clamp(this.userZoom * Math.exp(-dy * 0.0011), 0.45, 2.2); });
+  }
+  /** numbers used by the end-to-end tests */
+  probe() { return { checksum: this.terrain.checksum(), carves: this.carves, tanks: [...this.state.values()].map((t) => ({ id: t.id, x: t.x, y: t.y, hp: t.hp, alive: t.alive })), queue: this.queue.length, shells: this.shells.length, particles: this.fx.p.active, fps: this.stats.fps, objects: this.children.length }; }
+}
+
+let game: Phaser.Game | null = null;
+export function resizeBattle(dpr?: number) {
+  if (!game) return;
+  const cap = dpr ?? (game.registry.get('dpr') as number); game.registry.set('dpr', cap);
+  const k = Math.min(window.devicePixelRatio || 1, cap), w = window.innerWidth, h = window.innerHeight;
+  game.scale.setZoom(1 / k); game.scale.resize(Math.round(w * k), Math.round(h * k));
+}
+export function startBattle(parent: HTMLElement, session: Session, onEnd: () => void) {
+  stopBattle();
+  const p = usePrefs.getState().quality, q = QUALITY[p === 'auto' ? autoQuality() : p], k = Math.min(window.devicePixelRatio || 1, q.dpr);
+  game = new Phaser.Game({
+    type: Phaser.AUTO, parent, backgroundColor: '#0b1020', banner: false, disableContextMenu: true, audio: { noAudio: true },
+    scale: { mode: Phaser.Scale.NONE, width: Math.round(window.innerWidth * k), height: Math.round(window.innerHeight * k), zoom: 1 / k },
+    render: { antialias: true, powerPreference: 'high-performance', roundPixels: false }, input: { activePointers: 3, touch: { capture: true } }, fps: { smoothStep: false },
+    callbacks: { postBoot: (g) => { g.registry.set('dpr', q.dpr); } },
+  });
+  const scene = new BattleScene(); scene.onEnd = onEnd;
+  game.scene.add('battle', scene, true, { session });
+  window.addEventListener('resize', onResize);
+}
+const onResize = () => resizeBattle();
+export function stopBattle() { window.removeEventListener('resize', onResize); if (!game) return; battle()?.leave(); game.destroy(true); game = null; useHud.setState({ ...emptyHud }); music('menu'); }

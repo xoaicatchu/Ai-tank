@@ -1,0 +1,108 @@
+import Phaser from 'phaser';
+import { hexNum } from '@tl/assets';
+import { TANKS, TEAM_COLORS } from '@tl/shared';
+import type { TankState } from '@tl/protocol';
+import { rad } from '@tl/physics';
+import type { Fx } from './fx';
+import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
+
+const FONT = '"Saira Semi Condensed", sans-serif';
+
+/** Track, hull, turret and barrel are separate sprites joined by springs. */
+export class TankView {
+  x: number; y: number; tilt: number; angle: number; dir: 1 | -1;
+  /** where the simulation says the tank is; the sprite eases towards it */
+  tx: number; ty: number; tt: number;
+  hp: number; maxHp: number; shield = 0; alive = true; hidden = false; cloak = false; frozen = false;
+  motion: { path: number[]; dt: number; t: number; splash?: boolean } | null = null;
+  readonly root: Phaser.GameObjects.Container;
+  private track: Phaser.GameObjects.Image; private hull: Phaser.GameObjects.Image; private turret: Phaser.GameObjects.Image; private barrel: Phaser.GameObjects.Image;
+  private shadow: Phaser.GameObjects.Image; private bubble: Phaser.GameObjects.Image; private ice: Phaser.GameObjects.Image;
+  private label: Phaser.GameObjects.Text; private plate: Phaser.GameObjects.Graphics;
+  private recoil = 0; private kick = 0; private sus = 0; private susV = 0; private dist = 0; private lastX = 0; private lastY = 0; private shownHp: number; private flash = 0; private vis = 1;
+  private lost: { img: Phaser.GameObjects.Image; vx: number; vy: number; vr: number; still: boolean } | null = null;
+  moving = 0;
+  constructor(private scene: Phaser.Scene, readonly s: TankState, private fx: Fx, private solid: (x: number, y: number) => boolean) {
+    const key = buildTank(scene, s.type, s.paint), k = 1 / TANK_SCALE, oy = 58 / 64;
+    const im = (t: string) => scene.add.image(0, 0, t).setOrigin(0.5, oy).setScale(k);
+    this.barrel = scene.add.image(0, -24, `barrel-${key}`).setOrigin(4 / 52, 0.5).setScale(k);
+    this.turret = im(`turret-${key}`); this.track = im(`track-${s.type}-0`); this.hull = im(`hull-${key}`);
+    this.ice = scene.add.image(0, -14, 'fx', 'fx-shard').setVisible(false);
+    this.root = scene.add.container(s.x, s.y, [this.barrel, this.turret, this.track, this.hull]).setDepth(5);
+    this.shadow = scene.add.image(s.x, s.y, 'fx', 'fx-glow').setTint(0x000000).setDepth(1).setAlpha(0.6);
+    this.bubble = scene.add.image(0, 0, 'fx', 'fx-ring').setTint(0x5fd4ff).setBlendMode(Phaser.BlendModes.ADD).setDepth(9).setVisible(false);
+    this.plate = scene.add.graphics().setDepth(20);
+    this.label = scene.add.text(0, 0, s.name, { fontFamily: FONT, fontSize: '26px', fontStyle: '600', color: '#ffffff', stroke: '#0b1020', strokeThickness: 6 }).setOrigin(0.5, 1).setDepth(21);
+    this.x = this.tx = this.lastX = s.x; this.y = this.ty = this.lastY = s.y; this.tilt = this.tt = s.tilt; this.angle = s.angle; this.dir = s.dir;
+    this.hp = this.shownHp = s.hp; this.maxHp = s.maxHp; this.shield = s.shield; this.hidden = !!s.hidden; this.vis = this.hidden ? 0 : 1;
+    if (!s.alive) this.wreck(false);
+  }
+  get cx() { return this.x; }
+  get cy() { return this.y - 16; }
+  muzzle() { const a = rad(this.angle), px = this.x + Math.sin(this.tilt) * 24, py = this.y - Math.cos(this.tilt) * 24; return { px, py, x: px + this.dir * Math.cos(a) * 34, y: py - Math.sin(a) * 34, rot: this.dir > 0 ? -a : Math.PI + a }; }
+  jump(x: number, y: number, tilt: number) { this.x = this.tx = this.lastX = x; this.y = this.ty = this.lastY = y; this.tilt = this.tt = tilt; }
+  target(x: number, y: number, tilt: number) { this.tx = x; this.ty = y; this.tt = tilt; }
+  fired(power: number) { this.recoil = 1; this.kick = 0.05 + power / 1400; this.susV += 40; }
+  hurt() { this.flash = 1; this.susV += 60; }
+
+  revive(hp: number) { this.alive = true; this.hp = this.shownHp = hp; for (const i of [this.hull, this.track, this.turret, this.barrel]) i.clearTint().setVisible(true); this.lost?.img.destroy(); this.lost = null; this.label.setVisible(true); }
+  wreck(explode: boolean) {
+    this.alive = false; this.hp = 0;
+    for (const i of [this.hull, this.track]) i.setTint(0x3b3533);
+    this.turret.setVisible(false); this.barrel.setVisible(false); this.label.setVisible(false); this.bubble.setVisible(false);
+    const img = this.scene.add.image(this.x - this.dir * 20, this.y - 2, this.turret.texture.key).setOrigin(0.5, 34 / 64).setScale((1 / TANK_SCALE) * this.dir, 1 / TANK_SCALE).setTint(0x4a413d).setDepth(4);
+    this.lost = { img, vx: explode ? -this.dir * 90 + (Math.random() - 0.5) * 120 : 0, vy: explode ? -430 : 0, vr: explode ? 7 * -this.dir : 0, still: false };
+    if (explode) img.setPosition(this.x, this.y - 30);
+  }
+
+  update(dt: number, zoom: number, current: boolean, dpr: number, time: number, icons: { ally: boolean | null }) {
+    if (this.motion) {
+      const m = this.motion; m.t += dt;
+      const n = m.path.length / 3, f = m.t / m.dt, i = Math.min(n - 1, Math.floor(f)), j = Math.min(n - 1, i + 1), k = Math.min(1, f - i), P = m.path, py = this.y;
+      this.x = P[i * 3] + (P[j * 3] - P[i * 3]) * k; this.y = P[i * 3 + 1] + (P[j * 3 + 1] - P[i * 3 + 1]) * k; this.tilt = P[i * 3 + 2] + (P[j * 3 + 2] - P[i * 3 + 2]) * k;
+      const vy = (this.y - py) / Math.max(dt, 0.001);
+      if (this.fallV > 160 && vy < this.fallV * 0.3 && !this.hidden) { const q = Math.min(1, this.fallV / 600); this.susV += this.fallV * 0.5; this.fx.land(this.x, this.y, q); this.fx.shake(q * 5); }
+      this.fallV = vy;
+      if (f >= n - 1) { this.target(P[(n - 1) * 3], P[(n - 1) * 3 + 1], P[(n - 1) * 3 + 2]); this.motion = null; this.fallV = 0; }
+    } else {
+      const e = 1 - Math.exp(-dt * 18);
+      this.x += (this.tx - this.x) * e; this.y += (this.ty - this.y) * e; this.tilt += (this.tt - this.tilt) * e;
+    }
+    const dx = this.x - this.lastX; this.lastX = this.x; this.lastY = this.y;
+    this.dist += dx * this.dir; this.moving = Math.max(0, this.moving - dt * 4);
+    if (Math.abs(dx) > 0.12 && this.alive) this.moving = 1;
+    if (this.alive) this.track.setTexture(`track-${this.s.type}-${(((Math.floor(this.dist / 0.85) % TANK_FRAMES) + TANK_FRAMES) % TANK_FRAMES)}`);
+    this.recoil *= Math.exp(-dt * 7); this.kick *= Math.exp(-dt * 6); this.flash = Math.max(0, this.flash - dt * 5);
+    this.susV += (-this.sus * 420 - this.susV * 17) * dt; this.sus = Phaser.Math.Clamp(this.sus + this.susV * dt, -3, 4.5);
+    const idle = this.alive ? Math.sin(time * (18 + TANKS[this.s.type].engine.freq / 8)) * (this.moving > 0 ? 0.42 : 0.16) : 0;
+    const body = this.sus + idle;
+    this.root.setPosition(this.x, this.y + 1.5).setRotation(this.tilt - this.kick * this.dir).setScale(this.dir, 1);
+    this.hull.y = body; this.turret.y = body;
+    const th = -rad(this.angle) - this.dir * this.tilt;
+    this.barrel.setPosition(-Math.cos(th) * this.recoil * 9, -24 + body - Math.sin(th) * this.recoil * 9).setRotation(th);
+    const want = this.hidden ? 0 : this.cloak ? 0.34 + Math.sin(time * 5) * 0.08 : 1;
+    this.vis += (want - this.vis) * (1 - Math.exp(-dt * 5));
+    this.root.setAlpha(this.vis).setVisible(this.vis > 0.02);
+    if (this.alive) { const c = this.flash > 0.5 ? 0xffffff : this.frozen ? 0x9fe6ff : 0xffffff; for (const i of [this.hull, this.turret, this.track, this.barrel]) { if (this.flash > 0.5) i.setTintFill(0xffffff); else if (this.frozen) i.setTint(c); else i.clearTint(); } }
+    this.shadow.setPosition(this.x, this.y + 3).setScale(0.72, 0.13).setRotation(this.tilt).setAlpha(0.7 * this.vis);
+    if (this.lost && !this.lost.still) { const l = this.lost; l.vy += 620 * dt; l.img.x += l.vx * dt; l.img.y += l.vy * dt; l.img.rotation += l.vr * dt; if (l.vy > 0 && this.solid(l.img.x, l.img.y + 6)) { if (l.vy < 90) l.still = true; l.vy *= -0.28; l.vx *= 0.5; l.vr *= 0.35; l.img.y -= 2; } if (l.img.y > 2000) l.still = true; }
+    this.shownHp += (this.hp - this.shownHp) * (1 - Math.exp(-dt * 6));
+
+    const shield = this.alive && this.shield > 0 && !this.hidden;
+    this.bubble.setVisible(shield); if (shield) this.bubble.setPosition(this.x, this.y - 17).setScale(0.36 + Math.sin(time * 4) * 0.008).setAlpha(0.55 + Math.sin(time * 7) * 0.12);
+    const show = this.alive && this.vis > 0.15;
+    this.plate.clear(); this.label.setVisible(show);
+    if (!show) return;
+    const u = dpr / zoom, bw = 62 * u, bh = 6 * u, by = this.y - 48 - 12 * u, bx = this.x - bw / 2, tc = hexNum(TEAM_COLORS[this.s.team % 8]), q = Phaser.Math.Clamp(this.shownHp / this.maxHp, 0, 1), g = this.plate;
+    g.fillStyle(0x0b1020, 0.85).fillRect(bx - 1.6 * u, by - 1.6 * u, bw + 3.2 * u, bh + 3.2 * u);
+    g.fillStyle(0xffffff, 0.55).fillRect(bx, by, bw * q, bh);
+    g.fillStyle(q > 0.5 ? 0x4ade80 : q > 0.25 ? 0xfbbf24 : 0xf43f3f).fillRect(bx, by, bw * Math.max(0, this.hp / this.maxHp), bh);
+    if (this.shield) g.fillStyle(0x38d4ff).fillRect(bx, by - 2.6 * u, bw * Math.min(1, this.shield / 220), 2 * u);
+    // team pennant: shape as well as colour, so it reads without colour vision
+    g.fillStyle(tc); const px = bx - 9 * u, pyy = by + bh / 2;
+    if (this.s.team % 2) g.fillTriangle(px - 4.5 * u, pyy + 4 * u, px + 4.5 * u, pyy + 4 * u, px, pyy - 5 * u); else g.fillRect(px - 4 * u, pyy - 4 * u, 8 * u, 8 * u);
+    this.label.setPosition(this.x, by - 3 * u).setScale((0.5 * u)).setAlpha(this.vis).setColor(icons.ally === false ? '#ffd0d6' : '#ffffff');
+    if (current) { const ay = by - (24 + Math.sin(time * 6) * 4) * u; g.fillStyle(0x0b1020, 0.8).fillTriangle(this.x - 11 * u, ay - 11 * u, this.x + 11 * u, ay - 11 * u, this.x, ay + 5 * u); g.fillStyle(0xffb020).fillTriangle(this.x - 8 * u, ay - 9 * u, this.x + 8 * u, ay - 9 * u, this.x, ay + 2 * u); }
+  }
+  private fallV = 0;
+}
