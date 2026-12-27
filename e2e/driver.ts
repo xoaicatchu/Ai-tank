@@ -15,7 +15,7 @@ export class Client {
     }));
   }
   static async open(ctx: BrowserContext, name: string, url = '/') {
-    await ctx.addInitScript((n) => { localStorage.setItem('tl-debug', '1'); if (!localStorage.getItem('tl-named')) { localStorage.setItem('tl-named', n); } }, name);
+    await ctx.addInitScript((n) => { localStorage.setItem('tl-debug', '1'); if (!localStorage.getItem('tl-prefs')) localStorage.setItem('tl-prefs', JSON.stringify({ state: { name: n, quality: 'low' }, version: 0 })); }, name);
     const c = new Client(name, await ctx.newPage()); await c.page.goto(url); return c;
   }
   button(name: string | RegExp) { return this.page.getByRole('button', { name }); }

@@ -4,6 +4,8 @@ import { Client } from './driver';
 
 const shots = 'docs/screenshots'; mkdirSync(shots, { recursive: true });
 /** Two separate browsers, one real server: room, invite link, a whole fight, reload in the middle, results, replay, rematch. */
+test.afterEach(async () => { for (const c of clients) { if (c.errors.length) console.log(c.name, c.errors.slice(0, 2)); console.log(c.name, 'turn', JSON.stringify(c.turn), 'last', c.events.slice(-4).map((e) => e.type).join(','), 'you', c.you); } });
+const clients: Client[] = [];
 test('two people play a complete online match', async ({ browser }) => {
   const desktop = await browser.newContext({ viewport: { width: 1366, height: 768 } }), phone = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   const a = await Client.open(desktop, 'An'); await expect(a.page.getByText('Chưa kết nối máy chủ')).toHaveCount(0);
@@ -13,12 +15,12 @@ test('two people play a complete online match', async ({ browser }) => {
   await b.button(/^Sẵn sàng$/).click(); await expect(a.page.getByText('Sẵn sàng').first()).toBeVisible();
   await a.page.screenshot({ path: `${shots}/room-1366x768.png` }); await b.page.screenshot({ path: `${shots}/room-844x390.png` });
   await a.button('Bắt đầu').click(); await expect(a.page.locator('.fire')).toBeVisible({ timeout: 30_000 }); await expect(b.page.locator('.fire')).toBeVisible({ timeout: 30_000 });
-  expect(a.you).not.toBe(b.you); expect(a.snap!.matchId).toBe(b.snap!.matchId);
+  clients.push(a, b); expect(a.you).not.toBe(b.you); expect(a.snap!.matchId).toBe(b.snap!.matchId);
 
   const plan = [['HEAVY', 'Pháo hạng nặng'], ['BOUNCE', 'Đạn nảy'], ['DRILL', 'Đạn khoan'], ['STANDARD', 'Đạn thường']] as const; const left: Record<string, Record<string, number>> = {};
   let turns = 0, reloaded = false;
   while (!a.over && turns < 40) {
-    await expect.poll(() => !!a.over || (!!a.turn && a.turn.turnId === b.turn?.turnId && Date.now() > a.turn.at + 250 && a.events.filter((e) => e.type === 'turn:end' && e.turnId === a.turn!.turnId).length === 0), { timeout: 40_000 }).toBe(true);
+    await expect.poll(() => !!a.over || (!!a.turn && a.turn.turnId === b.turn?.turnId && Date.now() > a.turn.at + 250 && !a.events.some((e) => (e.type === 'weapon:fire' || e.type === 'turn:end') && e.seq > a.turn!.seq)), { timeout: 40_000 }).toBe(true);
     if (a.over) break;
     const me = a.turn!.tankId === a.you ? a : b, foe = me === a ? b : a, turn = me.turn!.turnId;
     await expect(me.page.locator('.fire')).toBeEnabled({ timeout: 12_000 }); await expect(foe.page.locator('.fire')).toBeDisabled();

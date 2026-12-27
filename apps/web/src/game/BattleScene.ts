@@ -124,8 +124,10 @@ export class BattleScene extends Phaser.Scene {
 
   // ================================================================ loop
   update(_t: number, ms: number) {
-    const dt = Math.min(ms, 100) / 1000, s = this.session;
-    s.update(ms);
+    // Phaser smooths its delta, which would let playback drift behind the server on a slow device
+    const wall = performance.now(), real = Math.min(1500, this.wallAt ? wall - this.wallAt : ms) / 1000; this.wallAt = wall;
+    const dt = Math.min(real, 0.1), s = this.session;
+    s.update(real * 1000);
     const fresh = s.takeResync();
     if (fresh) { s.snapshot = () => fresh; this.cleanup(); this.scene.restart({ session: s }); return; }
     const inc = s.drain();
@@ -133,8 +135,8 @@ export class BattleScene extends Phaser.Scene {
     // playback clock: slows briefly on a kill, then catches up without touching the simulation
     const goal = s.now() - s.delay, lag = goal - this.clock;
     this.slow = Math.max(0, this.slow - dt);
-    const rate = this.slow > 0 ? 0.28 : lag > 3000 ? lag / (dt * 1000) : lag > 30 ? 1.3 : lag < -50 ? 0 : 1;
-    const step = Math.min(dt * rate, Math.max(0, lag / 1000));
+    const rate = this.slow > 0 ? 0.28 : lag > 1500 ? lag / (real * 1000 || 1) : lag > 30 ? 1.3 : lag < -50 ? 0 : 1;
+    const step = Math.min(real * rate, Math.max(0, lag / 1000));
     this.clock += step * 1000;
     while (this.queue.length && this.queue[0].at <= this.clock) { const e = this.queue.shift()!; this.seq = Math.max(this.seq, e.seq); this.stats.events++; try { this.apply(e, (this.clock - e.at) / 1000); } catch (err) { console.error('event failed', e.type, err); } }
 
@@ -164,6 +166,7 @@ export class BattleScene extends Phaser.Scene {
     if ((this.hudAt += dt) > 0.15) { this.hudAt = 0; this.clockHud(); }
     this.autoTune(dt);
   }
+  private wallAt = 0;
   private engines = new Set<string>();
   private clockHud() {
     const h = useHud.getState(); if (!h.endsAt || h.phase !== 'aiming') { if (h.left) useHud.setState({ left: 0 }); return; }
@@ -527,7 +530,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('wheel', (_p: unknown, _o: unknown, _x: number, dy: number) => { this.userZoom = clamp(this.userZoom * Math.exp(-dy * 0.0011), 0.45, 2.2); });
   }
   /** numbers used by the end-to-end tests */
-  probe() { return { checksum: this.terrain.checksum(), carves: this.carves, tanks: [...this.state.values()].map((t) => ({ id: t.id, x: t.x, y: t.y, hp: t.hp, alive: t.alive })), queue: this.queue.length, shells: this.shells.length, particles: this.fx.p.active, fps: this.stats.fps, objects: this.children.length }; }
+  probe() { return { checksum: this.terrain.checksum(), carves: this.carves, tanks: [...this.state.values()].map((t) => ({ id: t.id, x: t.x, y: t.y, hp: t.hp, alive: t.alive })), queue: this.queue.length, next: this.queue[0] ? `${this.queue[0].type} in ${Math.round(this.queue[0].at - this.clock)}ms` : '', lag: Math.round(this.session.now() - this.session.delay - this.clock), hud: { turn: useHud.getState().turnId, my: useHud.getState().myTurn, phase: useHud.getState().phase, cur: useHud.getState().current, mine: useHud.getState().mine, fired: this.fired }, shells: this.shells.length, particles: this.fx.p.active, fps: this.stats.fps, objects: this.children.length }; }
 }
 
 let game: Phaser.Game | null = null;
