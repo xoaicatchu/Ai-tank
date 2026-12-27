@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRAVITY, MAP_IDS, MAX_SPEED, WEAPONS, worldWidthFor } from '@tl/shared';
+import { DISTANCE_UNIT, GRAVITY, MAP_IDS, MAX_SPEED, WEAPONS, worldWidthFor } from '@tl/shared';
 import { datan2, dcos, dsin, generateMap, launchVelocity, moveStep, muzzleOf, previewShot, Rng, stepProjectile, surfaceNormal, Terrain, traceCircle, traceTerrain } from '../src';
 
 const std = WEAPONS.STANDARD.projectile;
@@ -24,7 +24,7 @@ describe('trajectory', () => {
   it('matches the analytic parabola', () => {
     const t = 1.5, v = launchVelocity(50, 70, 1);
     const p = { x: 0, y: 0, ...v };
-    for (let i = 0; i < t * 120; i++) stepProjectile(p, std, { gravity: 1, wind: 0 });
+    for (let i = 0; i < t * 120; i++) stepProjectile(p, { ...std, drag: 0 }, { gravity: 1, wind: 0 });
     expect(p.x).toBeCloseTo(v.vx * t, 3);
     expect(Math.abs(p.y - (v.vy * t + (GRAVITY * t * t) / 2))).toBeLessThan(4);
   });
@@ -35,11 +35,16 @@ describe('trajectory', () => {
     expect(launchVelocity(90, 100, 1).vy).toBeCloseTo(-MAX_SPEED);
     expect(launchVelocity(30, 50, -1).vx).toBeCloseTo(-launchVelocity(30, 50, 1).vx);
   });
-  it('power scales range quadratically', () => {
-    const t = flat();
-    const r = (power: number) => previewShot(t, shot({ power }), { gravity: 1, wind: 0 }).x - 300;
-    expect(r(80) / r(40)).toBeGreaterThan(3.4);
-    expect(r(80) / r(40)).toBeLessThan(4.2);
+  const range = (angle: number, power: number, wind = 0) => {
+    const p = { x: 0, y: 0, ...launchVelocity(angle, power, 1) };
+    do stepProjectile(p, std, { gravity: 1, wind }); while (p.y < 0);
+    return p.x / DISTANCE_UNIT;
+  };
+  it('follows the classic 30 degree power table', () => {
+    for (const [distance, power] of [[3, 24.7], [5, 32.3], [8, 41.8], [10, 47.5], [15, 60.3], [20, 72.1]]) expect(Math.abs(range(30, power) - distance)).toBeLessThan(0.3);
+  });
+  it('one unit of wind is worth one degree at 30 degrees', () => {
+    for (const power of [32.3, 47.5, 60.3]) for (const wind of [-3, -1, 1, 3]) expect(Math.abs(range(30, power, wind) - range(30 + wind, power))).toBeLessThan(0.45);
   });
   it('wind pushes shells and light shells more than heavy ones', () => {
     const t = flat();

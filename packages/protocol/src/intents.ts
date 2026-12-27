@@ -16,7 +16,7 @@ export const IntentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ITEM'), ...base, itemId, x: z.number().finite().optional() }),
   z.object({ type: z.literal('SKILL'), ...base }),
   z.object({ type: z.literal('SKIP'), ...base }),
-  z.object({ type: z.literal('PRACTICE'), ...base, wind: z.number().min(-15).max(15).optional(), gravity: z.number().min(0.2).max(2).optional(), targetX: z.number().finite().optional() }),
+  z.object({ type: z.literal('PRACTICE'), ...base, wind: z.number().min(-5).max(5).optional(), gravity: z.number().min(0.2).max(2).optional(), targetX: z.number().finite().optional() }),
 ]);
 export type Intent = z.infer<typeof IntentSchema>;
 export type IntentError =

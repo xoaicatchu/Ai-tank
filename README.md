@@ -59,4 +59,4 @@ Không có `DATABASE_URL` và `REDIS_URL` thì server vẫn chạy đủ tính n
 
 ## Bản quyền tài nguyên
 
-Hình ảnh và âm thanh được vẽ và tổng hợp bằng code trong `packages/assets`, không dùng file của bên thứ ba. Font Saira Semi Condensed và Saira Stencil One theo giấy phép SIL OFL 1.1.
+Hình ảnh và âm thanh được vẽ và tổng hợp bằng code trong `packages/assets`, không dùng file của bên thứ ba. Font Baloo 2 theo giấy phép SIL OFL 1.1.

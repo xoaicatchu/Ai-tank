@@ -1,4 +1,4 @@
-import type { LText } from './constants';
+import { AIR_DRAG, type LText } from './constants';
 
 export type WeaponId =
   | 'STANDARD' | 'HEAVY' | 'TRIPLE' | 'CLUSTER_BOMB' | 'NAPALM' | 'ICE' | 'EMP' | 'DRILL'
@@ -57,7 +57,7 @@ export interface WeaponDefinition {
 
 const ballistic = { type: 'ballistic' } as const;
 const shell = (visual: string, o: Partial<ProjectileSpec> = {}): ProjectileSpec => ({
-  visual, radius: 4, windFactor: 1, drag: 0, speed: 1, ...o,
+  visual, radius: 4, windFactor: 1, drag: AIR_DRAG, speed: 1, ...o,
 });
 const boom = (damage: number, radius: number, crater: number, knockback = 160): ImpactSpec => ({
   type: 'explode', damage, radius, crater, knockback,
@@ -156,7 +156,7 @@ export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
     id: 'POISON', damage: 120, ammo: 2, tags: ['special'], colors: ['#a7f432', '#3a7d0a'],
     name: { vi: 'Khí độc', en: 'Poison gas' },
     desc: { vi: 'Đám khí trôi theo gió, 110 sát thương mỗi vòng.', en: 'A drifting cloud, 110 damage per round.' },
-    projectile: shell('gas', { radius: 5, windFactor: 1.4, drag: 0.08 }), behavior: ballistic,
+    projectile: shell('gas', { radius: 5, windFactor: 1.4, drag: 0.45 }), behavior: ballistic,
     impact: [boom(120, 66, 10, 30), { type: 'zone', zone: 'gas', rounds: 3, damage: 110, size: 115 }],
   },
   METEOR: {

@@ -33,7 +33,7 @@ Sinh theo seed. Vị trí xuất hiện đối xứng, có test kiểm tra nhi�
 
 ## AI
 
-Bot dò góc và lực bằng chính bộ mô phỏng đạn, cộng sai số theo độ khó, và chỉnh lại theo phát trước. Bot chịu cùng giới hạn đạn, nhiên liệu và kỹ năng. Tỷ lệ trúng đo trong test: Dễ 21%, Chuyên gia 66%.
+Bot dò góc và lực bằng chính bộ mô phỏng đạn, cộng sai số theo độ khó, và chỉnh lại theo phát trước. Bot chịu cùng giới hạn đạn, nhiên liệu và kỹ năng. Tỷ lệ trúng đo trong test: Dễ 22%, Chuyên gia 77%.
 
 ## Elo
 
@@ -56,10 +56,23 @@ Bắt đầu 1200. K = 40 trong 20 trận đầu, 24 sau đó, 16 khi trên 2000
 
 - Một xe chịu 4 đến 6 phát đạn thường trúng thẳng. Nổ gần vẫn gây ít nhất 35% sát thương. Trừ bom nguyên tử (mở từ vòng 4), test chặn mọi loại đạn gây quá 80% máu trong một phát.
 - Thanh máu có vạch mỗi 250 HP, xấp xỉ một phát đạn thường. Phần vừa mất hiện màu trắng rồi mới rút.
-- Gió giữ nguyên cả vòng cho mọi người chơi, sang vòng mới chỉ đổi tối đa 1,2.
+- Gió giữ nguyên cả vòng cho mọi người chơi, sang vòng mới chỉ đổi tối đa 0,6. Gió mạnh nhất tùy bản đồ: 2,5 đến 5, Mặt Trăng không có gió.
+
+## Cảm giác lực bắn
+
+Lấy theo cách chơi bắn góc của Gunny/DDTank ([bảng lực góc 30°](https://ddtankfacts.blogspot.com/2012/11)), test vật lý khóa các quy tắc này:
+
+- Một màn hình cổ điển chia 10 khoảng, mỗi khoảng 67 px (`DISTANCE_UNIT`). Bản đồ nhỏ ghi khoảng cách tới đối thủ gần nhất.
+- Góc 30°, không gió, đất phẳng: 1 khoảng cần lực 14, 5 cần 32, 10 cần 47,5, 15 cần 60, 20 cần 72.
+- Gió 1,0 bù khoảng 1° góc bắn.
+- Đạn có lực cản nên đi ra nhanh, rơi xuống dốc hơn. Lực nạp đều, 3,6 giây tới 100% rồi chạy ngược lại.
 
 ## Màn chơi
 
 - Khi ngắm, camera lùi ra để thấy cả xe đang bắn và đối thủ gần nhất. Quá xa thì nghiêng về phía đối thủ.
 - Bản đồ nhỏ hiện địa hình, xe, điểm nổ gần nhất (dấu X) và khung nhìn. Bấm vào để xem chỗ khác. Xe đang ngụy trang không hiện.
 - Phím: A/D di chuyển, W/S góc, Cách bắn, Q/E đổi đạn, 1 đến 9 chọn đạn, X quay đầu, F kỹ năng, C về xe, R xem điểm rơi cũ, Enter nhắn tin.
+
+## Phong cách hình ảnh
+
+Hoạt hình tròn trịa, sáng màu, viền nâu đậm: xe có phi công, đồi và nhà bo tròn, giao diện dạng viên kẹo. Font Baloo 2. Toàn bộ là hình tự vẽ bằng code, không lấy hình của Gunny.

@@ -1,12 +1,12 @@
 import { useEffect, useRef, type PointerEvent as PE } from 'react';
-import { TEAM_COLORS } from '@tl/shared';
+import { DISTANCE_UNIT, TEAM_COLORS } from '@tl/shared';
 import { battle } from '../game/BattleScene';
 import { useT } from '../i18n';
 
 const TOP = 120; // the sky above this height is not worth the space
 /** The whole field at a glance: ground, tanks, last impact and what the camera sees. Tap to look there. */
 export function MiniMap() {
-  const ref = useRef<HTMLCanvasElement>(null), { t } = useT();
+  const ref = useRef<HTMLCanvasElement>(null), far = useRef<HTMLElement>(null), { t } = useT();
   useEffect(() => {
     const cv = ref.current!, c = cv.getContext('2d')!, ground = document.createElement('canvas'); let seen = -1;
     const draw = () => {
@@ -16,10 +16,13 @@ export function MiniMap() {
       const s = W / m.width, X = (x: number) => x * s, Y = (y: number) => (y - TOP) * s;
       if (seen !== m.carves) {
         seen = m.carves; const g = ground.getContext('2d')!, img = g.createImageData(W, H), d = img.data;
-        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m.solid(Math.floor(x / s), Math.floor(y / s) + TOP)) { const i = (y * W + x) * 4, edge = !m.solid(Math.floor(x / s), Math.floor((y - 2 * k) / s) + TOP); d[i] = edge ? 214 : 112; d[i + 1] = edge ? 226 : 134; d[i + 2] = edge ? 240 : 168; d[i + 3] = 255; }
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m.solid(Math.floor(x / s), Math.floor(y / s) + TOP)) { const i = (y * W + x) * 4, edge = !m.solid(Math.floor(x / s), Math.floor((y - 2 * k) / s) + TOP); d[i] = edge ? 190 : 214; d[i + 1] = edge ? 240 : 150; d[i + 2] = edge ? 96 : 88; d[i + 3] = 255; }
         g.putImageData(img, 0, 0);
       }
       c.clearRect(0, 0, W, H); c.drawImage(ground, 0, 0);
+      // the ruler: distance to the nearest opponent in classic steps, ten to a screen
+      const me = m.tanks.find((q) => q.self), foes = me ? m.tanks.filter((q) => q.team !== me.team).map((q) => Math.abs(q.x - me.x) / DISTANCE_UNIT) : [];
+      if (far.current) far.current.textContent = foes.length ? Math.min(...foes).toFixed(1) : '?';
       c.strokeStyle = '#ffffffb0'; c.lineWidth = k; c.strokeRect(X(m.view.x), Y(m.view.y), m.view.w * s, m.view.h * s);
       if (m.impact) { const x = X(m.impact.x), y = Y(m.impact.y), r = 4 * k; c.strokeStyle = '#ffc53d'; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke(); }
       for (const q of m.tanks) {
@@ -32,5 +35,5 @@ export function MiniMap() {
     draw(); const i = setInterval(draw, 120); return () => clearInterval(i);
   }, []);
   const look = (e: PE<HTMLCanvasElement>) => { const m = battle()?.overview(), r = e.currentTarget.getBoundingClientRect(); if (m) battle()!.lookAt(((e.clientX - r.left) / r.width) * m.width, ((e.clientY - r.top) / r.height) * (m.height - TOP) + TOP); };
-  return <div className="cut panel minimap p-1" data-hit><canvas ref={ref} role="img" aria-label={t('minimap')} title={t('minimap')} className="block w-full cursor-pointer touch-none" onPointerDown={(e) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* synthetic events */ } look(e); }} onPointerMove={(e) => { if (e.buttons) look(e); }} /></div>;
+  return <div className="cut panel minimap p-1" data-hit><canvas ref={ref} role="img" aria-label={t('minimap')} title={t('minimap')} className="block w-full cursor-pointer touch-none" onPointerDown={(e) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* synthetic events */ } look(e); }} onPointerMove={(e) => { if (e.buttons) look(e); }} /><p className="num flex justify-between px-1 text-xs font-bold leading-tight"><span className="text-steel">{t('distance')}</span><b ref={far} className="text-amber" /></p></div>;
 }

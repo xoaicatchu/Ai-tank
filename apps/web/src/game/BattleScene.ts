@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { hexNum, THEMES } from '@tl/assets';
-import { MAPS, TANKS, WEAPON_IDS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
+import { MAPS, MAX_WIND, TANKS, WEAPON_IDS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
 import { clamp, generateMap, moveStep, previewShot, rad, tankCircle, Terrain } from '@tl/physics';
 import type { GameEvent, IntentReply, MatchSnapshot, TankState, ZoneState } from '@tl/protocol';
 import { errText, lt, tr } from '../i18n';
@@ -14,7 +14,9 @@ import { TankView } from './tankView';
 import { TerrainView } from './terrainView';
 import { buildAtlas, SHELL_SCALE } from './textures';
 
-const FONT = '"Saira Stencil One", "Saira Semi Condensed", sans-serif';
+const FONT = '"Baloo 2", sans-serif';
+/** time the power bar needs from empty to full */
+const CHARGE_SECONDS = 3.6;
 export const QUALITY: Record<Exclude<Quality, 'auto'>, { density: number; max: number; dpr: number; distort: boolean; low: boolean }> = {
   low: { density: 0.35, max: 260, dpr: 1, distort: false, low: true },
   medium: { density: 0.65, max: 520, dpr: 1.5, distort: false, low: false },
@@ -155,12 +157,12 @@ export class BattleScene extends Phaser.Scene {
       if (v.moving > 0.3) this.engines.add(eng); else this.engines.delete(eng);
     }
     for (const z of this.zones) this.fx.zone(z, step);
-    this.fx.p.wind = h.wind * 6;
+    this.fx.p.wind = h.wind * 16;
     this.fx.update(step || dt * 0.2);
     this.camera(dt);
-    this.back.update(dt, this.cameras.main, h.wind);
+    this.back.update(dt, this.cameras.main, h.wind * 2.5);
     const c = this.cameras.main, W = c.width / c.zoom, H = c.height / c.zoom;
-    this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), dt, h.wind);
+    this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), dt, h.wind * 2.5);
     this.drawGauge();
     this.updateLens();
     if ((this.hudAt += dt) > 0.15) { this.hudAt = 0; this.clockHud(); }
@@ -204,7 +206,7 @@ export class BattleScene extends Phaser.Scene {
         if (me) { useHud.setState({ self: e.tankId }); this.adopt(); S?.sfx('turn'); S?.sfx('load', { gain: 0.6 }); }
         if (h.config?.mode !== 'practice' || e.turnId === 1) this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round === 5 && h.round < 5 ? tr('nukeOpen') : undefined);
         this.mode = 'tank';
-        const w = Math.abs(e.wind) / 15; S?.loop('wind', 'wind').set(w, MAPS[h.config!.map].maxWind ? 0.08 + w * 0.5 : 0.02);
+        const w = Math.abs(e.wind) / MAX_WIND; S?.loop('wind', 'wind').set(w, MAPS[h.config!.map].maxWind ? 0.08 + w * 0.5 : 0.02);
         break;
       }
       case 'turn:end': useHud.setState({ endsAt: 0, left: 0, charging: false }); this.fired = true; this.stopCharge(); for (const k of ['vision', 'boost']) st!.statuses = st!.statuses.filter((q) => q.kind !== k); break;
@@ -425,7 +427,7 @@ export class BattleScene extends Phaser.Scene {
     g.fillStyle(0x0b1020, 0.2); g.beginPath(); g.moveTo(m.px, m.py); for (let a = 0; a <= 90; a += 5) { const [x, y] = pt(a, r0 + 12 * u); g.lineTo(x, y); } g.closePath(); g.fillPath();
     arc(0, 90, r0, 2 * u, 0x0b1020, 0.7); arc(0, 90, r0, 1.2 * u, 0xe6f1ff, 0.9);
     for (let a = 0; a <= 90; a += 5) { const big = a % 15 === 0, [x0, y0] = pt(a, r0), [x1, y1] = pt(a, r0 + (big ? 9 : 5) * u); g.lineStyle((big ? 1.8 : 1) * u, big ? 0xffffff : 0xbcd3ea, 0.95).lineBetween(x0, y0, x1, y1); }
-    [0, 30, 60, 90].forEach((a, i) => { const [x, y] = pt(a, r0 + 18 * u); const l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: '"Saira Semi Condensed"', fontSize: '24px', fontStyle: '600', color: '#ffffff', stroke: '#0b1020', strokeThickness: 6 }).setOrigin(0.5).setDepth(19)); l.setVisible(true).setPosition(x, y).setScale(0.46 * u); });
+    [0, 30, 60, 90].forEach((a, i) => { const [x, y] = pt(a, r0 + 18 * u); const l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: '"Baloo 2"', fontSize: '24px', fontStyle: '600', color: '#ffffff', stroke: '#0b1020', strokeThickness: 6 }).setOrigin(0.5).setDepth(19)); l.setVisible(true).setPosition(x, y).setScale(0.46 * u); });
     if (h.last) { const [x0, y0] = pt(h.last.angle, r0 - 9 * u), [x1, y1] = pt(h.last.angle, r0 + 12 * u); g.lineStyle(2.4 * u, 0xfbbf24, 0.95).lineBetween(x0, y0, x1, y1); }
     const [nx, ny] = pt(h.angle, r0 + 1 * u); g.fillStyle(0xff8a1f).fillCircle(nx, ny, 5 * u).lineStyle(1.6 * u, 0xffffff).strokeCircle(nx, ny, 5 * u);
     const st = this.state.get(h.self!)!, w = WEAPONS[h.weapon], full = h.config?.mode === 'practice' || st.statuses.some((s) => s.kind === 'vision');
@@ -451,11 +453,11 @@ export class BattleScene extends Phaser.Scene {
   flip = () => { const t = this.me; if (t) this.setDir(t.dir === 1 ? -1 : 1); };
   setPower = (p: number) => { if (this.me) useHud.setState({ power: Math.round(clamp(p, 0, 100) * 10) / 10 }); };
   select = (w: WeaponId) => { const h = useHud.getState(); if (h.weapon === w) return; if (!h.myTurn) return; if (h.ammo[w] === 0) { useApp.getState().say(errText('NO_AMMO')); return; } if ((WEAPONS[w].unlockRound ?? 0) > h.round && h.config?.mode !== 'practice') { useApp.getState().say(errText('LOCKED')); return; } useHud.setState({ weapon: w }); sound()?.sfx('load'); void this.send({ type: 'SELECT', weaponId: w }); };
-  charge = () => { const h = useHud.getState(); if (!this.me || h.charging || h.teleporting) return; this.recenter(); useHud.setState({ charging: true, power: 0 }); sound()?.loop('charge', 'charge').set(0, 0.5); };
+  charge = () => { const h = useHud.getState(); if (!this.me || h.charging || h.teleporting) return; this.recenter(); this.chargeT = 0; useHud.setState({ charging: true, power: 0 }); sound()?.loop('charge', 'charge').set(0, 0.5); };
   release = () => { if (!useHud.getState().charging) return; this.fire(); };
   cancelCharge = () => { if (useHud.getState().charging) { useHud.setState({ charging: false, power: useHud.getState().last?.power ?? 60 }); this.stopCharge(); } };
-  private stopCharge() { const s = sound(); if (s && this.charging) s.loop('charge', 'charge').stop(); this.charging = false; }
-  private charging = false;
+  private stopCharge() { const s = sound(); for (const v of this.tanks.values()) v.charge = 0; if (s && this.charging) s.loop('charge', 'charge').stop(); this.charging = false; }
+  private charging = false; private chargeT = 0;
   fire = () => {
     const h = useHud.getState(), t = this.me; this.stopCharge(); if (!t || this.fired) { useHud.setState({ charging: false }); return; }
     this.flushMove(); this.fired = true; useHud.setState({ charging: false, myTurn: false });
@@ -470,7 +472,8 @@ export class BattleScene extends Phaser.Scene {
 
   private control(dt: number) {
     const h = useHud.getState(), t = this.me;
-    if (h.charging) { this.charging = true; const p = Math.min(100, h.power + dt * (h.power < 35 ? 34 : 46)); useHud.setState({ power: p }); sound()?.loop('charge', 'charge').set(p / 100, 0.35 + p / 260); }
+    if (h.charging) { this.charging = true; // one steady speed, so the hand learns the timing; at the top it runs back down
+      this.chargeT += dt; const c = (this.chargeT / CHARGE_SECONDS) % 2, p = 100 * (c > 1 ? 2 - c : c); useHud.setState({ power: p }); if (t) t.charge = p / 100; sound()?.loop('charge', 'charge').set(p / 100, 0.35 + p / 260); }
     if (!t || t.motion) return;
     if (this.angleHold) { this.angleHeld += dt; if (this.angleHeld > 0.32) { this.angleAcc += dt * Math.abs(this.angleHold) * (this.angleHeld > 1.1 ? 42 : 17); const s = Math.abs(this.angleHold); if (this.angleAcc >= s) { const n = Math.floor(this.angleAcc / s); this.angleAcc -= n * s; this.nudge(Math.sign(this.angleHold) * n * s); } } }
     const now = performance.now();

@@ -299,7 +299,7 @@ describe('pace', () => {
     for (const e of g.of('turn:start')) byRound.set(e.round, (byRound.get(e.round) ?? new Set()).add(e.wind));
     const w = [...byRound.values()].map((s) => { expect(s.size).toBe(1); return [...s][0]; });
     expect(w.length).toBeGreaterThan(10);
-    for (let i = 1; i < w.length; i++) expect(Math.abs(w[i] - w[i - 1])).toBeLessThanOrEqual(1.31);
+    for (let i = 1; i < w.length; i++) expect(Math.abs(w[i] - w[i - 1])).toBeLessThanOrEqual(0.71);
   });
 });
 

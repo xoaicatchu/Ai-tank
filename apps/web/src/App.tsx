@@ -30,16 +30,16 @@ export function App() {
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { if (screen !== 'battle' && game) setGame(null); }, [screen, game]);
   return <>
-    {['arsenal', 'solo', 'create', 'join', 'leaderboard', 'history', 'settings'].includes(screen) && <HangarScene center={0.5} />}
+    {['arsenal', 'solo', 'create', 'join', 'leaderboard', 'history', 'settings'].includes(screen) && <HangarScene tank={false} />}
     {screen === 'battle' && game ? <Battle key={game.key} session={game.session} play={(s) => setGame({ session: s, make: game.make, key: Date.now() })} again={game.make ? () => play(game.make!) : undefined} />
       : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home />}
     {room && !['room', 'battle'].includes(screen) && <button type="button" className="btn btn-fire absolute left-1/2 top-[calc(10px+var(--st))] z-20 -translate-x-1/2" onClick={() => go('room')}>{t('toRoom')} {room.code}</button>}
-    {notice && <div role="status" className="cut pointer-events-none absolute left-1/2 top-[17%] z-50 max-w-[80vw] -translate-x-1/2 bg-[#050b18e8] px-5 py-2 text-center font-bold text-amber">{notice}</div>}
+    {notice && <div role="status" className="cut pointer-events-none absolute left-1/2 top-[17%] z-50 max-w-[80vw] -translate-x-1/2 panel px-5 py-2 text-center font-bold text-amber">{notice}</div>}
     <div className="rotate absolute inset-0 z-[60] flex-col items-center justify-center gap-4 bg-hull p-8 text-center text-xl font-bold"><Icon n="flip" className="h-16 w-16 fill-amber" />{t('rotate')}</div>
   </>;
 }
 function Battle({ session, play, again }: { session: Session; play: (s: Session) => void; again?: () => void }) {
   const ref = useRef<HTMLDivElement>(null), ready = useHud((s) => s.ready), result = useHud((s) => s.result), { t } = useT();
-  useEffect(() => { let on = true; void Promise.all([document.fonts.load('400 20px "Saira Stencil One"'), document.fonts.load('600 20px "Saira Semi Condensed"')]).catch(() => {}).then(() => { if (on) startBattle(ref.current!, session, () => {}); }); return () => { on = false; stopBattle(); }; }, [session]);
+  useEffect(() => { let on = true; void Promise.all([document.fonts.load('800 20px "Baloo 2"'), document.fonts.load('600 20px "Baloo 2"')]).catch(() => {}).then(() => { if (on) startBattle(ref.current!, session, () => {}); }); return () => { on = false; stopBattle(); }; }, [session]);
   return <div className="battle absolute inset-0"><div ref={ref} className="absolute inset-0" />{ready ? <Hud /> : <div className="stencil absolute inset-0 grid place-items-center text-2xl">{t('loading')}</div>}{result && <Result session={session} play={play} again={again} />}</div>;
 }

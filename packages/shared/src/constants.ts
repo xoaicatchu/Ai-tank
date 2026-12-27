@@ -1,4 +1,4 @@
-export const ENGINE_VERSION = '1.1.0';
+export const ENGINE_VERSION = '1.2.0';
 
 export type Lang = 'vi' | 'en';
 export type LText = Record<Lang, string>;
@@ -8,10 +8,18 @@ export const PROJECTILE_DT = 1 / 120;
 export const BODY_DT = 1 / 60;
 
 export const GRAVITY = 400; // px/s²
-export const MAX_SPEED = 960; // muzzle speed at 100% power
-export const WIND_ACCEL = 5; // px/s² per wind unit, scaled by weapon.windFactor
-export const MAX_WIND = 15;
-export const WIND_DRIFT = 1.2; // most the wind can change from one round to the next
+export const MAX_SPEED = 1350; // muzzle speed at 100% power
+/**
+ * 1/s. Gravity, muzzle speed and linear drag are fitted to the classic 30 degree power table
+ * (distance 5, 10, 15, 20 needs 32.3, 47.5, 60.3, 72.1 power); a test keeps it that way.
+ */
+export const AIR_DRAG = 0.31;
+/** One step of the distance ruler, in px. Ten of them make one classic screen. */
+export const DISTANCE_UNIT = 67;
+// Tuned so that one unit of wind is worth one degree at a 30 degree shot, the rule artillery players know by heart
+export const WIND_ACCEL = 12; // px/s² per wind unit, scaled by weapon.windFactor
+export const MAX_WIND = 5;
+export const WIND_DRIFT = 0.6; // most the wind can change from one round to the next
 export const MAX_PROJECTILE_LIFE = 14; // s
 export const WORLD_HEIGHT = 1300;
 export const OUT_OF_BOUNDS = 700;

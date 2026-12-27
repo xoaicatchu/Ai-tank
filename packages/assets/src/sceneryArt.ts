@@ -1,5 +1,5 @@
 import type { MapId } from '@tl/shared';
-import { artRng, css, mix, path, rgb, rgrad, shade, vgrad, type Ctx, type Pt } from './color';
+import { artRng, css, mix, path, rpath, rgb, rgrad, shade, vgrad, type Ctx, type Pt } from './color';
 
 export interface TerrainPalette {
   /** thin living layer on untouched ground */ cap: string; capDepth: number; capLight: string;
@@ -14,33 +14,33 @@ export interface SceneTheme {
 }
 export const THEMES: Record<MapId, SceneTheme> = {
   GREEN_VALLEY: {
-    sky: [[0, '#2f86d6'], [0.45, '#79c0ee'], [0.75, '#cfeaf2'], [1, '#f6f1d3']], light: '#fff4cf',
-    terrain: { cap: '#5fa62e', capLight: '#a9d84e', capDepth: 11, soil: ['#9a6b3d', '#5e3d22'], rock: ['#7f8288', '#3f434d'], struct: ['#a89a85', '#6e6353'], ice: ['#fff', '#cde'], burn: '#1d1410', haze: '#bfe0ea', ambient: '#fff' },
+    sky: [[0, '#3aa4f2'], [0.5, '#8fd6fb'], [0.8, '#d6f3fb'], [1, '#fdf6d8']], light: '#fff4cf',
+    terrain: { cap: '#5cb52f', capLight: '#b9ec55', capDepth: 17, soil: ['#d99a57', '#b87540'], rock: ['#b5794a', '#8f5a36'], struct: ['#a89a85', '#6e6353'], ice: ['#fff', '#cde'], burn: '#1d1410', haze: '#bfe0ea', ambient: '#fff' },
     cloud: { tint: '#ffffff', alpha: 0.95, count: 9 }, hazard: { top: '#6cc7e8', deep: '#0f4f7d', glow: '#d8f6ff', alpha: 0.82 }, weather: 'pollen', props: ['tree', 'bush', 'rock', 'grass', 'flag'],
   },
   DESERT_WAR: {
-    sky: [[0, '#3f7fb0'], [0.4, '#e2b36b'], [0.75, '#f7d99a'], [1, '#fbe9bd']], light: '#ffd98a',
-    terrain: { cap: '#e8bd6c', capLight: '#fbe2a0', capDepth: 7, soil: ['#d6a357', '#9b6a33'], rock: ['#a5744a', '#5d3d28'], struct: ['#cbb48c', '#8d7450'], ice: ['#fff', '#cde'], burn: '#2a1a10', haze: '#f0cf95', ambient: '#fff0cf' },
+    sky: [[0, '#4fb0e8'], [0.4, '#ffd48a'], [0.75, '#f7d99a'], [1, '#fbe9bd']], light: '#ffd98a',
+    terrain: { cap: '#e8bd6c', capLight: '#fbe2a0', capDepth: 14, soil: ['#efb768', '#d08f48'], rock: ['#cf8b52', '#a5683c'], struct: ['#cbb48c', '#8d7450'], ice: ['#fff', '#cde'], burn: '#2a1a10', haze: '#f0cf95', ambient: '#fff0cf' },
     cloud: { tint: '#ffe6bd', alpha: 0.5, count: 5 }, hazard: { top: '#d9a75c', deep: '#7a4d22', glow: '#ffe3a6', alpha: 0.95 }, weather: 'sand', props: ['cactus', 'rock', 'bones', 'flag'],
   },
   FROZEN_MOUNTAIN: {
-    sky: [[0, '#071534'], [0.45, '#17406b'], [0.8, '#5d93b5'], [1, '#c3dfe8']], light: '#c9efff',
-    terrain: { cap: '#f4fbff', capLight: '#ffffff', capDepth: 13, soil: ['#8fa3b5', '#51647a'], rock: ['#6a7b8f', '#2f3c4e'], struct: ['#9aa7b5', '#5b6877'], ice: ['#d8f3ff', '#79b9dc'], burn: '#18222e', haze: '#9cc3d6', ambient: '#dff2ff' },
+    sky: [[0, '#173a86'], [0.45, '#2f74bd'], [0.8, '#82bfe6'], [1, '#c3dfe8']], light: '#c9efff',
+    terrain: { cap: '#f4fbff', capLight: '#ffffff', capDepth: 19, soil: ['#a9c9e6', '#7fa5cc'], rock: ['#83a6cd', '#5b7ca8'], struct: ['#9aa7b5', '#5b6877'], ice: ['#d8f3ff', '#79b9dc'], burn: '#18222e', haze: '#9cc3d6', ambient: '#dff2ff' },
     cloud: { tint: '#b7d3e6', alpha: 0.4, count: 5 }, hazard: { top: '#8fd6ee', deep: '#123f63', glow: '#e8fbff', alpha: 0.85 }, weather: 'snow', props: ['pine', 'icerock', 'flag'],
   },
   VOLCANO_ISLAND: {
-    sky: [[0, '#1b0d1a'], [0.4, '#5c1c1c'], [0.75, '#d2541f'], [1, '#ffb04a']], light: '#ffb066',
-    terrain: { cap: '#4a3f42', capLight: '#7d6a68', capDepth: 7, soil: ['#51413f', '#2c2224'], rock: ['#3b3236', '#17131a'], struct: ['#6d5b55', '#3b302e'], ice: ['#fff', '#cde'], burn: '#0d0808', haze: '#c4562a', ambient: '#ffd2ae' },
+    sky: [[0, '#4a2360'], [0.4, '#a8405a'], [0.75, '#ff7a3a'], [1, '#ffb04a']], light: '#ffb066',
+    terrain: { cap: '#8d5a5e', capLight: '#d08a7c', capDepth: 13, soil: ['#7d4d50', '#5d383f'], rock: ['#613c46', '#432934'], struct: ['#6d5b55', '#3b302e'], ice: ['#fff', '#cde'], burn: '#0d0808', haze: '#c4562a', ambient: '#ffd2ae' },
     cloud: { tint: '#5b3a3a', alpha: 0.75, count: 9 }, hazard: { top: '#ffb52e', deep: '#c22a05', glow: '#ffef9e', alpha: 1 }, weather: 'ash', props: ['deadtree', 'rock', 'flag'],
   },
   DESTROYED_CITY: {
-    sky: [[0, '#39455c'], [0.45, '#7d7f88'], [0.78, '#c79f78'], [1, '#e8bd84']], light: '#ffd3a1',
-    terrain: { cap: '#6c6a66', capLight: '#a19c90', capDepth: 9, soil: ['#6d5e50', '#3c332d'], rock: ['#5b5a5f', '#2a2a31'], struct: ['#9c9a94', '#5a5856'], ice: ['#fff', '#cde'], burn: '#120e0d', haze: '#b89a80', ambient: '#ffe8d0' },
+    sky: [[0, '#5b7fb5'], [0.45, '#a9b9cf'], [0.78, '#ffcf9a'], [1, '#e8bd84']], light: '#ffd3a1',
+    terrain: { cap: '#8a8d94', capLight: '#c9c9c4', capDepth: 13, soil: ['#a48d78', '#826c5b'], rock: ['#7f7a80', '#5c5862'], struct: ['#9c9a94', '#5a5856'], ice: ['#fff', '#cde'], burn: '#120e0d', haze: '#b89a80', ambient: '#ffe8d0' },
     cloud: { tint: '#8b8482', alpha: 0.75, count: 9 }, hazard: { top: '#7d8f4a', deep: '#2b3520', glow: '#d2e08a', alpha: 0.93 }, weather: 'ash', props: ['lamp', 'wreck', 'rubble', 'flag'],
   },
   MOON_BASE: {
-    sky: [[0, '#02030a'], [0.6, '#070b1c'], [1, '#101a36']], light: '#e8f0ff',
-    terrain: { cap: '#c9ccd4', capLight: '#f2f4f8', capDepth: 7, soil: ['#a4a7b0', '#6a6d78'], rock: ['#7b7e8a', '#3a3d49'], struct: ['#dfe5ec', '#8b95a5'], ice: ['#fff', '#cde'], burn: '#26272e', haze: '#4b5470', ambient: '#e9eeff' },
+    sky: [[0, '#171347'], [0.6, '#2a2470'], [1, '#54459c']], light: '#e8f0ff',
+    terrain: { cap: '#c9ccd4', capLight: '#f2f4f8', capDepth: 14, soil: ['#b9bdd0', '#9296b0'], rock: ['#9498b4', '#6d7090'], struct: ['#dfe5ec', '#8b95a5'], ice: ['#fff', '#cde'], burn: '#26272e', haze: '#4b5470', ambient: '#e9eeff' },
     cloud: { tint: '#ffffff', alpha: 0, count: 0 }, hazard: { top: '#1a2140', deep: '#02030a', glow: '#5f7bff', alpha: 0.96 }, weather: 'dust', props: ['dome', 'dish', 'moonrock'],
   },
 };
@@ -60,31 +60,30 @@ function range(c: Ctx, w: number, h: number, f: Ridge, base: number, amp: number
   for (let x = 0; x <= w; x += step) c.lineTo(x, base - f(x) * amp);
   c.lineTo(w, h); c.closePath(); c.fillStyle = fill; c.fill();
 }
-/** Mountains with lit and shaded faces and optional snow. */
+/** Round, friendly mountains: a soft bell with a lit side and a scalloped snow cap. */
 function peaks(c: Ctx, w: number, h: number, seed: number, n: number, base: number, hgt: number, col: string, haze: string, snow?: string) {
   const r = artRng(seed);
-  const ps = Array.from({ length: n }, (_, i) => ({ x: ((i + r() * 0.8) / n) * w, h: hgt * (0.45 + r() * 0.55), s: 0.8 + r() * 0.7 })).sort((a, b) => a.h - b.h).reverse();
+  const ps = Array.from({ length: n }, (_, i) => ({ x: ((i + r() * 0.8) / n) * w, h: hgt * (0.45 + r() * 0.5), s: 0.75 + r() * 0.45 })).sort((a, b) => b.h - a.h);
   for (const p of ps) for (const ox of [-w, 0, w]) {
     const x = p.x + ox, hw = p.h * p.s, top = base - p.h;
-    if (x + hw < 0 || x - hw > w) continue;
-    const jag = (side: number) => { const pts: Pt[] = []; for (let i = 0; i <= 9; i++) { const t = i / 9; pts.push([x + side * hw * t + (i % 9 ? (r() - 0.5) * hw * 0.12 : 0), top + p.h * t * (0.86 + 0.14 * t) + (i % 9 ? (r() - 0.5) * p.h * 0.05 : 0)]); } return pts; };
-    const L = jag(-1), R = jag(1);
-    const spine: Pt[] = [[x, top], [x + hw * 0.07, top + p.h * 0.25], [x - hw * 0.05, top + p.h * 0.5], [x + hw * 0.13, base]];
-    path(c, [...L, [x + hw * 0.13, base], ...[...spine].reverse()]); c.fillStyle = vgrad(c, top, base, [0, shade(col, 0.22)], [1, haze]); c.fill();
-    path(c, [...R, [x, base], ...[...spine].reverse()]); c.fillStyle = vgrad(c, top, base, [0, shade(col, -0.3)], [1, haze]); c.fill();
-    if (snow) { path(c, [[x, top], L[1], L[3], [x - hw * 0.2, top + p.h * 0.2], [x - hw * 0.1, top + p.h * 0.36], [x, top + p.h * 0.2], [x + hw * 0.1, top + p.h * 0.32], [x + hw * 0.18, top + p.h * 0.2], R[2], R[1]]); c.fillStyle = snow; c.globalAlpha = 0.92; c.fill(); c.globalAlpha = 1; }
+    if (x + hw * 1.3 < 0 || x - hw * 1.3 > w) continue;
+    const bell = () => { c.beginPath(); c.moveTo(x - hw * 1.3, base); c.bezierCurveTo(x - hw * 0.62, base, x - hw * 0.5, top, x, top); c.bezierCurveTo(x + hw * 0.5, top, x + hw * 0.62, base, x + hw * 1.3, base); c.closePath(); };
+    bell(); c.fillStyle = vgrad(c, top, base, [0, col], [1, haze]); c.fill();
+    c.save(); bell(); c.clip();
+    c.fillStyle = 'rgba(255,255,255,.16)'; c.beginPath(); c.ellipse(x - hw * 0.36, base - p.h * 0.18, hw * 0.52, p.h * 0.86, 0.22, 0, 7); c.fill();
+    if (snow) { const y = top + p.h * 0.27, q = hw * 0.15; c.fillStyle = snow; c.beginPath(); c.moveTo(x - hw, top - 20); c.lineTo(x + hw, top - 20); c.lineTo(x + q * 5, y); for (let i = 4; i >= -5; i--) c.arc(x + (i + 0.5) * q, y + ((i + 9) % 2) * q * 0.7, q * 0.56, 0, Math.PI); c.closePath(); c.fill(); c.fillStyle = 'rgba(120,170,215,.25)'; c.beginPath(); c.ellipse(x + hw * 0.34, top + p.h * 0.24, hw * 0.26, p.h * 0.3, -0.4, 0, 7); c.fill(); }
+    c.restore();
   }
 }
 
 function tower(c: Ctx, x: number, y: number, w: number, h: number, col: string, r: () => number, lit = 0) {
-  const pts: Pt[] = [[x, y], [x, y - h]];
-  let px = x; const broken = r() < 0.75;
-  while (px < x + w) { px = Math.min(x + w, px + 5 + r() * 12); pts.push([px, y - h + (broken ? r() * h * 0.22 : 0)]); }
-  pts.push([x + w, y]);
-  path(c, pts); c.fillStyle = col; c.fill();
-  c.save(); path(c, pts); c.clip();
-  c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x + w * 0.68, y - h, w, h);
-  for (let yy = y - h + 9; yy < y - 6; yy += 13) for (let xx = x + 5; xx < x + w - 5; xx += 10) if (r() > 0.25) { c.fillStyle = r() < lit ? 'rgba(255,170,80,.75)' : 'rgba(10,14,24,.42)'; c.fillRect(xx, yy, 5, 7); }
+  // toy blocks: a soft roof, sometimes with a round bite taken out of a corner
+  const pts: Pt[] = [[x, y], [x, y - h], [x + w, y - h], [x + w, y]];
+  if (r() < 0.6) { const b = w * (0.35 + r() * 0.2), q: Pt[] = Array.from({ length: 7 }, (_, i) => { const a = (i / 6) * (Math.PI / 2); return [x + w - b * Math.cos(a), y - h + b * 1.3 * Math.sin(a)] as Pt; }); pts.splice(2, 1, ...q); }
+  rpath(c, pts, Math.min(9, w * 0.2)); c.fillStyle = vgrad(c, y - h, y, [0, shade(col, 0.18)], [1, col]); c.fill();
+  c.save(); rpath(c, pts, Math.min(9, w * 0.2)); c.clip();
+  c.fillStyle = 'rgba(0,0,0,.1)'; c.fillRect(x + w * 0.68, y - h, w, h);
+  for (let yy = y - h + 9; yy < y - 6; yy += 13) for (let xx = x + 5; xx < x + w - 5; xx += 10) if (r() > 0.25) { c.fillStyle = r() < lit ? 'rgba(255,214,120,.95)' : 'rgba(30,40,80,.3)'; c.beginPath(); c.roundRect(xx, yy, 5.5, 7.5, 2); c.fill(); }
   c.restore();
 }
 
@@ -113,9 +112,9 @@ export function paintScene(c: Ctx, map: MapId, layer: number, w: number, h: numb
   }
   const haze = t.terrain.haze;
   if (map === 'GREEN_VALLEY') {
-    if (layer === 1) peaks(c, w, h, 3, 9, h, h * 0.86, '#6f8fae', mix('#6f8fae', haze, 0.8), '#f4fbff');
-    if (layer === 2) { range(c, w, h, ridge(8, w, [2, 5, 9]), h * 0.52, h * 0.2, vgrad(c, h * 0.3, h, [0, '#7fb277'], [1, '#a7cf9d'])); for (let i = 0; i < 5; i++) windmill(c, w * (0.1 + i * 0.2) + r() * 60, h * (0.42 + r() * 0.08), h * 0.2); forest(c, w, h, 260, h * 0.62, h * 0.08, '#4c8257', r); }
-    if (layer === 3) { range(c, w, h, ridge(15, w, [3, 7, 13]), h * 0.6, h * 0.16, vgrad(c, h * 0.4, h, [0, '#4f9250'], [1, '#79b56b'])); forest(c, w, h, 330, h * 0.66, h * 0.13, '#2f6b41', r); }
+    if (layer === 1) peaks(c, w, h, 3, 9, h, h * 0.86, '#7fb4e0', mix('#7fb4e0', haze, 0.8), '#f4fbff');
+    if (layer === 2) { range(c, w, h, ridge(8, w, [2, 5, 9]), h * 0.52, h * 0.2, vgrad(c, h * 0.3, h, [0, '#7fb277'], [1, '#a7cf9d'])); for (let i = 0; i < 5; i++) windmill(c, w * (0.1 + i * 0.2) + r() * 60, h * (0.42 + r() * 0.08), h * 0.2); forest(c, w, h, 260, h * 0.62, h * 0.08, '#5fae62', r); }
+    if (layer === 3) { range(c, w, h, ridge(15, w, [3, 7, 13]), h * 0.6, h * 0.16, vgrad(c, h * 0.4, h, [0, '#4f9250'], [1, '#79b56b'])); forest(c, w, h, 330, h * 0.66, h * 0.13, '#3f9450', r); }
   } else if (map === 'DESERT_WAR') {
     if (layer === 1) mesas(c, w, h, r, mix('#b56f45', haze, 0.45), 9, 0.75);
     if (layer === 2) { range(c, w, h, ridge(4, w, [2, 3]), h * 0.6, h * 0.16, vgrad(c, h * 0.35, h, [0, '#dda765'], [1, '#efcf95'])); for (let i = 0; i < 7; i++) ruin(c, (w * (i + r() * 0.5)) / 7, h * 0.66, h * (0.16 + r() * 0.16), mix('#a77b4d', haze, 0.25), r); }
@@ -127,14 +126,14 @@ export function paintScene(c: Ctx, map: MapId, layer: number, w: number, h: numb
   } else if (map === 'VOLCANO_ISLAND') {
     if (layer === 1) {
       const cx = w / 2, top = h * 0.16;
-      path(c, [[cx - w * 0.3, h], [cx - w * 0.1, h * 0.45], [cx - w * 0.045, top], [cx - w * 0.015, top + 14], [cx + w * 0.02, top + 8], [cx + w * 0.05, top], [cx + w * 0.12, h * 0.5], [cx + w * 0.32, h]]);
-      c.fillStyle = vgrad(c, top, h, [0, '#3a1f28'], [1, '#8c3a25']); c.fill();
+      c.beginPath(); c.moveTo(cx - w * 0.34, h); c.bezierCurveTo(cx - w * 0.14, h, cx - w * 0.1, top, cx - w * 0.05, top); c.quadraticCurveTo(cx, top + 26, cx + w * 0.05, top); c.bezierCurveTo(cx + w * 0.1, top, cx + w * 0.15, h, cx + w * 0.36, h); c.closePath();
+      c.fillStyle = vgrad(c, top, h, [0, '#6b3a55'], [1, '#b9523f']); c.fill();
       for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(cx + k * w * 0.02, top + 8); let x = cx + k * w * 0.02; for (let y = top + 8; y < h; y += 24) { x += (r() - 0.5) * 26 + k * 13; c.lineTo(x, y); } c.strokeStyle = 'rgba(255,120,30,.35)'; c.lineWidth = 13; c.stroke(); c.strokeStyle = '#ffc04d'; c.lineWidth = 4; c.stroke(); }
       for (let i = 0; i < 46; i++) { const u = i / 46, x = cx + (r() - 0.3) * w * 0.16 * u, y = top - u * top * 1.1, q = 24 + u * 90; c.fillStyle = rgrad(c, x, y, q, [0, `rgba(${90 - u * 40},${45 - u * 10},${45},.4)`], [1, 'rgba(60,30,35,0)']); c.fillRect(x - q, y - q, q * 2, q * 2); }
       c.fillStyle = rgrad(c, cx, top, w * 0.12, [0, 'rgba(255,170,60,.75)'], [1, 'rgba(255,90,20,0)']); c.fillRect(0, 0, w, h);
     }
-    if (layer === 2) peaks(c, w, h, 51, 12, h, h * 0.6, '#4a2a30', mix('#5a2f2d', haze, 0.45));
-    if (layer === 3) { range(c, w, h, ridge(19, w, [3, 7, 17], 0.4), h * 0.66, h * 0.18, vgrad(c, h * 0.4, h, [0, '#2c1a20'], [1, '#6d2f22'])); for (let i = 0; i < 16; i++) deadTree(c, r() * w, h * 0.72, h * (0.14 + r() * 0.12), '#1c1015', r); }
+    if (layer === 2) peaks(c, w, h, 51, 12, h, h * 0.6, '#70405a', mix('#8a4a4a', haze, 0.45));
+    if (layer === 3) { range(c, w, h, ridge(19, w, [3, 7, 17], 0.4), h * 0.66, h * 0.18, vgrad(c, h * 0.4, h, [0, '#53304a'], [1, '#8f4238'])); for (let i = 0; i < 16; i++) deadTree(c, r() * w, h * 0.72, h * (0.14 + r() * 0.12), '#1c1015', r); }
   } else if (map === 'DESTROYED_CITY') {
     const col = [0, mix('#5c6377', haze, 0.5), mix('#4a4c5a', haze, 0.25), '#35343d'][layer] as string;
     const n = [0, 34, 24, 13][layer];
@@ -142,9 +141,9 @@ export function paintScene(c: Ctx, map: MapId, layer: number, w: number, h: numb
     range(c, w, h, ridge(layer, w, [4, 9, 23]), h * 0.93, h * 0.04, col);
     if (layer === 2) for (let i = 0; i < 6; i++) { const x = r() * w, y = h * (0.5 + r() * 0.3); for (let k = 0; k < 24; k++) { const u = k / 24, q = 12 + u * 46; c.fillStyle = rgrad(c, x + u * 80, y - u * h * 0.42, q, [0, `rgba(30,28,32,${0.24 * (1 - u)})`], [1, 'rgba(30,28,32,0)']); c.fillRect(x - 100, 0, 400, h); } c.fillStyle = rgrad(c, x, y, 34, [0, 'rgba(255,150,50,.7)'], [1, 'rgba(255,90,20,0)']); c.fillRect(x - 40, y - 40, 80, 80); }
   } else {
-    if (layer === 1) peaks(c, w, h, 61, 11, h, h * 0.55, '#5c6178', '#3a4058');
-    if (layer === 2) { range(c, w, h, ridge(22, w, [2, 5, 11]), h * 0.7, h * 0.12, vgrad(c, h * 0.5, h, [0, '#8a8fa3'], [1, '#4c5168'])); for (let i = 0; i < 6; i++) moonDome(c, w * ((i + 0.3 + r() * 0.4) / 6), h * 0.72, h * (0.09 + r() * 0.08)); }
-    if (layer === 3) range(c, w, h, ridge(29, w, [3, 8, 17]), h * 0.68, h * 0.12, vgrad(c, h * 0.5, h, [0, '#a5a9b8'], [1, '#5b6076']));
+    if (layer === 1) peaks(c, w, h, 61, 11, h, h * 0.55, '#6a64a8', '#4a4488');
+    if (layer === 2) { range(c, w, h, ridge(22, w, [2, 5, 11]), h * 0.7, h * 0.12, vgrad(c, h * 0.5, h, [0, '#9d98d0'], [1, '#6a64a0'])); for (let i = 0; i < 6; i++) moonDome(c, w * ((i + 0.3 + r() * 0.4) / 6), h * 0.72, h * (0.09 + r() * 0.08)); }
+    if (layer === 3) range(c, w, h, ridge(29, w, [3, 8, 17]), h * 0.68, h * 0.12, vgrad(c, h * 0.5, h, [0, '#c0bfe6'], [1, '#7f7cb0']));
   }
   // aerial haze settling towards the horizon
   if (map !== 'MOON_BASE') { c.save(); c.globalCompositeOperation = 'source-atop'; const q = rgb(haze); c.fillStyle = vgrad(c, h * 0.3, h, [0, css(q, 0)], [1, css(q, [0, 0.75, 0.55, 0.3][layer])]); c.fillRect(0, 0, w, h); c.restore(); }
@@ -162,14 +161,14 @@ function earth(c: Ctx, x: number, y: number, q: number) {
 function forest(c: Ctx, w: number, h: number, n: number, y: number, s: number, col: string, r: () => number, pine = false) {
   for (let i = 0; i < n; i++) { const x = r() * w, k = s * (0.5 + r() * 0.6), yy = y + r() * h * 0.14, f = shade(col, (r() - 0.5) * 0.3); if (pine || r() < 0.4) conifer(c, x, yy, k * 1.5, f); else { c.fillStyle = f; for (let q = 0; q < 4; q++) { c.beginPath(); c.arc(x + (r() - 0.5) * k * 0.6, yy - k * (0.4 + r() * 0.4), k * 0.33, 0, 7); c.fill(); } c.fillRect(x - 1, yy - k * 0.4, 2, k * 0.5); } }
 }
-const conifer = (c: Ctx, x: number, y: number, k: number, f: string) => { c.fillStyle = f; for (let q = 0; q < 4; q++) path(c, [[x, y - k + q * k * 0.18], [x + k * (0.1 + q * 0.055), y - k * 0.62 + q * k * 0.2], [x - k * (0.1 + q * 0.055), y - k * 0.62 + q * k * 0.2]]), c.fill(); };
+const conifer = (c: Ctx, x: number, y: number, k: number, f: string) => { c.fillStyle = f; for (let q = 0; q < 3; q++) { rpath(c, [[x, y - k + q * k * 0.2], [x + k * (0.2 + q * 0.06), y - k * 0.5 + q * k * 0.22], [x - k * (0.2 + q * 0.06), y - k * 0.5 + q * k * 0.22]], k * 0.08); c.fill(); } };
 function windmill(c: Ctx, x: number, y: number, k: number) {
   path(c, [[x - k * 0.12, y], [x - k * 0.07, y - k * 0.55], [x + k * 0.07, y - k * 0.55], [x + k * 0.12, y]]); c.fillStyle = '#e9e3d2'; c.fill(); path(c, [[x, y], [x, y - k * 0.55], [x + k * 0.07, y - k * 0.55], [x + k * 0.12, y]]); c.fillStyle = 'rgba(80,90,110,.3)'; c.fill();
   path(c, [[x - k * 0.1, y - k * 0.54], [x, y - k * 0.7], [x + k * 0.1, y - k * 0.54]]); c.fillStyle = '#b2563c'; c.fill();
   c.save(); c.translate(x, y - k * 0.58); c.rotate(x * 0.7); c.fillStyle = 'rgba(250,246,232,.92)'; for (let q = 0; q < 4; q++) { c.rotate(Math.PI / 2); c.fillRect(k * 0.05, -k * 0.012, k * 0.42, k * 0.024); c.fillRect(k * 0.12, 0, k * 0.34, k * 0.085); } c.fillStyle = '#5a3a2c'; c.beginPath(); c.arc(0, 0, k * 0.03, 0, 7); c.fill(); c.restore();
 }
 function mesas(c: Ctx, w: number, h: number, r: () => number, col: string, n: number, k: number) {
-  for (let i = 0; i < n; i++) { const x = (i / n) * w, ww = (w / n) * (0.5 + r() * 0.7), hh = h * k * (0.4 + r() * 0.6); path(c, [[x - ww * 0.2, h], [x + ww * 0.05, h - hh * 0.5], [x + ww * 0.1, h - hh], [x + ww * 0.8, h - hh * (0.96 + r() * 0.04)], [x + ww * 0.88, h - hh * 0.5], [x + ww * 1.15, h]]); c.fillStyle = vgrad(c, h - hh, h, [0, col], [1, '#f0cf95']); c.fill(); c.save(); c.clip(); for (let q = 0; q < 7; q++) { c.fillStyle = q % 2 ? 'rgba(90,40,20,.13)' : 'rgba(255,230,180,.12)'; c.fillRect(x - ww, h - hh + q * hh * 0.1, ww * 3, hh * 0.05); } c.fillStyle = 'rgba(80,30,20,.18)'; c.fillRect(x + ww * 0.6, 0, ww, h); c.restore(); }
+  for (let i = 0; i < n; i++) { const x = (i / n) * w, ww = (w / n) * (0.5 + r() * 0.7), hh = h * k * (0.4 + r() * 0.6); rpath(c, [[x - ww * 0.2, h], [x + ww * 0.05, h - hh * 0.5], [x + ww * 0.1, h - hh], [x + ww * 0.8, h - hh * (0.96 + r() * 0.04)], [x + ww * 0.88, h - hh * 0.5], [x + ww * 1.15, h]], ww * 0.16); c.fillStyle = vgrad(c, h - hh, h, [0, col], [1, '#f0cf95']); c.fill(); c.save(); c.clip(); for (let q = 0; q < 7; q++) { c.fillStyle = q % 2 ? 'rgba(90,40,20,.13)' : 'rgba(255,230,180,.12)'; c.fillRect(x - ww, h - hh + q * hh * 0.1, ww * 3, hh * 0.05); } c.fillStyle = 'rgba(80,30,20,.18)'; c.fillRect(x + ww * 0.6, 0, ww, h); c.restore(); }
 }
 function ruin(c: Ctx, x: number, y: number, k: number, col: string, r: () => number) { c.fillStyle = col; const n = 3 + Math.floor(r() * 3); for (let i = 0; i < n; i++) { const hh = k * (0.4 + r() * 0.6); c.fillRect(x + i * k * 0.28, y - hh, k * 0.1, hh + 30); c.fillRect(x + i * k * 0.28 - k * 0.03, y - hh, k * 0.16, k * 0.05); } if (r() < 0.6) c.fillRect(x, y - k * 0.42, k * 0.6, k * 0.07); }
 function deadTree(c: Ctx, x: number, y: number, k: number, col: string, r: () => number) { c.strokeStyle = col; c.lineCap = 'round'; const br = (a: number, b: number, l: number, t: number, w: number) => { const p = a + Math.cos(t) * l, q = b + Math.sin(t) * l; c.lineWidth = w; c.beginPath(); c.moveTo(a, b); c.lineTo(p, q); c.stroke(); if (w > 0.8) { br(p, q, l * 0.72, t - 0.3 - r() * 0.35, w * 0.65); br(p, q, l * 0.66, t + 0.25 + r() * 0.4, w * 0.6); } }; br(x, y + 6, k * 0.42, -1.57 + (r() - 0.5) * 0.2, k * 0.065); }
@@ -178,7 +177,7 @@ function moonDome(c: Ctx, x: number, y: number, k: number) { c.beginPath(); c.ar
 /** Destructible-looking foreground props, planted on the terrain by the client. 3× density. */
 export const PROPS: Record<string, { w: number; h: number; draw: (c: Ctx, seed: number) => void }> = {
   tree: { w: 70, h: 92, draw: (c, s) => { const r = artRng(s + 1); c.fillStyle = '#5b3b20'; path(c, [[31, 92], [33, 50], [38, 50], [41, 92]]); c.fill(); for (let i = 0; i < 26; i++) { const x = 35 + (r() - 0.5) * 42, y = 34 + (r() - 0.5) * 38, q = 9 + r() * 8; c.fillStyle = rgrad(c, x - q * 0.3, y - q * 0.4, q * 1.2, [0, i > 14 ? '#8fcf4c' : '#5a9a37'], [1, i > 14 ? '#3f7d2c' : '#2c5f24']); c.beginPath(); c.arc(x, y, q, 0, 7); c.fill(); } } },
-  pine: { w: 54, h: 100, draw: (c) => { c.fillStyle = '#3f2f26'; c.fillRect(24, 78, 6, 22); for (let q = 0; q < 5; q++) { const y = 6 + q * 16, k = 9 + q * 4; path(c, [[27, y - 6], [27 + k, y + 22], [27 - k, y + 22]]); c.fillStyle = vgrad(c, y, y + 22, [0, '#3f7a72'], [1, '#17403f']); c.fill(); path(c, [[27, y - 6], [27 + k * 0.72, y + 14], [27 + k * 0.2, y + 9], [27 - k * 0.2, y + 15], [27 - k * 0.72, y + 14]]); c.fillStyle = '#f2fbff'; c.fill(); } } },
+  pine: { w: 54, h: 100, draw: (c) => { c.fillStyle = '#3f2f26'; c.fillRect(24, 78, 6, 22); for (let q = 0; q < 5; q++) { const y = 6 + q * 16, k = 9 + q * 4; rpath(c, [[27, y - 6], [27 + k, y + 22], [27 - k, y + 22]], 5); c.fillStyle = vgrad(c, y, y + 22, [0, '#59a894'], [1, '#2b6d68']); c.fill(); rpath(c, [[27, y - 6], [27 + k * 0.72, y + 14], [27 + k * 0.2, y + 9], [27 - k * 0.2, y + 15], [27 - k * 0.72, y + 14]], 4); c.fillStyle = '#f2fbff'; c.fill(); } } },
   bush: { w: 44, h: 24, draw: (c, s) => { const r = artRng(s + 5); for (let i = 0; i < 12; i++) { const x = 9 + r() * 26, y = 12 + r() * 8, q = 5 + r() * 4; c.fillStyle = rgrad(c, x - 2, y - 3, q * 1.3, [0, '#93cf4e'], [1, '#39732a']); c.beginPath(); c.arc(x, y, q, 0, 7); c.fill(); } } },
   grass: { w: 30, h: 16, draw: (c, s) => { const r = artRng(s + 9); for (let i = 0; i < 16; i++) { const x = 3 + r() * 24; c.strokeStyle = i % 2 ? '#8fcb3f' : '#4f8f2a'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(x, 16); c.quadraticCurveTo(x, 9, x + (r() - 0.5) * 9, 2 + r() * 6); c.stroke(); } } },
   rock: { w: 42, h: 26, draw: (c) => stone(c, '#8a8d95') }, moonrock: { w: 42, h: 26, draw: (c) => stone(c, '#b9bcc6') }, icerock: { w: 42, h: 26, draw: (c) => stone(c, '#a9d8ee') },
@@ -191,4 +190,7 @@ export const PROPS: Record<string, { w: number; h: number; draw: (c: Ctx, seed: 
   dome: { w: 92, h: 50, draw: (c) => moonDome(c, 46, 50, 38) },
   dish: { w: 50, h: 60, draw: (c) => { c.strokeStyle = '#9aa4b8'; c.lineWidth = 3; c.beginPath(); c.moveTo(16, 60); c.lineTo(25, 30); c.lineTo(34, 60); c.stroke(); c.save(); c.translate(26, 24); c.rotate(-0.6); c.beginPath(); c.ellipse(0, 0, 20, 8, 0, 0, Math.PI); c.closePath(); c.fillStyle = vgrad(c, -8, 8, [0, '#f1f5fb'], [1, '#7d879d']); c.fill(); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -13); c.stroke(); c.restore(); } },
 };
-function stone(c: Ctx, col: string) { path(c, [[2, 26], [5, 12], [15, 4], [27, 3], [37, 13], [41, 26]]); c.fillStyle = vgrad(c, 3, 26, [0, shade(col, 0.3)], [1, shade(col, -0.5)]); c.fill(); path(c, [[15, 4], [27, 3], [25, 13], [12, 15]]); c.fillStyle = shade(col, 0.45, 0.6); c.fill(); path(c, [[25, 13], [27, 3], [37, 13], [41, 26], [28, 26]]); c.fillStyle = 'rgba(10,12,24,.25)'; c.fill(); }
+function stone(c: Ctx, col: string) {
+  const q = (x: number, y: number, a: number, b: number) => { c.beginPath(); c.ellipse(x, y, a, b, 0, Math.PI, 0); c.closePath(); c.fillStyle = vgrad(c, y - b, y, [0, shade(col, 0.35)], [1, shade(col, -0.22)]); c.fill(); c.strokeStyle = shade(col, -0.6); c.lineWidth = 1.6; c.stroke(); c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.ellipse(x - a * 0.3, y - b * 0.66, a * 0.3, b * 0.12, -0.35, 0, 7); c.fill(); };
+  q(28, 25, 12, 14); q(15, 25, 13, 20);
+}

@@ -219,7 +219,7 @@ export class Match implements World {
   private updateZones() {
     for (const z of this.zones) {
       for (const p of z.points) {
-        if (z.kind === 'gas') p.x = Math.round(p.x + this.env.wind * 2.5);
+        if (z.kind === 'gas') p.x = Math.round(p.x + this.env.wind * 7);
         else p.y = this.terrain.scanDown(p.x, p.y - 4);
       }
       z.points = z.points.filter((p) => p.y < this.hazardY);
@@ -234,7 +234,7 @@ export class Match implements World {
     // slow parachute descent, pushed sideways by the wind
     for (let i = 0; i < 400; i++) {
       path.push(Math.round(x), Math.round(y));
-      x += wind * 0.35; y += 9;
+      x += wind * 0.9; y += 9;
       if (x < 40 || x > this.width - 40 || y > this.hazardY) return;
       const g = this.terrain.scanDown(x, y - 9);
       if (g <= y) { y = g; break; }

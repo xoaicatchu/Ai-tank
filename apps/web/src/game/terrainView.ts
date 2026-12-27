@@ -78,7 +78,7 @@ export class TerrainView {
       const i = y * w + x;
       this.burn[i] = Math.max(this.burn[i], Math.min(1, v) * (op.k === 'dig' ? 110 : op.k === 'ice' ? 1 : 235));
     }
-    this.repaint({ x: x0 - 6, y: y0 - 6, w: x1 - x0 + 12, h: y1 - y0 + 12 });
+    this.repaint({ x: x0 - 10, y: y0 - 10, w: x1 - x0 + 20, h: y1 - y0 + 20 });
   }
 
   private repaint(r: Rect) {
@@ -119,26 +119,29 @@ export class TerrainView {
       const n = nz[(y & 255) * N + (x & 255)] / 255, n2 = big[(y & (CN - 1)) * CN + (x & (CN - 1))];
       const d = this.depth[mi] || 1;
       const [a, b] = pal.mats[mat];
-      let k = (this.edge[mi] / 255) * 0.75 + (n2 - 0.5) * 0.5 + 0.1;
+      let k = (this.edge[mi] / 255) * 0.9 + (n2 - 0.5) * 0.12;
       k = k < 0 ? 0 : k > 1 ? 1 : k;
       let R = a[0] + (b[0] - a[0]) * k, G = a[1] + (b[1] - a[1]) * k, B = a[2] + (b[2] - a[2]) * k;
-      let lum = 0.84 + n * 0.32;
-      if (mat === 1) { if (((y + n2 * 34) & 31) < 2) lum *= 0.9; if (n > 0.76) lum *= 1.13; }
-      else if (mat === 2) { const f = big[((y * 2 + 300) & (CN - 1)) * CN + ((x + (y >> 1)) & (CN - 1))]; if (f > 0.56) lum *= 1.1; else if (f < 0.4) lum *= 0.88; if (((y + x * 0.35 + n2 * 70) % 46) < 1.6) lum *= 0.78; }
-      else if (mat === 3) { if (y % 13 === 0 || (x + (Math.floor(y / 13) & 1) * 11) % 22 === 0) lum *= 0.76; }
-      else if (mat === 4) { if (((x * 2 + y + (n2 * 60)) & 63) < 3) lum *= 1.2; }
+      // smooth cartoon ground: broad soft patches and a few round pebbles, no cracks
+      let lum = 0.97 + (n - 0.5) * 0.07 + (n2 > 0.58 ? 0.07 : n2 < 0.4 ? -0.05 : 0);
+      if (mat === 1 || mat === 2) {
+        // roughly one cell in three holds a pebble, each with its own place and size
+        const gx = Math.floor(x / 110), gy = Math.floor(y / 86), h = Math.imul(gx * 374761 + gy * 668265 + 7, 1274126177) >>> 0;
+        if (h % 5 < 2) { const px = x - gx * 110 - 26 - ((h >>> 8) % 58), py = y - gy * 86 - 20 - ((h >>> 15) % 46), z = 6 + ((h >>> 22) % 9), q = (px * px * 0.55 + py * py) / (z * z); if (q < 0.72) lum *= py < -z * 0.3 ? 1.2 : 1.1; else if (q < 1) lum *= 0.86; }
+      }
+      else if (mat === 3) { if (y % 15 < 2 || (x + (Math.floor(y / 15) & 1) * 14) % 28 < 2) lum *= 0.86; }
+      else if (mat === 4) { if (((x * 2 + y + (n2 * 60)) & 63) < 5) lum *= 1.12; }
       const burnt = this.burn[mi];
-      const capped = mat !== 3 && d < pal.capDepth + (n2 - 0.5) * 9 && burnt < 60;
-      if (capped) { const q = Math.min(1, d / pal.capDepth); const g = n * 0.35; R = pal.capL[0] + (pal.cap[0] - pal.capL[0]) * q; G = pal.capL[1] + (pal.cap[1] - pal.capL[1]) * q; B = pal.capL[2] + (pal.cap[2] - pal.capL[2]) * q; lum = 0.88 + g - 0.1; }
-      // rim light from above, contact shadow from below and the sides
-      if (!at(x, y - 3)) lum *= 1.24; else if (!at(x, y - 7)) lum *= 1.1;
-      if (!at(x, y + 4)) lum *= 0.6; else if (!at(x, y + 9)) lum *= 0.8;
-      if (!at(x + 4, y)) lum *= 0.82;
+      // turf with a scalloped lower edge
+      const hem = pal.capDepth + Math.abs(Math.sin(x * 0.115)) * 7 - 3, capped = mat !== 3 && d < hem && burnt < 60;
+      if (capped) { const q = d < 7 ? 0 : d < 9 ? (d - 7) / 2 : 1; R = pal.capL[0] + (pal.cap[0] - pal.capL[0]) * q; G = pal.capL[1] + (pal.cap[1] - pal.capL[1]) * q; B = pal.capL[2] + (pal.cap[2] - pal.capL[2]) * q; lum = d > hem - 2 ? 0.82 : 1; }
+      // one soft, dark outline around everything, light just inside the top
+      if (!at(x, y - 2) || !at(x, y + 2) || !at(x - 2, y) || !at(x + 2, y)) lum *= 0.5; else if (!at(x, y - 6)) lum *= 1.12; else if (!at(x, y + 9)) lum *= 0.82;
       R *= lum; G *= lum; B *= lum;
-      if (burnt) { const q = (burnt / 255) * (0.75 + n * 0.25); R += (pal.burn[0] - R) * q; G += (pal.burn[1] - G) * q; B += (pal.burn[2] - B) * q; }
-      else if (pal.lava && mat === 2 && y > H * 0.66) {
+      if (burnt) { const q = (burnt / 255) * 0.62; R += (pal.burn[0] - R) * q; G += (pal.burn[1] - G) * q; B += (pal.burn[2] - B) * q; }
+      else if (pal.lava && mat === 2 && y > H * 0.8) {
         // glowing veins that widen towards the lava sea
-        const w = Math.min(1, (y / H - 0.66) * 4) * 0.028, v = 1 - Math.abs(big[((y + 340) & (CN - 1)) * CN + ((x + 90) & (CN - 1))] - 0.5) / (w + 1e-4);
+        const w = Math.min(1, (y / H - 0.8) * 4) * 0.028, v = 1 - Math.abs(big[((y + 340) & (CN - 1)) * CN + ((x + 90) & (CN - 1))] - 0.5) / (w + 1e-4);
         if (v > 0) { const q = Math.min(1, v * 1.6), hot = Math.max(0, v - 0.45) * 1.8; R += (205 + hot * 50 - R) * q; G += (48 + hot * 150 - G) * q; B += (14 + hot * 60 - B) * q; }
       }
       out[o] = R; out[o + 1] = G; out[o + 2] = B; out[o + 3] = m ? 150 + cover * 17.5 : cover * 38;

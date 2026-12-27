@@ -17,10 +17,10 @@ interface Level {
   weapons: number; moves: boolean; items: number;
 }
 const LEVELS: Record<Exclude<BotLevel, 'dummy'>, Level> = {
-  easy: { biasA: 5, biasP: 11, noiseA: 2.6, noiseP: 4.2, learn: 0.35, wind: 0.2, weapons: 1, moves: false, items: 0.15 },
-  normal: { biasA: 3, biasP: 6.5, noiseA: 1.3, noiseP: 2.1, learn: 0.55, wind: 0.65, weapons: 2, moves: true, items: 0.4 },
-  hard: { biasA: 1.4, biasP: 3, noiseA: 0.6, noiseP: 0.9, learn: 0.75, wind: 0.92, weapons: 4, moves: true, items: 0.75 },
-  expert: { biasA: 0.4, biasP: 0.8, noiseA: 0.2, noiseP: 0.3, learn: 0.9, wind: 1, weapons: 6, moves: true, items: 1 },
+  easy: { biasA: 5, biasP: 9, noiseA: 2.6, noiseP: 3.4, learn: 0.35, wind: 0.2, weapons: 1, moves: false, items: 0.15 },
+  normal: { biasA: 3, biasP: 5.2, noiseA: 1.3, noiseP: 1.7, learn: 0.55, wind: 0.65, weapons: 2, moves: true, items: 0.4 },
+  hard: { biasA: 1.4, biasP: 2.4, noiseA: 0.6, noiseP: 0.7, learn: 0.75, wind: 0.92, weapons: 4, moves: true, items: 0.75 },
+  expert: { biasA: 0.4, biasP: 0.6, noiseA: 0.2, noiseP: 0.24, learn: 0.9, wind: 1, weapons: 6, moves: true, items: 1 },
 };
 interface Solution { angle: number; power: number; dir: 1 | -1; miss: number; score: number; target: TankState; weapon: WeaponId; x: number }
 interface Shooter { x: number; y: number; tilt: number }
@@ -111,7 +111,7 @@ export class AiBrain {
       const has = (k: keyof TankState['items']) => (me.items[k] ?? 0) > 0;
       if (has('REPAIR') && me.hp < me.maxHp - 300) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'REPAIR' } as never });
       else if (has('SHIELD') && me.hp < me.maxHp * 0.6 && !me.shield) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'SHIELD' } as never });
-      else if (has('WIND_STOP') && Math.abs(m.env.wind) > 9 && lv.wind < 1) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'WIND_STOP' } as never });
+      else if (has('WIND_STOP') && Math.abs(m.env.wind) > 3 && lv.wind < 1) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'WIND_STOP' } as never });
       else if (has('DOUBLE') && rng.chance(0.35)) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'DOUBLE' } as never });
     }
     // --- skill

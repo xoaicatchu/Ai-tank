@@ -6,8 +6,8 @@ Ngày chạy: 27/12/2026. Mọi con số dưới đây lấy từ lượt chạy
 
 | Nhóm | Lệnh | Kết quả |
 |---|---|---|
-| Vật lý, địa hình | `npx vitest run packages/physics` | 19/19 đạt |
-| Luật trận, vũ khí, AI, cân bằng | `npx vitest run packages/game-engine` | 50/50 đạt |
+| Vật lý, địa hình | `npx vitest run packages/physics` | 20/20 đạt |
+| Luật trận, vũ khí, AI, cân bằng | `npx vitest run packages/game-engine` | 63/63 đạt |
 | Server tích hợp, lưu trong bộ nhớ | `npx vitest run apps/server` | 20/20 đạt |
 | Server tích hợp, Postgres 16 + Redis | như trên, kèm `TEST_DATABASE_URL`, `TEST_REDIS_URL` | 20/20 đạt |
 | Kiểu dữ liệu | `pnpm typecheck`, `npx tsc -p e2e --noEmit` | sạch |
