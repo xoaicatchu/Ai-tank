@@ -17,6 +17,7 @@ services:
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
     restart: unless-stopped
+    init: true
     stop_grace_period: 10s
   postgres:
     image: postgres:16-alpine

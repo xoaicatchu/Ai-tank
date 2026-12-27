@@ -71,7 +71,7 @@ function PowerBar() {
 }
 function Shells() {
   const { weapon, ammo, round, config, myTurn } = useHud(), { l, t } = useT(), box = useRef<HTMLDivElement>(null);
-  useEffect(() => { box.current?.querySelector('[data-on="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [weapon]);
+  useEffect(() => { const b = box.current, on = b?.querySelector<HTMLElement>('[data-on="true"]'); if (!b || !on) return; const l = on.offsetLeft - b.offsetLeft; if (l < b.scrollLeft) b.scrollLeft = l - 6; else if (l + on.offsetWidth > b.scrollLeft + b.clientWidth) b.scrollLeft = l + on.offsetWidth - b.clientWidth + 6; }, [weapon]);
   return <div className="cut panel min-w-0"><div ref={box} data-scroll="x" data-hit className="flex gap-1 overflow-x-auto p-1.5" onWheel={(e) => { box.current!.scrollLeft += e.deltaY + e.deltaX; }}>{WEAPON_IDS.map((id, i) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className={`btn shell-btn ${id === weapon ? 'btn-on' : ''}`} onClick={() => { click(); if (myTurn) battle()?.select(id); }}><ShellPic id={id} w={small() ? 36 : 44} /><span className="num absolute bottom-0.5 right-2 text-xs font-bold">{lock ? `${t('round')} ${w.unlockRound}` : n < 0 ? '∞' : n}</span>{i < 9 && <span className="num absolute left-2 top-0 hidden text-xs text-white/60 lg:block">{i + 1}</span>}</button>; })}</div></div>;
 }
 function Items({ close }: { close: () => void }) {

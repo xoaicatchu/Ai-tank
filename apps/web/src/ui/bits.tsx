@@ -31,14 +31,14 @@ export const ShellPic = ({ id, w, className }: { id: WeaponId; w: number; classN
 
 export function Page({ title, children, back = 'home', wide, map }: { map?: MapId | 'RANDOM'; title: string; children: ReactNode; back?: Screen; wide?: boolean }) {
   const go = useApp((s) => s.go), { t } = useT();
-  return <>{map && map !== 'RANDOM' && <MapWall id={map} />}<div className={`screen flex flex-col ${map && map !== 'RANDOM' ? '' : 'bg-[radial-gradient(120%_90%_at_70%_0%,#1c3357_0%,#0b1426_65%)]'}`}>
+  return <>{map && map !== 'RANDOM' && <MapWall id={map} />}<div className={`screen flex flex-col ${map && map !== 'RANDOM' ? '' : 'bg-[linear-gradient(180deg,#0b1426f2_0%,#0b1426e0_55%,#0b14269e_100%)]'}`}>
     <header className="mb-2 flex flex-none items-center gap-3"><Btn className="btn-ghost" onClick={() => go(back)}><Icon n="back" />{t('back')}</Btn><h1 className="stencil text-2xl leading-none sm:text-3xl">{title}</h1></header>
     <main data-scroll className={`mx-auto min-h-0 w-full flex-1 overflow-y-auto ${wide ? 'max-w-6xl' : 'max-w-3xl'}`}>{children}</main>
   </div></>;
 }
 export const Choice = <T extends string | number>({ value, options, onChange, disabled }: { value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean }) => <div className="flex flex-wrap gap-1.5" role="radiogroup">{options.map(([v, l]) => <Btn key={v} role="radio" aria-checked={v === value} disabled={disabled && v !== value} className={v === value ? 'btn-on' : 'btn-ghost'} onClick={() => !disabled && onChange(v)}>{l}</Btn>)}</div>;
 export const Toggle = ({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (v: boolean) => void; disabled?: boolean }) => <button type="button" role="switch" aria-checked={on} disabled={disabled} onClick={() => { click(); onChange(!on); }} className="flex min-h-10 items-center gap-2.5 text-left font-semibold disabled:opacity-70"><span className={`relative h-6 w-11 flex-none transition-colors ${on ? 'bg-[#1f8fae]' : 'bg-[#071022]'}`} style={{ boxShadow: 'inset 0 0 0 1px #4a6a94' }}><span className={`absolute top-[3px] h-[18px] w-[18px] bg-chalk transition-[left] ${on ? 'left-[23px]' : 'left-[3px]'}`} /></span>{label}</button>;
-export const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="grid items-center gap-x-4 gap-y-1 py-1.5 sm:grid-cols-[170px_1fr]"><div className="font-semibold text-steel">{label}</div><div>{children}</div></div>;
+export const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="grid items-center gap-x-4 gap-y-1 py-1.5 grid-cols-[96px_1fr] sm:grid-cols-[170px_1fr]"><div className="font-semibold text-steel">{label}</div><div>{children}</div></div>;
 
 /** The selected battlefield painted full screen behind a menu. */
 export function MapWall({ id }: { id: MapId }) {

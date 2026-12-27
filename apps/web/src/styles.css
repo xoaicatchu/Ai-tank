@@ -8,7 +8,7 @@
   --font-sans: 'Saira Semi Condensed', system-ui, sans-serif; --font-stencil: 'Saira Stencil One', 'Saira Semi Condensed', sans-serif;
 }
 :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
-html, body, #root { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: var(--color-hull); color: var(--color-chalk); font-family: var(--font-sans); font-weight: 500; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body, #root { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: var(--color-hull); overflow: clip; color: var(--color-chalk); font-family: var(--font-sans); font-weight: 500; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 body { position: fixed; inset: 0; touch-action: none; }
 input { -webkit-user-select: text; user-select: text; }
 [data-scroll] { touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }

@@ -7,6 +7,13 @@ const C = 256, PAD = 1;
 const N = 256;
 let noiseTile: Uint8Array | null = null, coarseTile: Float32Array | null = null;
 const CN = N * 4;
+/** Two-pass chamfer distance to the nearest empty cell, 0..255 for 0..110 px. */
+function distance(mask: Uint8Array, w: number, h: number) {
+  const M = 330, d = new Uint16Array(w * h), out = new Uint8Array(w * h); // 3 units = 1 px straight, 4 = diagonal
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if (mask[i]) { let v = M; if (y) { v = Math.min(v, d[i - w] + 3); if (x) v = Math.min(v, d[i - w - 1] + 4); if (x < w - 1) v = Math.min(v, d[i - w + 1] + 4); } if (x) v = Math.min(v, d[i - 1] + 3); d[i] = v; }
+  for (let y = h - 1, i = w * h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--, i--) if (mask[i]) { let v = d[i]; if (y < h - 1) { v = Math.min(v, d[i + w] + 3); if (x) v = Math.min(v, d[i + w - 1] + 4); if (x < w - 1) v = Math.min(v, d[i + w + 1] + 4); } if (x < w - 1) v = Math.min(v, d[i + 1] + 3); d[i] = v; out[i] = (v * 255) / M; }
+  return out;
+}
 /** The same noise magnified 4x with smooth interpolation, for veins and strata. */
 function coarse() {
   if (coarseTile) return coarseTile;
@@ -36,6 +43,7 @@ function noise() {
 export class TerrainView {
   private chunks: ({ tex: Phaser.Textures.CanvasTexture; img: Phaser.GameObjects.Image } | null)[] = [];
   private cols: number; private rows: number;
+  private edge: Uint8Array; // distance to open air in any direction, for shading
   private depth: Uint8Array; // depth below the original surface, fixed at creation
   private burn: Uint8Array;
   private pal;
@@ -44,7 +52,7 @@ export class TerrainView {
     this.t = terrain;
     const { width: w, height: h } = terrain;
     this.cols = Math.ceil(w / C); this.rows = Math.ceil(h / C);
-    this.depth = new Uint8Array(w * h);
+    this.depth = new Uint8Array(w * h); this.edge = distance(pristine.mask, w, h);
     this.burn = new Uint8Array(w * h);
     for (let x = 0; x < w; x++) { let d = 0; for (let y = 0, i = x; y < h; y++, i += w) { if (pristine.mask[i]) { d = Math.min(255, d + 1); this.depth[i] = d; } else d = 0; } }
     const p = THEMES[map].terrain;
@@ -111,7 +119,7 @@ export class TerrainView {
       const n = nz[(y & 255) * N + (x & 255)] / 255, n2 = big[(y & (CN - 1)) * CN + (x & (CN - 1))];
       const d = this.depth[mi] || 1;
       const [a, b] = pal.mats[mat];
-      let k = Math.min(1, d / 230) * 0.75 + (n2 - 0.5) * 0.5 + 0.1;
+      let k = (this.edge[mi] / 255) * 0.75 + (n2 - 0.5) * 0.5 + 0.1;
       k = k < 0 ? 0 : k > 1 ? 1 : k;
       let R = a[0] + (b[0] - a[0]) * k, G = a[1] + (b[1] - a[1]) * k, B = a[2] + (b[2] - a[2]) * k;
       let lum = 0.84 + n * 0.32;
@@ -128,7 +136,11 @@ export class TerrainView {
       if (!at(x + 4, y)) lum *= 0.82;
       R *= lum; G *= lum; B *= lum;
       if (burnt) { const q = (burnt / 255) * (0.75 + n * 0.25); R += (pal.burn[0] - R) * q; G += (pal.burn[1] - G) * q; B += (pal.burn[2] - B) * q; }
-      else if (pal.lava && mat === 2 && y > H * 0.74 && Math.abs(big[((y >> 1) & (CN - 1)) * CN + ((x >> 1) & (CN - 1))] - 0.5) < 0.006 + (y / H - 0.74) * 0.05 && big[((y + 500) & (CN - 1)) * CN + (x & (CN - 1))] > 0.46) { R = 255; G = 130 + n * 80; B = 30; }
+      else if (pal.lava && mat === 2 && y > H * 0.66) {
+        // glowing veins that widen towards the lava sea
+        const w = Math.min(1, (y / H - 0.66) * 4) * 0.028, v = 1 - Math.abs(big[((y + 340) & (CN - 1)) * CN + ((x + 90) & (CN - 1))] - 0.5) / (w + 1e-4);
+        if (v > 0) { const q = Math.min(1, v * 1.6), hot = Math.max(0, v - 0.45) * 1.8; R += (205 + hot * 50 - R) * q; G += (48 + hot * 150 - G) * q; B += (14 + hot * 60 - B) * q; }
+      }
       out[o] = R; out[o + 1] = G; out[o + 2] = B; out[o + 3] = m ? 150 + cover * 17.5 : cover * 38;
     }
     c.putImageData(data, x0 - (cx * C - PAD), y0 - (cy * C - PAD));

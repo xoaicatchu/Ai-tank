@@ -5,6 +5,7 @@ import { music } from './game/sound';
 import { useT } from './i18n';
 import { connect, rooms, setOnMatch } from './net/client';
 import { useApp, useHud } from './store';
+import { HangarScene } from './ui/Garage';
 import { Hud } from './ui/Hud';
 import { Arsenal, Create, Garage, History, Home, Join, Leaderboard, Queue, Settings, Solo } from './ui/Menus';
 import { Result } from './ui/Result';
@@ -29,6 +30,7 @@ export function App() {
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { if (screen !== 'battle' && game) setGame(null); }, [screen, game]);
   return <>
+    {['arsenal', 'solo', 'create', 'join', 'leaderboard', 'history', 'settings'].includes(screen) && <HangarScene center={0.5} />}
     {screen === 'battle' && game ? <Battle key={game.key} session={game.session} play={(s) => setGame({ session: s, make: game.make, key: Date.now() })} again={game.make ? () => play(game.make!) : undefined} />
       : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home />}
     {room && !['room', 'battle'].includes(screen) && <button type="button" className="btn btn-fire absolute left-1/2 top-[calc(10px+var(--st))] z-20 -translate-x-1/2" onClick={() => go('room')}>{t('toRoom')} {room.code}</button>}

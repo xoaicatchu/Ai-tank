@@ -46,7 +46,7 @@ export class Client {
     const s = this.solve(foe, weapon), k = this.page.keyboard; await this.button(label).click();
     const dial = async () => parseFloat((await this.page.locator('.hud-bc .stencil').first().innerText()).replace(',', '.'));
     for (let guard = 0; guard < 90; guard++) { const d = Math.round(s.angle - (await dial())); if (!d) break; for (let i = 0; i < Math.min(15, Math.abs(d)); i++) await k.press(d > 0 ? 'w' : 's'); }
-    const bar = (await this.page.getByRole('slider', { name: 'Lực' }).boundingBox())!; await this.page.mouse.click(bar.x + (bar.width * s.power) / 100, bar.y + bar.height / 2);
+    const bar = (await this.page.getByRole('slider', { name: 'Lực', exact: true }).boundingBox())!; await this.page.mouse.click(bar.x + (bar.width * s.power) / 100, bar.y + bar.height / 2);
     await this.button(/^BẮN$/).click(); return s;
   }
 }
