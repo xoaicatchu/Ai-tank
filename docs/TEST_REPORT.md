@@ -9,12 +9,11 @@ Ngày chạy: 27/12/2026. Mọi con số dưới đây lấy từ lượt chạy
 | Vật lý, địa hình | `npx vitest run packages/physics` | 20/20 đạt |
 | Luật trận, vũ khí, AI, cân bằng | `npx vitest run packages/game-engine` | 63/63 đạt |
 | Server tích hợp, lưu trong bộ nhớ | `npx vitest run apps/server` | 20/20 đạt |
-| Server tích hợp, Postgres 16 + Redis | như trên, kèm `TEST_DATABASE_URL`, `TEST_REDIS_URL` | 20/20 đạt |
 | Kiểu dữ liệu | `pnpm typecheck`, `npx tsc -p e2e --noEmit` | sạch |
-| PvP online đủ một trận, 2 trình duyệt | `E2E_URL=http://localhost:8080 npx playwright test pvp` (qua Docker và Nginx) | đạt, 15 phát bắn, 8 vòng, 2,4 phút |
+| PvP online đủ một trận, 2 trình duyệt | `npx playwright test pvp` | đạt, 5 phát bắn, 3 vòng, 51 giây |
 | Đủ 15 vũ khí bắn trên trình duyệt | `npx playwright test weapons` | 3/3 phần đạt |
 | Giao diện 1920x1080, 1366x768, 844x390, 932x430 | `npx playwright test screens` | 4/4 đạt, ảnh ở `docs/screenshots/` |
-| Rò rỉ bộ nhớ khi chơi nhiều trận | `npx playwright test leak` | đạt, heap 9,7 → 10,0 → 10,5 MB; listener 189 → 192 → 195 |
+| Rò rỉ bộ nhớ khi chơi nhiều trận | `npx playwright test leak` | đạt, heap 9,6 → 10,1 → 10,5 MB; listener 189 → 192 → 195 |
 
 Test PvP gồm: tạo phòng, vào bằng link, sẵn sàng, bắn luân phiên, tải lại trang giữa trận, kết quả, xem lại, đấu lại.
 
@@ -23,10 +22,12 @@ Test PvP gồm: tạo phòng, vào bằng link, sẵn sàng, bắn luân phiên,
 | Nhóm | Kết quả |
 |---|---|
 | Tải: 100 trận, 200 socket, 35 giây, Postgres + Redis, cùng một máy | 800 phát bắn, 0 lỗi; ping p50 1,0 / p95 2,6 / p99 7,8 ms; xác nhận bắn p99 8 ms; 0,47 KB/s mỗi người; RAM server 295 MB |
+| Server tích hợp với Postgres 16 + Redis (`TEST_DATABASE_URL`, `TEST_REDIS_URL`) | 20/20 đạt |
+| PvP qua Docker và Nginx | đạt, 15 phát bắn, 8 vòng, 2,4 phút |
 | `pnpm audit --prod` | không có lỗ hổng đã biết |
 | `prisma migrate deploy` | chạy được, schema khớp migration |
 
-Lần chỉnh cuối chỉ đổi lực hất của hai loại đạn và vị trí xuất phát.
+Từ đó tới nay đã đổi cân bằng sát thương, gió, đường đạn và toàn bộ hình ảnh; phần lưu trữ và cấu hình Docker không đổi.
 
 ## Lỗi do test phát hiện
 
