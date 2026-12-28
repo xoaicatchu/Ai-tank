@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ITEM_IDS, ITEMS, LOADOUT_SIZE, MAP_IDS, MAPS, MODE_SLOTS, MODES, rankName, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type BotLevel, type GameMode, type MapId } from '@tl/shared';
 import type { MatchResult, RoomSettings } from '@tl/protocol';
 import { paintMap } from '../game/art';
@@ -48,11 +48,22 @@ export function Home({ play }: { play: Play }) {
 const PlayBtn = ({ name, sub, onClick, small }: { name: string; sub?: string; onClick: () => void; small?: boolean }) => <button type="button" className={`go ${small ? 'go-s' : ''}`} aria-label={name} onClick={() => { click(); onClick(); }}><span><b>{name}</b>{sub && <small>{sub}</small>}</span></button>;
 
 const MapPic = ({ id, w }: { id: MapId; w: number }) => { const ok = useMap(id); return <Paint w={w} h={w * 0.6} className={`map-pic ${ok ? 'on' : ''}`} deps={[id, w, ok]} draw={(c) => { if (!ok) return; c.imageSmoothingQuality = 'high'; paintMap(c, id, w, w * 0.6, id === 'VOLCANO_ISLAND' ? 0.32 : 0.1); }} />; };
-/** The six battlefields and "any of them" as one strip; the chosen one opens wide. */
+/** The six battlefields and "any of them". Wide screens: one strip, the chosen one opens. Upright: big pictures to swipe, the one in the middle is chosen. */
 export function MapPicker({ value, onChange, disabled }: { value: MapId | 'RANDOM'; onChange: (m: MapId | 'RANDOM') => void; disabled?: boolean }) {
-  const { t, l } = useT(), pick = (m: MapId | 'RANDOM') => () => { click(); onChange(m); };
-  return <div className="maps" role="radiogroup" aria-label={t('map')}>{MAP_IDS.map((m) => { const d = MAPS[m]; return <button key={m} type="button" role="radio" aria-checked={value === m} aria-label={l(d.name)} disabled={disabled && value !== m} className="map" onClick={disabled ? undefined : pick(m)}><MapPic id={m} w={Math.min(innerHeight, innerWidth) < 520 ? 270 : 440} /><span><b>{l(d.name)}</b><small>{l(d.desc)}</small><em><Icon n="wind" />{d.maxWind ? `${t('strongWind')} ${d.maxWind}` : t('noWindMap')}<Icon n="down" />{t('gravity')} {d.gravity}</em></span></button>; })}
-    <button type="button" role="radio" aria-checked={value === 'RANDOM'} aria-label={t('random')} disabled={disabled && value !== 'RANDOM'} className="map map-any" onClick={disabled ? undefined : pick('RANDOM')}><Icon n="dice" className="dice" /><span><b>{t('random')}</b><small>{t('randomSub')}</small></span></button></div>;
+  const { t, l } = useT(), pick = (m: MapId | 'RANDOM') => () => { click(); onChange(m); }, all = [...MAP_IDS, 'RANDOM'] as const;
+  const box = useRef<HTMLDivElement>(null), hand = useRef({ on: false, down: false, timer: 0 }), shown = useRef(false);
+  const middle = (e: HTMLElement) => e.offsetLeft + e.offsetWidth / 2 - box.current!.clientWidth / 2;
+  useEffect(() => {
+    const centre = (behavior: ScrollBehavior) => { const e = box.current?.querySelector<HTMLElement>('[aria-checked="true"]'); if (e) box.current!.scrollTo({ left: middle(e), behavior }); }, turned = () => centre('instant');
+    centre(shown.current && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant'); shown.current = true;
+    addEventListener('resize', turned); return () => removeEventListener('resize', turned);
+  }, [value]); // eslint-disable-line
+  useEffect(() => () => clearTimeout(hand.current.timer), []);
+  // only a swipe by hand chooses; scrolling from code must not
+  const settle = () => { const h = hand.current; clearTimeout(h.timer); if (!h.on || disabled) return; h.timer = window.setTimeout(() => { const b = box.current; if (!b) return; if (h.down) return settle(); h.on = false; const d = (Array.from(b.children) as HTMLElement[]).map((e) => Math.abs(middle(e) - b.scrollLeft)), m = all[d.indexOf(Math.min(...d))]; if (m !== value) pick(m)(); }, 120); };
+  const touch = (down: boolean) => () => { hand.current.down = down; if (down) hand.current.on = true; else settle(); };
+  return <div className="maps-wrap"><div ref={box} data-scroll="x" className="maps" role="radiogroup" aria-label={t('map')} onScroll={settle} onTouchStart={touch(true)} onTouchEnd={touch(false)} onTouchCancel={touch(false)} onWheel={() => { hand.current.on = true; }}>{MAP_IDS.map((m) => { const d = MAPS[m]; return <button key={m} type="button" role="radio" aria-checked={value === m} aria-label={l(d.name)} disabled={disabled && value !== m} className="map" onClick={disabled ? undefined : pick(m)}><MapPic id={m} w={innerHeight > innerWidth ? (innerWidth < 520 ? 380 : 620) : innerHeight < 520 ? 270 : 440} /><span><b>{l(d.name)}</b><small>{l(d.desc)}</small><em><Icon n="wind" />{d.maxWind ? `${t('strongWind')} ${d.maxWind}` : t('noWindMap')}<Icon n="down" />{t('gravity')} {d.gravity}</em></span></button>; })}
+    <button type="button" role="radio" aria-checked={value === 'RANDOM'} aria-label={t('random')} disabled={disabled && value !== 'RANDOM'} className="map map-any" onClick={disabled ? undefined : pick('RANDOM')}><Icon n="dice" className="dice" /><span><b>{t('random')}</b><small>{t('randomSub')}</small></span></button></div><p className="dots" aria-hidden>{all.map((m) => <i key={m} className={m === value ? 'on' : ''} />)}</p></div>;
 }
 const modeName = (m: string) => (m === 'ffa' ? 'FFA' : m);
 const LEVELS = ['easy', 'normal', 'hard', 'expert'] as const;
@@ -82,7 +93,7 @@ export function Create() {
 }
 export function RoomForm({ s, set, disabled }: { s: RoomSettings; set: (o: Partial<RoomSettings>) => void; disabled?: boolean }) {
   const { t } = useT();
-  return <><MapPicker value={s.map} disabled={disabled} onChange={(map) => set({ map })} /><div className="opts"><div className="panel cut opt"><h3>{t('mode')}</h3><Choice disabled={disabled} value={s.mode} onChange={(mode) => set({ mode })} options={MODES.map((m) => [m, modeName(m)])} /></div><div className="panel cut opt"><h3>{t('turnTime')}</h3><Choice disabled={disabled} value={s.turnSeconds} onChange={(turnSeconds) => set({ turnSeconds })} options={[15, 25, 40, 60].map((n) => [n, `${n}s`])} /></div></div>
+  return <><MapPicker value={s.map} disabled={disabled} onChange={(map) => set({ map })} /><div className="opts opts-line"><div className="panel cut opt"><h3>{t('mode')}</h3><Choice disabled={disabled} value={s.mode} onChange={(mode) => set({ mode })} options={MODES.map((m) => [m, modeName(m)])} /></div><div className="panel cut opt"><h3>{t('turnTime')}</h3><Choice disabled={disabled} value={s.turnSeconds} onChange={(turnSeconds) => set({ turnSeconds })} options={[15, 25, 40, 60].map((n) => [n, `${n}s`])} /></div></div>
     <div className="panel cut opt rules"><h3>{t('options')}</h3><Toggle disabled={disabled} on={s.items} label={t('itemsOn')} onChange={(items) => set({ items })} /><Toggle disabled={disabled} on={s.friendlyFire} label={t('ff')} onChange={(friendlyFire) => set({ friendlyFire })} /><Toggle disabled={disabled} on={s.crates} label={t('crates')} onChange={(crates) => set({ crates })} /></div></>;
 }
 export function Join() {
