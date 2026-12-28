@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { generateMap, previewShot, tankCircle, type CarveOp, type Terrain } from '@tl/physics';
 import type { GameEvent, MatchSnapshot } from '@tl/protocol';
 import { MAPS, TANK_HIT_RADIUS, WEAPONS, type WeaponId } from '@tl/shared';
@@ -45,10 +45,13 @@ export class Client {
     return best;
   }
   async aimAndFire(foe: string, weapon: WeaponId, label: string) {
-    const s = this.solve(foe, weapon), k = this.page.keyboard, press = (name: string | RegExp) => (this.touch ? this.button(name).tap() : this.button(name).click()); await press(label);
-    const dial = async () => parseFloat((await this.page.locator('.hud-bc .stencil').first().innerText()).replace(',', '.'));
+    const s = this.solve(foe, weapon), k = this.page.keyboard, tap = (l: Locator) => (this.touch ? l.tap() : l.click());
+    // thumb controls: the shell in the barrel opens the six, and the stick carries the angle in its name; the desk shows both in the open
+    const loaded = this.page.locator('.loaded'), thumbs = (await loaded.count()) > 0;
+    if (thumbs) { await tap(loaded); await tap(this.page.locator('.picker').getByRole('button', { name: label })); await expect(this.page.locator('.picker')).toHaveCount(0); await expect(loaded).toHaveAccessibleName(`Đạn mang theo: ${label}`); } else await tap(this.button(label));
+    const dial = async () => parseFloat((thumbs ? /[\d.,]+/.exec((await this.page.locator('.stick').getAttribute('aria-label'))!)![0] : await this.page.locator('.hud-bc .stencil').first().innerText()).replace(',', '.'));
     for (let guard = 0; guard < 90; guard++) { const d = Math.round(s.angle - (await dial())); if (!d) break; for (let i = 0; i < Math.min(15, Math.abs(d)); i++) await k.press(d > 0 ? 'w' : 's'); }
     const bar = (await this.page.getByRole('slider', { name: 'Lực', exact: true }).boundingBox())!; const at = [bar.x + (bar.width * s.power) / 100, bar.y + bar.height / 2] as const; await (this.touch ? this.page.touchscreen.tap(...at) : this.page.mouse.click(...at));
-    await press(/^BẮN$/); return s;
+    await tap(this.button(/^BẮN$/)); return s;
   }
 }

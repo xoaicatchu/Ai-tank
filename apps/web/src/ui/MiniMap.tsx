@@ -17,7 +17,7 @@ export function MiniMap() {
     const lit = mix(soil, [235, 244, 255], 0.55), hi = mix(soil, [70, 88, 112], 0.35), lo = mix(soil, [12, 18, 28], 0.86);
     const draw = () => {
       const m = battle()?.overview(); if (!m) return;
-      const k = Math.min(2, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * k), H = Math.round((W * (m.height - TOP)) / m.width);
+      const k = Math.min(3, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * k), H = Math.round((W * (m.height - TOP)) / m.width);
       if (!W || H < 1) return; // the canvas has no size while its screen is being taken down
       if (cv.width !== W || cv.height !== H) { cv.width = ground.width = W; cv.height = ground.height = H; seen = -1; }
       const s = W / m.width, X = (x: number) => x * s, Y = (y: number) => (y - TOP) * s;
