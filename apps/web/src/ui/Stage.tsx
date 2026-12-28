@@ -3,16 +3,19 @@ import type { TankTypeId } from '@tl/shared';
 import { heroTank, loadHero } from '../game/art';
 
 /** Large pictures of the menus. A picture that is not there yet is simply left out. */
-const urls = Object.fromEntries(Object.entries(import.meta.glob(['../art/key-home.webp', '../art/ui-*.webp'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>).map(([p, u]) => [p.slice(p.lastIndexOf('/') + 1, -5), u]));
+const urls = Object.fromEntries(Object.entries(import.meta.glob(['../art/key-*.webp', '../art/ui-*.webp'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>).map(([p, u]) => [p.slice(p.lastIndexOf('/') + 1, -5), u]));
 export const pic = (name: string): string | undefined => urls[name];
+const UPRIGHT = '(orientation: portrait)';
+/** The battlefield, wide or upright; the browser fetches only the one that fits the screen. */
+export const KeyArt = ({ className }: { className?: string }) => <picture><source media={UPRIGHT} srcSet={pic('key-home-tall')} /><img src={pic('key-home')} alt="" aria-hidden draggable={false} className={className} /></picture>;
 /** What the first screen shows; the boot screen waits for these so that home never appears half painted. */
-export const loadMenu = () => Promise.all(['key-home', 'ui-logo', 'ui-emblem'].map(async (n) => { const u = urls[n]; if (!u) return; const i = new Image(); i.src = u; await i.decode().catch(() => {}); }));
+export const loadMenu = () => Promise.all([matchMedia(UPRIGHT).matches ? 'key-home-tall' : 'key-home', 'ui-logo', 'ui-emblem'].map(async (n) => { const u = urls[n]; if (!u) return; const i = new Image(); i.src = u; await i.decode().catch(() => {}); }));
 
 const SPARKS = Array.from({ length: 16 }, (_, i) => { const r = (k: number) => { const v = Math.sin(i * 91.7 + k * 47.3) * 9871; return v - Math.floor(v); }; return { left: `${r(1) * 100}%`, bottom: `${-6 + r(2) * 40}%`, width: 2 + r(3) * 3, height: 2 + r(3) * 3, animationDuration: `${7 + r(4) * 9}s`, animationDelay: `${-r(5) * 16}s`, ['--x' as string]: `${8 + r(6) * 22}vw`, ['--o' as string]: 0.5 + r(7) * 0.5 }; });
 /** Full-screen art behind a menu. `key`: the battlefield, slowly drifting; `hangar`: the empty service bay. */
 export function Backdrop({ kind = 'key', dim }: { kind?: 'key' | 'hangar'; dim?: boolean }) {
   return <div className={`stage stage-${kind}`} aria-hidden>
-    <img src={pic(kind === 'key' ? 'key-home' : 'ui-hangar')} alt="" draggable={false} className={kind === 'key' && !dim ? 'burns' : ''} />
+    {kind === 'key' ? <KeyArt className={dim ? '' : 'burns'} /> : <img src={pic('ui-hangar')} alt="" draggable={false} />}
     {kind === 'key' && !dim && <><i className="gunfire" /><div className="sparks">{SPARKS.map((s, i) => <i key={i} style={s} />)}</div></>}
     <i className={dim ? 'veil' : 'scrim'} />
   </div>;

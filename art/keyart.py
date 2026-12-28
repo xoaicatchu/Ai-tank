@@ -1,5 +1,5 @@
 """Menu pictures: the home key art and the mode cards. Everything is modelled here except the tanks.
-Usage: python keyart.py OUT [home,ranked,solo,local,practice,create,join] [scale] [samples]
+Usage: python keyart.py OUT [home,home-tall,ranked,solo,local,practice,create,join] [scale] [samples]
 Set REUSE=1 to keep the last Blender renders and only paint again.
 Blender renders the battlefield (colour and depth), then numpy adds sky, haze, smoke, fire and the grade.
 """
@@ -26,7 +26,7 @@ def lib():
     m = types.ModuleType('tanks_defs'); m.__file__ = path; keep, sys.argv = sys.argv, ['tanks.py', OUT]
     try: exec(compile(src, path, 'exec'), m.__dict__)
     finally: sys.argv = keep
-    _lib = m; return m
+    m.number_plain = getattr(m, 'number', None); _lib = m; return m
 
 
 def tank(kind, at, yaw, paint, raise_=8, burnt=False):
@@ -37,16 +37,18 @@ def tank(kind, at, yaw, paint, raise_=8, burnt=False):
         for part in ('track', 'hull', 'turret'): f(kind, part, col)
         n = set(bpy.data.objects); f(kind, 'barrel', col); barrel = [o for o in bpy.data.objects if o not in n]
     else:
-        names = inspect.signature(f).parameters; f(kind, **({'paint': col} if 'paint' in names else {}))
+        names = inspect.signature(f).parameters; f(kind, **{k: v for k, v in (('paint', col), ('barrel', raise_)) if k in names})
     bpy.context.view_layer.update()
     new = [o for o in bpy.data.objects if o not in before]
     for o in barrel: o.matrix_world = Matrix.Translation((0, 0, PIVOT)) @ Matrix.Rotation(-R(raise_), 4, 'Y') @ o.matrix_world
+    # the muzzle is whatever reaches furthest forward
+    tip = max((o for o in new if o.type == 'MESH' and len(o.data.vertices)), key=lambda o: max((o.matrix_world @ Vector(c)).x for c in o.bound_box)); ends = sorted((tip.matrix_world @ v.co for v in tip.data.vertices), key=lambda v: -v.x)[:12]; tip = sum(ends, Vector()) / len(ends)
     x, y = at; z = ground(x, y); d = .9; sx = (ground(x + d, y) - ground(x - d, y)) / (2 * d); sy = (ground(x, y + d) - ground(x, y - d)) / (2 * d)
     n = Vector((-sx, -sy, 1)).normalized(); fx = Vector((math.cos(R(yaw)), math.sin(R(yaw)), 0)); fx = (fx - n * fx.dot(n)).normalized(); fy = n.cross(fx)
     m = Matrix((( fx.x, fy.x, n.x, x), (fx.y, fy.y, n.y, y), (fx.z, fy.z, n.z, z - .10), (0, 0, 0, 1)))
     for o in new:
         if not o.parent: o.matrix_world = m @ o.matrix_world
-    return m @ Vector((3.6 * math.cos(R(raise_)), 0, PIVOT + 3.6 * math.sin(R(raise_))))  # the muzzle
+    return m @ tip
 
 
 # ------------------------------------------------------------------ noise
@@ -208,7 +210,7 @@ def puff(seed, n=420, stretch=1.0, rise=0.0, wind=0.0):
     """One soft lump of smoke: colour factor (how much sun reaches it) and alpha. rise > 0 makes a column that widens upward."""
     y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1; q = np.random.default_rng(seed).random(2) * 50
     wx, wy = fbm(x * 1.6 + q[0], y * 1.6 + q[1], seed, 4) - .5, fbm(x * 1.6 + q[1], y * 1.6 + q[0], seed + 9, 4) - .5
-    if rise: t = (1 - y) / 2; cx = wind * t ** 1.5; w = .10 + rise * t; r = abs(x - cx + wx * .5 * (t + .2)) / w; body = np.clip(1.15 - r, 0, 1) * np.clip((1 - abs(y)) * 5, 0, 1) * (1 - t * .45)
+    if rise: t = (1 - y) / 2; cx = wind * t ** 1.5; w = .10 + rise * t; r = abs(x - cx + wx * .5 * (t + .2)) / w; body = np.clip(1.15 - r, 0, 1) * np.clip((1 - abs(y)) * 3, 0, 1) * np.clip((1 - abs(x)) * 4, 0, 1) * (1 - t * .45)
     else: body = np.clip(1.05 - np.hypot(x + wx * .8, (y + wy * .8) * stretch) * 1.15, 0, 1)
     f = 1 - fbm(x * 3 + wx * 2.2 + q[0], y * 3 + wy * 2.2 + (q[1]), seed + 20, 6, .55, True); D = np.clip(body * 1.9 - (1 - f) * 1.15, 0, 1); return D.astype('f4')
 
@@ -247,9 +249,9 @@ class Pic:
         on = (u > 0) & (u < 1); on = on * (1 - np.exp(-np.clip(1 - u, 0, 1) * L / (w * 5))); k = (np.exp(-(v / w) ** 2) * 2.6 + np.exp(-(v / (w * 5)) ** 2) * .35) * np.clip(u, 0, 1) ** 1.6 * on; s.rgb += (k * (s.seen(depth) if depth else 1))[..., None] * np.array(col)
 
 
-def sky(W, H, hor, sun, pal, seed, rain=True):
+def sky(W, H, hor, sun, pal, seed, rain=True, unit=None):
     """Storm clouds on a flat ceiling seen in perspective, burning where the low sun gets under them."""
-    y, x = np.mgrid[0:H, 0:W].astype('f4'); u = (x - sun[0]) / H; e = np.clip((hor - y) / H, 0.0012, None); d = np.hypot(u, (y - sun[1]) / H)
+    y, x = np.mgrid[0:H, 0:W].astype('f4'); u = (x - sun[0]) / H; e = np.clip((hor - y) / H, 0.0012, None); d = np.hypot(u, (y - sun[1]) / H) * H / (unit or H)
     near = np.exp(-(d / .42) ** 1.3)[..., None]; band = np.exp(-(e / .17))[..., None]
     base = np.array(pal['top']) * (1 - band) + np.array(pal['low']) * band + np.array(pal['sun']) * near * .85
     P = 1 / (e + .11); cx, cy = u * P * .85 + seed, P * 1.15 + seed * 1.7
@@ -273,8 +275,8 @@ def ridge(img, hor, H, W, seed, height, rough, col, foot, k):
     t = np.clip((y - top[None]) / (height * H), 0, 1)[..., None]; img[:] = img * (1 - m) + (np.array(col) * (1 - t) + np.array(foot) * t) * m
 
 
-def grade(c, pal, W, H, vignette=.55, seed=1):
-    glow = blur(np.clip(c - .9, 0, 6), H * .012) * .55 + blur(np.clip(c - 1.1, 0, 8), H * .05) * .55; c = c + glow
+def grade(c, pal, W, H, vignette=.55, seed=1, unit=None):
+    unit = unit or H; glow = blur(np.clip(c - .9, 0, 6), unit * .012) * .55 + blur(np.clip(c - 1.1, 0, 8), unit * .05) * .55; c = c + glow
     y, x = np.mgrid[0:H, 0:W]; v = ((x / W - .5) * 1.75) ** 2 + ((y / H - .47) * 1.6) ** 2; c = c * (1 - vignette * np.clip(v - .25, 0, 1.2) * .62)[..., None]
     c = np.clip(c * pal.get('exp', 1.0), 0, None); c = np.clip(c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14), 0, 1)  # filmic curve
     L = (c @ np.array((.2126, .7152, .0722)))[..., None]; c = c + (np.array(pal.get('shadow', (-.006, .004, .022))) * (1 - L) ** 3); c = L + (c - L) * pal.get('sat', 1.12); c = np.clip(c, 0, 1) ** (1 / 2.2)
@@ -297,7 +299,10 @@ SCENES = {
     # rendered with the hero on the left, then mirrored: the menu needs its calm space on the left
     'home': dict(size=(1920, 1080), mirror=True, pal=DUSK, cam=(3.35, -11.2, 1.40), look=(2.75, 0, 1.45), lens=30, focus=9.8, fstop=2.6, sunx=.60, seed=5, ruins=True, near=True,
                  tanks=[('TITAN', (.15, -.2), -47, 'green', 5, 0), ('INFERNO', (11.4, 15.0), -12, 'red', 15, 1), ('RANGER', (6.0, 24), -20, 'steel', 12, 1), ('THUNDER', (-10.6, 14), 206, 'blue', 16, 0), ('FALCON', (22, 34), 198, 'sand', 18, 1)]),
-    'ranked': dict(size=(640, 360), pal=DUSK, cam=(0, -12.5, 1.5), look=(0, 0, 2.2), lens=36, focus=12, fstop=1.6, sunx=.50, seed=8, ruins=True, tanks=[('INFERNO', (-4.6, 1.5), -22, 'red', 6, 0), ('THUNDER', (4.6, 1.5), 202, 'blue', 6, 0)]),
+    # the same fight for an upright phone: calm sky for the logo, calm ground for the buttons
+    'home-tall': dict(size=(900, 1600), mirror=True, pal=DUSK, cam=(1.5, -12.2, 1.55), look=(1.0, 0, 1.05), lens=41, focus=10.2, fstop=6, sunx=.66, seed=5, ruins=True, near=True,
+                      tanks=[('TITAN', (.15, -.2), -49, 'green', 5, 0), ('INFERNO', (9.4, 18.0), -14, 'red', 14, 1), ('RANGER', (5.4, 27), -20, 'steel', 12, 1), ('THUNDER', (-8.6, 18), 206, 'blue', 16, 0), ('FALCON', (15, 38), 198, 'sand', 18, 1)]),
+    'ranked': dict(size=(640, 360), pal=DUSK, cam=(0, -12.5, 1.5), look=(0, 0, 2.2), lens=36, focus=12, fstop=1.6, sunx=.50, seed=8, ruins=True, tanks=[('INFERNO', (-4.2, 3.4), -30, 'red', 6, 0), ('THUNDER', (4.2, 3.4), 210, 'blue', 6, 0)]),
     'solo': dict(size=(640, 360), pal=NIGHT, cam=(1.0, -9.6, 1.2), look=(.5, 0, 2.4), lens=36, focus=9, fstop=1.2, sunx=.62, seed=12, ruins=True, tanks=[('PHANTOM', (-.2, -.2), -52, 'violet', 6, 0), ('PHANTOM', (9, 12), -60, 'violet', 6, 0), ('PHANTOM', (-9.5, 12), -50, 'violet', 6, 0)]),
     'local': dict(size=(640, 360), pal=STEEL, cam=(.6, -12.2, 1.9), look=(.6, 0, 2.0), lens=36, focus=11, fstop=1.6, sunx=.35, seed=17, ruins=False, tanks=[('RANGER', (-2.9, -.6), -50, 'green', 8, 0), ('FALCON', (4.6, .8), -50, 'sand', 12, 0)]),
     'practice': dict(size=(640, 360), pal=GOLD, cam=(1.6, -12.4, 2.3), look=(2.0, 0, 2.6), lens=34, focus=12, fstop=1.6, sunx=.90, seed=23, ruins=False, targets=True, tanks=[('RANGER', (-1.2, 0), -14, 'olive', 14, 1)]),
@@ -305,7 +310,7 @@ SCENES = {
     'join': dict(size=(640, 360), pal=GOLD, cam=(1.5, -11.0, 2.0), look=(1.4, 0, 2.1), lens=36, focus=10, fstop=1.4, sunx=.40, seed=37, ruins=False, tanks=[('THUNDER', (-1.6, -.4), -48, 'blue', 6, 0), ('RANGER', (4.8, 6.5), -48, 'green', 6, 0), ('TITAN', (10.8, 14), -48, 'steel', 6, 0), ('FALCON', (-8.5, 9), -48, 'sand', 6, 0)]),
 }
 for _n, _s in SCENES.items():  # the name plate covers the foot of a card, so its tanks stand higher
-    if _n != 'home': _s['look'] = (_s['look'][0], 0, _s['look'][2] - 1.7)
+    if not _n.startswith('home'): _s['look'] = (_s['look'][0], 0, _s['look'][2] - 1.25); _s['fstop'] *= 2.2
 
 
 def layout(S):
@@ -320,6 +325,8 @@ def render(name):
     layout(S); loc = Vector(S['cam']); fw = (Vector(S['look']) - loc).normalized(); rt = fw.cross(Vector((0, 0, 1))).normalized(); up_ = rt.cross(fw); foc = S['lens'] / 36 * W
     def project(p): v = Vector(p) - loc; z = v.dot(fw); return W / 2 + v.dot(rt) / z * foc, H / 2 - v.dot(up_) / z * foc, z
     if os.environ.get('REUSE') and os.path.exists(raw + '.json'): return S, W, H, load(raw + '-c.exr'), load(raw + '-z.exr'), project, [(Vector(a), Vector(b)) for a, b in json.load(open(raw + '.json'))]
+    if lib().number_plain:  # a mirrored picture needs mirrored numerals to read right
+        flip = Matrix.Diagonal((-1 if S.get('mirror') else 1, 1, 1, 1)); lib().number = lambda t, m, h, mat: lib().number_plain(t, m @ flip, h, mat)
     s = reset(SPP); s.render.resolution_x, s.render.resolution_y = W, H
     s.cycles.adaptive_threshold = .05; s.cycles.max_bounces = 4; s.view_settings.view_transform = 'Raw'; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'
     # light: a low sun behind the scene for the hard rim, a big warm key in front, the sky for the rest
@@ -365,8 +372,8 @@ def render(name):
         z = tank(kind, at, yaw, P[paint], up)
         if firing:
             d = Vector((math.cos(R(yaw)) * math.cos(R(up)), math.sin(R(yaw)) * math.cos(R(up)), math.sin(R(up)))); shots.append((z, d)); lamp('POINT', z + d * .8, (0, 0, 0), 1800, (1, .55, .20), .4)
-    if S.get('ruins'): tank('RANGER', (18.5, 23) if name == 'home' else (-15, 24), 165, None, -6, burnt=True)
-    c = bpy.data.cameras.new('c'); o = link(bpy.data.objects.new('c', c)); o.location = S['cam']; o.rotation_euler = (Vector(S['look']) - Vector(S['cam'])).to_track_quat('-Z', 'Y').to_euler(); c.lens = S['lens']; c.clip_end = 900; s.camera = o
+    if S.get('ruins'): tank('RANGER', (18.5, 23) if name.startswith('home') else (-15, 24), 165, None, -6, burnt=True)
+    c = bpy.data.cameras.new('c'); o = link(bpy.data.objects.new('c', c)); o.location = S['cam']; o.rotation_euler = (Vector(S['look']) - Vector(S['cam'])).to_track_quat('-Z', 'Y').to_euler(); c.lens = S['lens']; c.sensor_fit = 'HORIZONTAL'; c.clip_end = 900; s.camera = o
     c.dof.use_dof = True; c.dof.focus_distance = S['focus']; c.dof.aperture_fstop = S['fstop'] * .11; bpy.context.view_layer.update()
     s.cycles.samples = SPP; shot(raw + '-c.exr')
     m, k = new_mat('depth'); finish(k, k('ShaderNodeEmission', {'Color': (k('ShaderNodeCameraData'), 1), 'Strength': 1.0})); bpy.context.view_layer.material_override = m; s.cycles.use_denoising = False; s.cycles.samples = 24; shot(raw + '-z.exr')
@@ -378,15 +385,16 @@ def compose(name):
     S, W, H, C, Z, project, shots = render(name); pal = S['pal']; q = np.random.default_rng(S['seed'])
     hor = project((S['cam'][0], 4000, S['cam'][2]))[1]; sun = (S['sunx'] * W, hor - H * .085)
     a = np.clip(C[..., 3], 0, 1); za = np.maximum(Z[..., 3], 1e-3); depth = np.where(Z[..., 3] > .05, Z[..., 0] / za, 1e5); depth = np.where((a > .02) & (depth > 9e4), 200, depth)
-    bg = sky(W, H, hor, sun, pal, S['seed']); hz, h2 = np.array(pal['haze']), np.array(pal['haze2'])
+    U = min(H, W * .82)  # the measure for glows and grain, so that an upright picture is not drowned in light
+    bg = sky(W, H, hor, sun, pal, S['seed'], unit=U); hz, h2 = np.array(pal['haze']), np.array(pal['haze2'])
     ridge(bg, hor + H * .01, H, W, S['seed'] + 2, .13, 1.5, hz * .62 + h2 * .3, hz * 1.05, .80); ridge(bg, hor + H * .015, H, W, S['seed'] + 5, .075, 2.6, hz * .42 + h2 * .25, hz * .95, .88)
     # air: thicker with distance, warm towards the sun, cool away from it
-    y, x = np.mgrid[0:H, 0:W]; to = np.exp(-(np.hypot(x - sun[0], (y - sun[1]) * 1.4) / (H * .55)) ** 1.2)[..., None]; air = h2 * (1 - to) + hz * 1.25 * to
+    y, x = np.mgrid[0:H, 0:W]; to = np.exp(-(np.hypot(x - sun[0], (y - sun[1]) * 1.4) / (U * .55)) ** 1.2)[..., None]; air = h2 * (1 - to) + hz * 1.25 * to
     f = (1 - np.exp(-np.clip(depth - 12, 0, 400) / pal.get('air', 95)))[..., None] * .95; rgb = C[..., :3] * (1 - f) + air * f * a[..., None]; rgb = rgb + bg * (1 - a[..., None])
     pic = Pic(rgb.astype('f4'), a, depth, project, sun); smoke_lit, smoke_dark = np.array(pal['cloud_lit']) * .55 + .02, np.array(pal['cloud_dark']) * .9 + h2 * .06
     # burning places far away: a column of smoke over each
     for i, (X, Y, h) in enumerate([(-30, 66, 58), (30, 74, 66), (54, 90, 52), (1, 92, 48), (18.5, 23, 13)] if S['ruins'] else [(-34, 80, 44), (40, 90, 48)]):
-        if name != 'home' and Y < 30: X = -15; Y = 24
+        if not name.startswith('home') and Y < 30: X = -15; Y = 24
         px, py, pz = project((X, Y, ground(X, Y))); ph = h / pz * S['lens'] / 36 * W; D = puff(200 + S['seed'] * 7 + i, 420, rise=.34, wind=.75); t = min(.72, 10 / pz + .35)
         pic.paste(D, px + ph * .18, py - ph * .47, ph * .85, ph, pz, smoke_lit * (1 - t) + air_at(air, px, py - ph * .3) * t, smoke_dark * (1 - t) + air_at(air, px, py - ph * .2) * t * .55, .93)
         pic.fire(px, py + ph * .01, ph * .13, ph * .15, pz - 1, i + 3, .8 if Y > 40 else 1.0)
@@ -402,19 +410,19 @@ def compose(name):
     for i in range(7 if S['ruins'] and name != 'solo' else 0):  # tracers across the field
         z = 30 + q.random() * 50; X = S['cam'][0] + (q.random() - .4) * z; a0 = project((X, S['cam'][1] + z, 3 + q.random() * 9)); L = (.03 + q.random() * .05) * W * (1 if q.random() < .6 else -1); pic.streak(a0[:2], (a0[0] + L, a0[1] - abs(L) * (.05 + q.random() * .3)), .5 * H / 1080, 1.5 * H / 1080, (3.4, 1.35, .35) if i % 3 else (.7, 2.6, 1.1), z)
     # shafts of light from the sun, cut by whatever stands in the way
-    m = np.clip(pic.rgb.mean(-1) - .55, 0, 1.6) * (1 - a * .9); m = blur(m, H * .004); rays = np.zeros((H, W), 'f4'); im = Image.fromarray(m.astype('f4'), 'F'); n = 26
+    m = np.clip(pic.rgb.mean(-1) - .55, 0, 1.6) * (1 - a * .9); m = blur(m, U * .004); rays = np.zeros((H, W), 'f4'); im = Image.fromarray(m.astype('f4'), 'F'); n = 26
     for i in range(n): k = 1 - i / n * .75; rays += np.asarray(im.transform((W, H), Image.AFFINE, (k, 0, sun[0] * (1 - k), 0, k, sun[1] * (1 - k)), Image.BILINEAR)) * (1 - i / n)
     pic.rgb += (rays / n * .55)[..., None] * np.array(pal['sun']) / max(pal['sun'])
-    pic.glow(sun[0], sun[1], H * .75, np.array(pal['sun']) * .10, None, 2.4, 0)
+    pic.glow(sun[0], sun[1], U * .75, np.array(pal['sun']) * .10, None, 2.4, 0)
     # low dust around the hero's tracks and thin smoke that crosses in front
     x0, y0 = S['tanks'][0][1]
     for i in range(7): X = x0 - 4 + i * 1.5; px, py, pz = project((X, y0 + 1.6 + (i % 3) * .5, .15)); w = W * (.16 + q.random() * .10); pic.paste(puff(700 + i, 320, 1.8), px, py - H * .012, w, w * .42, pz, np.array(pal['haze']) * 1.1, np.array(pal['mud'][1]) * 1.2, .34, i % 2 == 1, 1.2)
     for i in range(3): px = W * (.08 + .42 * i); w = W * .6; pic.paste(puff(800 + i, 320, 2.4), px, H * (1.02 - .02 * (i % 2)), w, w * .22, 1, smoke_dark * 1.4 + hz * .05, smoke_dark * .7, .55, i % 2 == 1)
-    for i in range(int(150 * (1 if name == 'home' else .5))):  # sparks: few, sharp and blurred ones, along the wind
-        big = q.random() < .10; x1, y1 = q.random() * W, H * (.2 + .8 * q.random() ** .8); r = H / 1080 * (q.uniform(5, 11) if big else q.uniform(.7, 1.9)); g = q.uniform(.25, .5) if big else q.uniform(1.5, 5); b0, b1 = int(max(0, y1 - r * 3)), int(min(H, y1 + r * 3 + 1)); a0, a1 = int(max(0, x1 - r * 5)), int(min(W, x1 + r * 5 + 1)); yy, xx = np.mgrid[b0:b1, a0:a1]; u, v = xx - x1, yy - y1
+    for i in range(150 if name == 'home' else 75):  # sparks: few, sharp and blurred ones, along the wind
+        big = q.random() < .10; x1, y1 = q.random() * W, H * (.2 + .8 * q.random() ** .8); r = U / 1080 * (q.uniform(5, 11) if big else q.uniform(.7, 1.9)); g = q.uniform(.25, .5) if big else q.uniform(1.5, 5); b0, b1 = int(max(0, y1 - r * 3)), int(min(H, y1 + r * 3 + 1)); a0, a1 = int(max(0, x1 - r * 5)), int(min(W, x1 + r * 5 + 1)); yy, xx = np.mgrid[b0:b1, a0:a1]; u, v = xx - x1, yy - y1
         k = np.clip(1.4 - np.hypot(u, v) / r, 0, .6) if big else np.exp(-(((u * .9 - v * .43) / (r * 1.9)) ** 2 + ((u * .43 + v * .9) / r) ** 2)); pic.rgb[b0:b1, a0:a1] += k[..., None] * np.array((1, .40, .10)) * g
     if S.get('mirror'): pic.rgb = pic.rgb[:, ::-1]
-    out = grade(pic.rgb, pal, W, H, seed=S['seed']); out.save(f'{OUT}/{name}.png'); print('saved', name, W, H, flush=True)
+    out = grade(pic.rgb, pal, W, H, seed=S['seed'], unit=U); out.save(f'{OUT}/{name}.png'); print('saved', name, W, H, flush=True)
 
 
 def air_at(air, x, y): H, W, _ = air.shape; return air[int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))]

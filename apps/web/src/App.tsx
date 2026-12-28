@@ -13,7 +13,6 @@ import { Arsenal, Create, History, Home, Join, Leaderboard, Queue, Settings, Sol
 import { Result } from './ui/Result';
 import { Room } from './ui/Room';
 import { Backdrop } from './ui/Stage';
-import { Icon } from './ui/bits';
 
 export function App() {
   const { screen, notice, go } = useApp(), { t, lang } = useT(), room = useApp((s) => s.room), online = useApp((s) => s.online);
@@ -37,7 +36,6 @@ export function App() {
       : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home play={play} />}
     {room && !['room', 'battle'].includes(screen) && <button type="button" className="btn btn-fire to-room" onClick={() => go('room')}>{t('toRoom')} {room.code}</button>}
     {notice && <div role="status" className="notice cut panel">{notice}</div>}
-    <div className="rotate absolute inset-0 z-[60] flex-col items-center justify-center gap-4 bg-hull p-8 text-center text-xl font-bold"><Icon n="flip" className="h-16 w-16 fill-amber" />{t('rotate')}</div>
   </>;
 }
 function Battle({ session, play, again }: { session: Session; play: (s: Session) => void; again?: () => void }) {

@@ -4,7 +4,7 @@ RAW_DIR holds the output of keyart.py and menu.py. Missing files are skipped, so
 import sys, os
 from PIL import Image
 S = sys.argv[1]; D = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../apps/web/src/art')
-PLAN = {'home': ('key-home', (1920, 1080), 78), 'ui-hangar': ('ui-hangar', (1600, 900), 76), 'ui-logo': ('ui-logo', (900, 436), 86), 'ui-emblem': None}
+PLAN = {'home': ('key-home', (1920, 1080), 78), 'home-tall': ('key-home-tall', (900, 1600), 74), 'ui-hangar': ('ui-hangar', (1600, 900), 76), 'ui-logo': ('ui-logo', (900, 436), 86), 'ui-emblem': None}
 PLAN |= {n: (f'ui-mode-{n}', (560, 315), 76) for n in ('ranked', 'solo', 'local', 'practice', 'create', 'join')}
 total = 0
 for src, plan in PLAN.items():

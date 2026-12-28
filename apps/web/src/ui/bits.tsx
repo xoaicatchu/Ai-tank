@@ -45,7 +45,7 @@ export function Page({ title, children, back = 'home', wide, map, foot }: { map?
 }
 export const Choice = <T extends string | number>({ value, options, onChange, disabled }: { value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean }) => <div className="seg" role="radiogroup">{options.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={v === value} disabled={disabled && v !== value} onClick={() => { if (!disabled) { click(); onChange(v); } }}>{l}</button>)}</div>;
 export const Toggle = ({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (v: boolean) => void; disabled?: boolean }) => <button type="button" role="switch" aria-checked={on} disabled={disabled} onClick={() => { click(); onChange(!on); }} className="switch"><i />{label}</button>;
-export const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="row"><div>{label}</div><div>{children}</div></div>;
+export const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="set-row"><div>{label}</div><div>{children}</div></div>;
 
 /** True once the scenery of this map is here; starts fetching it when it is not. */
 export function useMap(id: MapId) { const [, set] = useState(0), ok = mapReady(id); useEffect(() => { let on = true; if (!mapReady(id)) void loadMap(id).then(() => { if (on) set((n) => n + 1); }, () => {}); return () => { on = false; }; }, [id]); return ok; }
@@ -54,7 +54,7 @@ export function useMap(id: MapId) { const [, set] = useState(0), ok = mapReady(i
 export function MapWall({ id }: { id: MapId }) {
   const ref = useRef<HTMLCanvasElement>(null), ok = useMap(id);
   useEffect(() => {
-    if (!ok) return; const cv = ref.current!, w = (cv.width = 1280), h = (cv.height = Math.round((1280 * window.innerHeight) / window.innerWidth)), c = cv.getContext('2d')!;
+    if (!ok) return; const cv = ref.current!, w = (cv.width = window.innerHeight > window.innerWidth ? 800 : 1280), h = (cv.height = Math.round((1280 * window.innerHeight) / window.innerWidth)), c = cv.getContext('2d')!;
     paintMap(c, id, w, h);
   }, [id, ok]);
   return <div className="stage stage-map" aria-hidden><canvas ref={ref} key={id} /><i className="veil" /></div>;
