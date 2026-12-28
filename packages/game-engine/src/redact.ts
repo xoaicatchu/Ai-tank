@@ -12,7 +12,7 @@ export function redactEvent(e: GameEvent, team: number | null, tanks: TankState[
   if (!id) return e;
   const t = tanks.find((x) => x.id === id);
   if (!t || t.team === team) return e;
-  if (e.type === 'crate:pickup') return { ...e, reward: undefined };
+  if (e.type === 'crate:pickup') return { ...e, weapons: undefined };
   if (e.type === 'item:use' && e.ammo) e = { ...e, ammo: undefined };
   if (!cloaked(t)) return e;
   switch (e.type) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LOADOUT, MAP_IDS, TANK_IDS, WEAPON_IDS, WEAPONS, type WeaponId } from '@tl/shared';
+import { DEFAULT_LOADOUT, MAP_IDS, MAX_SHELLS, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type WeaponId } from '@tl/shared';
 import type { EventOf, EventType, GameEvent, Intent, MatchConfig, PlayerSetup } from '@tl/protocol';
 import { Match, redactEvent, redactSnapshot, Resolver } from '../src';
 import { flatDamage, radialDamage } from '../src/damage';
@@ -97,6 +97,28 @@ describe('ammo and fuel', () => {
     expect(g.fire(id, { weaponId: 'HEAVY' })).toEqual({ ok: false, error: 'NO_AMMO' });
     expect(t.ammo.STANDARD).toBe(-1);
   });
+  it.each(TANK_IDS)('%s carries at most six shell types, all limited but the standard one, and cannot fire any other', (type) => {
+    const g = game([setup('a', 0, { type }), setup('b', 1, { type })]), id = g.m.current!.id, t = g.m.tank(id)!, own = WEAPON_IDS.filter((w) => t.ammo[w] !== 0);
+    expect(own.length).toBeLessThanOrEqual(MAX_SHELLS); expect(new Set(own)).toEqual(new Set(TANKS[type].shells)); expect(TANKS[type].shells[0]).toBe('STANDARD');
+    for (const w of own) if (w !== 'STANDARD') expect(t.ammo[w]).toBeGreaterThan(0);
+    for (const w of WEAPON_IDS) if (!own.includes(w)) { expect(g.fire(id, { weaponId: w })).toEqual({ ok: false, error: 'NO_AMMO' }); expect(g.act(id, { type: 'SELECT', weaponId: w })).toEqual({ ok: false, error: 'NO_AMMO' }); }
+  });
+  it('every shell type is carried by at least one tank', () => expect(new Set(TANK_IDS.flatMap((t) => TANKS[t].shells)).size).toBe(WEAPON_IDS.length));
+  it.each(MAP_IDS)('%s: the supply plane drops ammunition near both sides every second round', (map) => {
+    const g = game(undefined, { map, crates: true });
+    for (let i = 0; i < 20 && g.of('crate:drop').length < 2; i++) { g.act(g.m.current!.id, { type: 'SKIP' }); g.settle(); g.wait(1000); }
+    const plane = g.of('fx:plane')[0], drops = g.of('crate:drop'); expect(g.m.round).toBe(2); expect(plane.kind).toBe('cargo'); expect(drops.length).toBe(2);
+    for (const t of g.m.tanks) expect(Math.min(...drops.map((d) => Math.abs(d.crate.x - t.x))), t.id).toBeLessThan(200);
+    // the crate leaves the plane where the plane is at that moment
+    const e0 = g.events.find((e) => e.type === 'fx:plane')!; for (const e of g.events) if (e.type === 'crate:drop') expect(Math.abs(plane.x0 + ((plane.x1 - plane.x0) * (e.at - e0.at)) / 1000 / plane.duration - e.path[0])).toBeLessThan(6);
+  });
+  it('a crate gives one round of two own shell types, never a new type, and opponents do not learn which', () => {
+    const g = game(), id = g.m.current!.id, t = g.m.tank(id)!, before = { ...t.ammo }; t.ammo.TRIPLE = before.TRIPLE = 0; t.ammo.HEAVY = before.HEAVY = 1;
+    g.m.crates.push({ id: 900, x: t.x + 6, y: t.y }); g.act(id, { type: 'MOVE', direction: 1, steps: 6 });
+    const e = g.events.find((k) => k.type === 'crate:pickup')! as GameEvent & { type: 'crate:pickup' };
+    expect(e.weapons).toEqual(['TRIPLE', 'HEAVY']); expect(t.ammo).toEqual({ ...before, TRIPLE: 1, HEAVY: 2 }); expect(g.m.crates).toHaveLength(0);
+    expect(redactEvent(e, 1 - t.team, g.m.tanks)).toMatchObject({ weapons: undefined });
+  });
   it('fuel limits movement and refills next turn', () => {
     const g = game(), id = g.m.current!.id, t = g.m.tank(id)!;
     const x0 = t.x;
@@ -121,6 +143,7 @@ describe('weapons', () => {
     if (id === 'NUKE') g.m.round = 5;
     const a = g.m.tank('a')!;
     const before = g.m.terrain.checksum();
+    a.ammo[id] = 1; // any tank, whatever it normally carries
     expect(g.fire('a', { weaponId: id, direction: a.dir, angle: 50, power: 48 })).toEqual({ ok: true });
     expect(g.m.terrain.checksum()).not.toBe(before);
     const f = g.of('weapon:fire')[0];
@@ -132,7 +155,7 @@ describe('weapons', () => {
     expect(g.m.current!.id).toBe('b');
   });
   const spawned = (id: WeaponId, visual: string) => {
-    const g = game(); g.until('a');
+    const g = game(); g.until('a'); g.m.tank('a')!.ammo[id] = 1;
     g.fire('a', { weaponId: id, direction: g.m.tank('a')!.dir, angle: 55, power: 50 });
     return { g, n: g.of('projectile:spawn').filter((p) => p.visual === visual).length };
   };

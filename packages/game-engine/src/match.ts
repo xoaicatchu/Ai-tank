@@ -1,5 +1,5 @@
 import {
-  ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, worldWidthFor,
+  ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, SUPPLY_EVERY, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, worldWidthFor,
   type ItemId, type WeaponId,
 } from '@tl/shared';
 import { generateMap, launchVelocity, moveStep, muzzleOf, pivotOf, Rng, supportY, Terrain, tiltAt, traceTerrain, rad, type CarveOp, type Env } from '@tl/physics';
@@ -95,7 +95,7 @@ export class Match implements World {
     return {
       id: p.id, name: p.name, team: p.team, type: p.type, paint: p.paint, x: at.x, y: at.y, tilt: tiltAt(this.terrain, at.x, at.y),
       hp: def.hp, maxHp: def.hp, shield: 0, fuel: FUEL_PER_TURN, angle: 45, dir: at.x < this.width / 2 ? 1 : -1, weapon: 'STANDARD',
-      ammo: Object.fromEntries(WEAPON_IDS.map((w) => [w, practice ? -1 : WEAPONS[w].ammo])) as TankState['ammo'],
+      ammo: Object.fromEntries(WEAPON_IDS.map((w) => [w, !def.shells.includes(w) ? 0 : practice ? -1 : WEAPONS[w].ammo])) as TankState['ammo'],
       items, skillCd: 0, flyCd: 0, statuses: [], alive: true, connected: true, bot: p.bot ?? null, last: null,
       stats: { damage: 0, shots: 0, hits: 0, kills: 0, taken: 0, weapons: {} },
     };
@@ -203,7 +203,7 @@ export class Match implements World {
       type: 'turn:start', turnId: this.turnId, round: this.round, tankId: t.id, wind: this.env.wind, endsAt: this.turnEndsAt, fuel: t.fuel, skillCd: t.skillCd,
       tanks: this.tanks.map((k) => ({ id: k.id, statuses: structuredClone(k.statuses), skillCd: k.skillCd, flyCd: k.flyCd })), zones: structuredClone(this.zones),
     });
-    if (wrapped && this.config.crates && this.round % 2 === 0 && this.crates.length < 3) this.dropCrate(now);
+    if (wrapped && this.config.crates && this.round % SUPPLY_EVERY === 0) this.supply(now);
 
     const burning = this.zones.filter((z) => this.inZone(z, t));
     if (burning.length) {
@@ -229,39 +229,59 @@ export class Match implements World {
     this.zones = this.zones.filter((z) => z.points.length);
   }
 
-  private dropCrate(now: number) {
-    const x0 = this.rng.range(200, this.width - 200), wind = this.env.wind;
-    let x = x0, y = 60;
-    const path: number[] = [];
-    // slow parachute descent, pushed sideways by the wind
-    for (let i = 0; i < 400; i++) {
-      path.push(Math.round(x), Math.round(y));
-      x += wind * 0.9; y += 9;
-      if (x < 40 || x > this.width - 40 || y > this.hazardY) return;
-      const g = this.terrain.scanDown(x, y - 9);
-      if (g <= y) { y = g; break; }
+  /** The supply plane crosses the map and lets go of ammunition near tanks of different teams. */
+  private supply(now: number) {
+    const alive = this.rng.shuffle(this.tanks.filter((t) => t.alive)), seen = new Map<number, number>();
+    const turn = new Map(alive.map((t) => { const n = seen.get(t.team) ?? 0; seen.set(t.team, n + 1); return [t, n]; }));
+    alive.sort((a, b) => turn.get(a)! - turn.get(b)!);
+    // low enough to be seen from the ground
+    const y = Math.max(50, Math.min(...alive.map((t) => t.y)) - 215), want = Math.max(2, Math.ceil(alive.length / 2)), drops: { x0: number; crate: CrateState; path: number[] }[] = [];
+    for (const t of alive.slice(0, want)) {
+      if (this.crates.length >= want + 1) break;
+      const cloaked = t.statuses.some((s) => s.kind === 'cloak'); // a crate must not give a hidden tank away
+      for (let i = 0; i < 6; i++) {
+        const d = this.descend(cloaked ? this.rng.range(200, this.width - 200) : t.x + (this.rng.chance(0.5) ? 1 : -1) * this.rng.range(60, 170), y);
+        if (!d) continue;
+        this.crates.push(d.crate); drops.push(d); break;
+      }
     }
-    path.push(Math.round(x), y);
-    const crate = { id: this.nextId(), x: Math.round(x), y };
-    this.crates.push(crate);
-    this.send(now,
-      { type: 'fx:plane', kind: 'cargo', x0: Math.round(x0 - 1300), x1: Math.round(x0 + 1300), y: 50, duration: 3.2 });
-    this.out([{ type: 'crate:drop', crate: { ...crate }, path, dt: 0.06, seq: ++this.seq, at: now + 1600 }]);
+    if (!drops.length) return;
+    const xs = drops.map((d) => d.x0), x0 = Math.min(...xs) - 900, x1 = Math.max(...xs) + 900, duration = (x1 - x0) / 800;
+    this.send(now, { type: 'fx:plane', kind: 'cargo', x0, x1, y: y - 10, duration });
+    drops.sort((a, b) => a.x0 - b.x0);
+    this.out(drops.map((d) => ({ type: 'crate:drop' as const, crate: { ...d.crate }, path: d.path, dt: 0.06, seq: ++this.seq, at: now + ((d.x0 - x0) / 800) * 1000 })));
   }
 
+  /** A slow parachute descent that ends near `target`: the pilot allows for the wind. */
+  private descend(target: number, top: number) {
+    const goal = Math.max(60, Math.min(this.width - 60, target)), wind = this.env.wind;
+    if (this.terrain.solid(goal, top)) top = 50; // a peak is in the way
+    const ground = this.terrain.scanDown(goal, top);
+    if (!(ground < this.hazardY)) return null;
+    const x0 = Math.round(goal - (wind * 0.6 * (ground - top)) / 6), path: number[] = [];
+    let x = x0, y = top;
+    for (let i = 0; i < 400; i++) {
+      path.push(Math.round(x), Math.round(y));
+      x += wind * 0.6; y += 6;
+      if (y > this.hazardY) return null;
+      if (x < 0 || x >= this.width) continue;
+      const g = this.terrain.scanDown(x, y - 6);
+      if (g <= y) { y = g; break; }
+    }
+    if (x < 40 || x > this.width - 40) return null;
+    path.push(Math.round(x), y);
+    return { x0, path, crate: { id: this.nextId(), x: Math.round(x), y } };
+  }
+
+  /** One crate holds a round for two of the tank's own shells, the emptiest first. */
   private pickup(t: TankState, now: number) {
     for (const c of [...this.crates]) {
       if (Math.abs(c.x - t.x) > 28 || Math.abs(c.y - t.y) > 34) continue;
       this.crates.splice(this.crates.indexOf(c), 1);
-      const roll = this.rng.next();
-      const reward: { item?: ItemId; weapon?: WeaponId; hp?: number } = {};
-      if (roll < 0.45 && this.config.items) { reward.item = this.rng.pick(ITEM_IDS); t.items[reward.item] = (t.items[reward.item] ?? 0) + 1; }
-      else if (roll < 0.8) {
-        reward.weapon = this.rng.pick(WEAPON_IDS.filter((w) => WEAPONS[w].ammo > 0 && w !== 'NUKE'));
-        if (t.ammo[reward.weapon] >= 0) t.ammo[reward.weapon]++;
-      } else { reward.hp = Math.min(150, t.maxHp - t.hp); t.hp += reward.hp; }
-      this.send(now, { type: 'crate:pickup', id: c.id, tankId: t.id, reward });
-      if (reward.hp) this.send(now, { type: 'tank:heal', tankId: t.id, amount: reward.hp, hp: t.hp });
+      const left = (w: WeaponId) => t.ammo[w] / WEAPONS[w].ammo;
+      const weapons = this.rng.shuffle(TANKS[t.type].shells.filter((w) => t.ammo[w] >= 0 && w !== 'NUKE')).sort((a, b) => left(a) - left(b)).slice(0, 2);
+      for (const w of weapons) t.ammo[w]++;
+      this.send(now, { type: 'crate:pickup', id: c.id, tankId: t.id, weapons });
     }
   }
 
@@ -441,7 +461,7 @@ export class Match implements World {
       case 'WIND_STOP': this.env.wind = 0; ev.wind = 0; break;
       case 'FUEL': t.fuel += 80; ev.fuel = t.fuel; break;
       case 'AMMO': {
-        const used = WEAPON_IDS.filter((w) => WEAPONS[w].ammo > 0 && t.ammo[w] >= 0 && t.ammo[w] < WEAPONS[w].ammo && w !== 'NUKE');
+        const used = TANKS[t.type].shells.filter((w) => t.ammo[w] >= 0 && t.ammo[w] < WEAPONS[w].ammo && w !== 'NUKE');
         if (!used.length) return fail('BAD_TARGET');
         for (const w of used.slice(0, 3)) t.ammo[w]++;
         ev.ammo = { ...t.ammo };

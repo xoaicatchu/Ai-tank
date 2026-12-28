@@ -1,19 +1,31 @@
 # Báo cáo test
 
-Ngày chạy: 27/12/2026. Mọi con số dưới đây lấy từ lượt chạy thật trên máy cloud Linux, không GPU, Chromium dựng hình bằng phần mềm (SwiftShader).
+Ngày chạy: 28/12/2026. Mọi con số dưới đây lấy từ lượt chạy thật trên máy cloud Linux, không GPU, Chromium dựng hình bằng phần mềm (SwiftShader).
 
 ## Kết quả trên bản cuối
 
 | Nhóm | Lệnh | Kết quả |
 |---|---|---|
-| Vật lý, địa hình | `npx vitest run packages/physics` | 20/20 đạt |
-| Luật trận, vũ khí, AI, cân bằng | `npx vitest run packages/game-engine` | 67/67 đạt |
-| Server tích hợp, lưu trong bộ nhớ | `npx vitest run apps/server` | 20/20 đạt |
+| Vật lý, luật trận, đạn và tiếp tế, AI, server (lưu trong bộ nhớ) | `npx vitest run` | 121/121 đạt |
 | Kiểu dữ liệu | `pnpm typecheck`, `npx tsc -p e2e --noEmit` | sạch |
-| PvP online đủ một trận, 2 trình duyệt | `npx playwright test pvp` | đạt, 5 phát bắn, 3 vòng, 56 giây (sau khi thay đồ họa 3D) |
-| Đủ 15 vũ khí bắn trên trình duyệt | `npx playwright test weapons` | 3/3 phần đạt |
+| PvP online đủ một trận, 2 trình duyệt | `npx playwright test pvp` | đạt, 5 phát bắn, 3 vòng, 59 giây |
+| Đủ 15 vũ khí bắn trên trình duyệt, mỗi loại từ một xe có mang nó | `npx playwright test weapons` | 3/3 phần đạt |
 | Giao diện 1920x1080, 1366x768, 844x390, 932x430 | `npx playwright test screens` | 4/4 đạt, ảnh ở `docs/screenshots/` |
-| Rò rỉ bộ nhớ khi chơi nhiều trận | `npx playwright test leak` | đạt, heap 9,6 → 10,1 → 10,5 MB; listener 189 → 192 → 195 |
+| Rò rỉ bộ nhớ khi chơi nhiều trận | `npx playwright test leak` | đạt, heap 9,4 → 9,9 → 10,3 MB; listener 190 → 193 → 196 |
+
+## Độ nặng trước và sau khi bỏ hình dựng 3D
+
+Đo trên bản một file, màn 844x390, mỗi số là khoảng của nhiều lần chạy. "Máy yếu" là CPU bị làm chậm 4 lần.
+
+| | Trước | Sau |
+|---|---|---|
+| Ảnh trong game | 3,2 MB | 0,9 MB |
+| Trang chơi thử | 6,33 MB | 3,24 MB |
+| Mở tới màn chính | 1,1–1,6 giây | 0,5 giây |
+| Mở tới màn chính, máy yếu | 2,7–2,9 giây | 1,3–1,7 giây |
+| Bấm vào trận tới lúc chơi được, máy yếu | 3,0–3,2 giây | 2,1–2,6 giây |
+
+FPS gần như không đổi trên máy test (dựng hình bằng CPU nên không đại diện cho máy có GPU).
 
 Test PvP gồm: tạo phòng, vào bằng link, sẵn sàng, bắn luân phiên, tải lại trang giữa trận, kết quả, xem lại, đấu lại.
 

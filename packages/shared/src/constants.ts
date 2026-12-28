@@ -1,4 +1,4 @@
-export const ENGINE_VERSION = '1.2.0';
+export const ENGINE_VERSION = '1.3.0';
 
 export type Lang = 'vi' | 'en';
 export type LText = Record<Lang, string>;
@@ -26,6 +26,9 @@ export const OUT_OF_BOUNDS = 700;
 
 /** Own turns to wait before the glider can be used again */
 export const FLY_COOLDOWN = 2;
+
+/** The supply plane comes back every this many rounds */
+export const SUPPLY_EVERY = 2;
 
 export const TURN_SECONDS = 25;
 export const MAX_ROUNDS = 40;

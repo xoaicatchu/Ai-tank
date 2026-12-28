@@ -42,12 +42,12 @@ export class Fx {
     Object.assign(f, { age: 0, life, s0: (size * 2) / w, s1: (size * 2 * grow) / w, a: alpha * this.o.flash, active: true });
     f.img.setScale(f.s0).setAlpha(f.a);
   }
-  /** The rendered fireball: burns, turns to smoke and drifts away. */
+  /** The drawn blast: burns, turns to smoke and drifts away. */
   boom(x: number, y: number, r: number, life = 1, delay = 0, tint = 0xffffff) {
     let b = this.booms.find((q) => !q.img.visible && q.delay <= 0);
     if (!b) { b = { img: this.scene.add.image(0, 0, 'fx').setDepth(11) } as Boom; this.booms.push(b); }
     b.img.setFrame('boom-0').setPosition(x, y).setTint(tint).setRotation(R(-0.5, 0.5)).setFlipX(Math.random() < 0.5).setVisible(false).setAlpha(1);
-    Object.assign(b, { age: 0, life, s: (r * 2.9) / 192, delay: Math.max(delay, 0.0001), rise: r * 0.35 });
+    Object.assign(b, { age: 0, life, s: (r * 2.9) / 160, delay: Math.max(delay, 0.0001), rise: r * 0.35 });
   }
   ring(x: number, y: number, size: number, color: number, life = 0.45, alpha = 0.8) { this.flash(x, y, size * 0.15, color, life, alpha, 'fx-ring', 6.7); }
   private smoke(x: number, y: number, r: number, k: number, c0: number, c1: number, life = 2.2, up = 46, a0 = 0.7) {

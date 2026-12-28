@@ -127,8 +127,10 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
     if (!farFromSpawn(x + 40, 190)) continue;
     const base = Math.max(...Array.from({ length: n }, (_, k) => top[Math.floor(x + k * 38)]));
     const h = rng.range(70, 120);
-    for (let k = 0; k < n; k++) block(x + k * 38, base - h * rng.range(0.5, 1), 13, h + 30);
-    if (rng.chance(0.7)) block(x - 8, base - h - 12, (n - 1) * 38 + 29, 14);
+    // columns stand in their own ground; under a lintel they all reach it
+    const lintel = rng.chance(0.7);
+    for (let k = 0; k < n; k++) { const cx = x + k * 38, y = base - h * (lintel ? 1 : rng.range(0.5, 1)); block(cx, y, 13, top[Math.floor(cx)] + 22 - y); }
+    if (lintel) block(x - 8, base - h - 12, (n - 1) * 38 + 29, 14);
   }
   if (has('buildings')) for (let i = 0; i < 9; i++) {
     const x = rng.range(130, width - 220), w = rng.range(64, 104);

@@ -1,4 +1,4 @@
-import { TANK_HIT_RADIUS, TANKS, WEAPON_IDS, WEAPONS, type BotLevel, type WeaponDefinition, type WeaponId } from '@tl/shared';
+import { TANK_HIT_RADIUS, TANKS, WEAPONS, type BotLevel, type WeaponDefinition, type WeaponId } from '@tl/shared';
 import { clamp, moveStep, previewShot, Rng, tankCircle, type Mover } from '@tl/physics';
 import type { Intent, TankState } from '@tl/protocol';
 import type { Match } from './match';
@@ -123,7 +123,7 @@ export class AiBrain {
     }
 
     // --- candidate weapons
-    const usable = WEAPON_IDS.filter((w) => !m.weaponError(me, w));
+    const usable = TANKS[me.type].shells.filter((w) => !m.weaponError(me, w));
     const special = rng.shuffle(usable.filter((w) => w !== 'STANDARD')).slice(0, this.level === 'easy' ? (rng.chance(0.3) ? 1 : 0) : lv.weapons);
     let at: Shooter = me;
     let best = this.solve(m, me, at, WEAPONS.STANDARD, foes);
@@ -148,6 +148,17 @@ export class AiBrain {
         at = pick.at;
         best = this.solve(m, me, at, WEAPONS.STANDARD, foes);
       }
+    }
+    // --- fetch a supply crate that lies within reach, unless the walk ruins the shot
+    if (lv.moves && !frozen && at === me) for (const c of [...m.crates].sort((a, b) => Math.abs(a.x - me.x) - Math.abs(b.x - me.x))) {
+      const mv: Mover = { x: me.x, y: me.y, tilt: me.tilt, fuel: me.fuel }, dir = c.x > me.x ? 1 : -1;
+      let n = 0, res = 'ok';
+      while (res === 'ok' && n < 200 && Math.abs(mv.x - c.x) > 18) { res = moveStep(m.terrain, mv, dir, TANKS[me.type].fuelPerPx); n++; }
+      if (!n || Math.abs(mv.x - c.x) > 18 || Math.abs(mv.y - c.y) > 30) continue;
+      const sol = this.solve(m, me, mv, WEAPONS.STANDARD, foes);
+      if (!sol || sol.miss > 60 || sol.score < (best?.score ?? 0) - 40) continue;
+      for (let left = n; left > 0; left -= 12) steps.push({ delay: (12 / TANKS[me.type].speed) * 1000, intent: { type: 'MOVE', direction: dir, steps: Math.min(12, left) } as never });
+      at = mv; best = sol; break;
     }
     for (const id of special) {
       const s = this.solve(m, me, at, WEAPONS[id], foes);

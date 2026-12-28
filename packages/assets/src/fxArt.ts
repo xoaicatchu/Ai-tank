@@ -3,23 +3,17 @@ export interface TexDef { key: string; w: number; h: number; draw: (c: Ctx) => v
 
 const soft = (key: string, size: number, stops: [number, string][]): TexDef => ({ key, w: size, h: size, draw: (c) => { c.fillStyle = rgrad(c, size / 2, size / 2, size / 2, ...stops); c.fillRect(0, 0, size, size); } });
 
-/** Billowy puff built from many soft lobes; used for smoke, fire and dust. */
+/** A flat cartoon puff: round lobes in two tones with a clean edge; used for smoke, fire and dust. */
 const puff = (key: string, seed: number, lobes: number, light: number, dark: number, size = 96): TexDef => ({
   key, w: size, h: size, draw: (c) => {
-    const r = artRng(seed);
-    for (let i = 0; i < lobes; i++) {
-      const t = r() * 6.283, d = Math.sqrt(r()) * size * 0.24, x = size / 2 + Math.cos(t) * d, y = size / 2 + Math.sin(t) * d, q = size * (0.1 + r() * 0.13);
-      const v = Math.round(dark + (light - dark) * (0.5 - (y - size / 2) / size + (r() - 0.5) * 0.3));
-      c.fillStyle = rgrad(c, x, y, q, [0, css([v, v, v], 0.5)], [0.6, css([v, v, v], 0.26)], [1, css([v, v, v], 0)]);
-      c.fillRect(0, 0, size, size);
-    }
+    const r = artRng(seed), all = Array.from({ length: lobes }, (_, i) => { const t = (i / lobes) * 6.283 + r() * 0.5, d = i ? size * (0.15 + r() * 0.08) : 0; return [size / 2 + Math.cos(t) * d, size / 2 + Math.sin(t) * d, size * (i ? 0.13 + r() * 0.08 : 0.24)]; });
+    for (const [v, dx, dy, k] of [[dark, 0, 0, 1], [light, -size * 0.018, -size * 0.035, 0.84]]) { c.fillStyle = css([v, v, v], 1); for (const [x, y, q] of all) { c.beginPath(); c.arc(x + dx, y + dy, q * k, 0, 7); c.fill(); } }
   },
 });
-
 export const FX_TEXTURES: TexDef[] = [
   soft('fx-glow', 128, [[0, 'rgba(255,255,255,1)'], [0.18, 'rgba(255,255,255,.62)'], [0.5, 'rgba(255,255,255,.16)'], [1, 'rgba(255,255,255,0)']]),
   soft('fx-core', 64, [[0, 'rgba(255,255,255,1)'], [0.55, 'rgba(255,255,255,.95)'], [1, 'rgba(255,255,255,0)']]),
-  puff('fx-smoke1', 11, 46, 255, 150), puff('fx-smoke2', 27, 40, 245, 130), puff('fx-fire', 5, 38, 255, 205),
+  puff('fx-smoke1', 11, 8, 255, 205), puff('fx-smoke2', 27, 7, 250, 196), puff('fx-fire', 5, 7, 255, 225),
   { key: 'fx-ring', w: 256, h: 256, draw: (c) => { c.fillStyle = rgrad(c, 128, 128, 128, [0.72, 'rgba(255,255,255,0)'], [0.88, 'rgba(255,255,255,.55)'], [0.945, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']); c.fillRect(0, 0, 256, 256); } },
   { key: 'fx-spark', w: 48, h: 8, draw: (c) => { const g = c.createLinearGradient(0, 0, 48, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.8, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,.2)'); c.fillStyle = g; c.beginPath(); c.ellipse(24, 4, 24, 2.4, 0, 0, 7); c.fill(); } },
   ...[0, 1, 2].map((k): TexDef => ({ key: `fx-chunk${k}`, w: 18, h: 18, draw: (c) => { const r = artRng(k + 3), p: Pt[] = []; for (let i = 0; i < 7; i++) { const t = (i / 7) * 6.283, d = 4.5 + r() * 4; p.push([9 + Math.cos(t) * d, 9 + Math.sin(t) * d]); } path(c, p); c.fillStyle = '#d8d8d8'; c.fill(); c.save(); c.clip(); c.fillStyle = 'rgba(0,0,0,.42)'; c.fillRect(0, 10, 18, 9); c.restore(); } })),

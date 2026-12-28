@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { loadBattle } from './game/art';
 import { battle, startBattle, stopBattle } from './game/BattleScene';
 import type { Session } from './game/session';
 import { music } from './game/sound';
 import { useT } from './i18n';
 import { connect, rooms, setOnMatch } from './net/client';
 import { useApp, useHud } from './store';
-import { HangarScene } from './ui/Garage';
+import { MenuScene } from './ui/Garage';
 import { Hud } from './ui/Hud';
 import { Arsenal, Create, Garage, History, Home, Join, Leaderboard, Queue, Settings, Solo } from './ui/Menus';
 import { Result } from './ui/Result';
@@ -30,7 +31,7 @@ export function App() {
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { if (screen !== 'battle' && game) setGame(null); }, [screen, game]);
   return <>
-    {['arsenal', 'solo', 'create', 'join', 'leaderboard', 'history', 'settings'].includes(screen) && <HangarScene tank={false} />}
+    {['arsenal', 'solo', 'create', 'join', 'leaderboard', 'history', 'settings'].includes(screen) && <MenuScene tank={false} />}
     {screen === 'battle' && game ? <Battle key={game.key} session={game.session} play={(s) => setGame({ session: s, make: game.make, key: Date.now() })} again={game.make ? () => play(game.make!) : undefined} />
       : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home />}
     {room && !['room', 'battle'].includes(screen) && <button type="button" className="btn btn-fire absolute left-1/2 top-[calc(10px+var(--st))] z-20 -translate-x-1/2" onClick={() => go('room')}>{t('toRoom')} {room.code}</button>}
@@ -39,7 +40,7 @@ export function App() {
   </>;
 }
 function Battle({ session, play, again }: { session: Session; play: (s: Session) => void; again?: () => void }) {
-  const ref = useRef<HTMLDivElement>(null), ready = useHud((s) => s.ready), result = useHud((s) => s.result), { t } = useT();
-  useEffect(() => { let on = true; void Promise.all([document.fonts.load('800 20px "Exo 2"'), document.fonts.load('600 20px "Exo 2"')]).catch(() => {}).then(() => { if (on) startBattle(ref.current!, session, () => {}); }); return () => { on = false; stopBattle(); }; }, [session]);
-  return <div className="battle absolute inset-0"><div ref={ref} className="absolute inset-0" />{ready ? <Hud /> : <div className="stencil absolute inset-0 grid place-items-center text-2xl">{t('loading')}</div>}{result && <Result session={session} play={play} again={again} />}</div>;
+  const ref = useRef<HTMLDivElement>(null), ready = useHud((s) => s.ready), result = useHud((s) => s.result), [failed, setFailed] = useState(false), { t } = useT();
+  useEffect(() => { let on = true; const fonts = Promise.all([document.fonts.load('800 20px "Exo 2"'), document.fonts.load('600 20px "Exo 2"')]).catch(() => {}); if (failed) return; void Promise.all([loadBattle(session.snapshot().config.map), fonts]).then(() => { if (on) startBattle(ref.current!, session, () => {}); }, () => { if (on) setFailed(true); }); return () => { on = false; stopBattle(); }; }, [session, failed]);
+  return <div className="battle absolute inset-0"><div ref={ref} className="absolute inset-0" />{ready ? <Hud /> : <div className="stencil absolute inset-0 grid place-items-center text-2xl">{failed ? <button type="button" className="btn btn-fire" onClick={() => setFailed(false)}>{t('retry')}</button> : t('loading')}</div>}{result && <Result session={session} play={play} again={again} />}</div>;
 }

@@ -75,7 +75,7 @@ export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
     projectile: shell('shell'), behavior: ballistic, impact: [boom(275, 70, 40)],
   },
   HEAVY: {
-    id: 'HEAVY', damage: 420, ammo: 4, tags: [], colors: ['#ff8a3c', '#b32d0e'],
+    id: 'HEAVY', damage: 420, ammo: 3, tags: [], colors: ['#ff8a3c', '#b32d0e'],
     name: { vi: 'Pháo hạng nặng', en: 'Heavy shell' },
     desc: { vi: 'Đạn nặng, ít lệch gió, đào hố sâu.', en: 'Shrugs off wind and digs deep.' },
     projectile: shell('heavy', { radius: 7, windFactor: 0.35, speed: 0.95 }), behavior: ballistic, impact: [boom(420, 96, 62, 175)],
@@ -87,7 +87,7 @@ export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
     projectile: shell('dart', { radius: 3, windFactor: 1.15 }), behavior: ballistic, impact: [boom(150, 54, 27, 110)],
   },
   CLUSTER_BOMB: {
-    id: 'CLUSTER_BOMB', damage: 100, ammo: 3, tags: [], colors: ['#ffd166', '#e85d04'],
+    id: 'CLUSTER_BOMB', damage: 100, ammo: 2, tags: [], colors: ['#ffd166', '#e85d04'],
     name: { vi: 'Bom chùm', en: 'Cluster bomb' },
     desc: { vi: 'Tách thành 7 bom nhỏ ở đỉnh quỹ đạo.', en: 'Splits into 7 bomblets at its apex.' },
     projectile: shell('canister', { radius: 6, windFactor: 0.8 }),
@@ -95,7 +95,7 @@ export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
     impact: [boom(100, 52, 24, 80)],
   },
   NAPALM: {
-    id: 'NAPALM', damage: 200, ammo: 3, tags: ['fire'], colors: ['#ff7b00', '#d00000'],
+    id: 'NAPALM', damage: 200, ammo: 2, tags: ['fire'], colors: ['#ff7b00', '#d00000'],
     name: { vi: 'Đạn lửa', en: 'Napalm' },
     desc: { vi: 'Mặt đất cháy 3 vòng, 90 sát thương mỗi vòng.', en: 'Burns the ground for 3 rounds, 90 damage each.' },
     projectile: shell('napalm', { radius: 5, windFactor: 0.9 }), behavior: ballistic,
@@ -116,14 +116,14 @@ export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
     impact: [boom(200, 120, 14, 40), { type: 'arcs', radius: 170 }, { type: 'status', status: 'emp', turns: 2, radius: 170 }],
   },
   DRILL: {
-    id: 'DRILL', damage: 400, ammo: 3, tags: [], colors: ['#d6a56a', '#8d5524'],
+    id: 'DRILL', damage: 400, ammo: 2, tags: [], colors: ['#d6a56a', '#8d5524'],
     name: { vi: 'Đạn khoan', en: 'Drill bomb' },
     desc: { vi: 'Khoan xuyên đất rồi mới nổ, đánh mục tiêu sau núi.', en: 'Bores through rock, then detonates.' },
     projectile: shell('drill', { radius: 5, windFactor: 0.5 }),
     behavior: { type: 'drill', depth: 190, speed: 300, tunnel: 11 }, impact: [boom(400, 84, 50, 200)],
   },
   BOUNCE: {
-    id: 'BOUNCE', damage: 380, ammo: 3, tags: [], colors: ['#c1fba4', '#2ec4b6'],
+    id: 'BOUNCE', damage: 380, ammo: 2, tags: [], colors: ['#c1fba4', '#2ec4b6'],
     name: { vi: 'Đạn nảy', en: 'Bouncing bomb' },
     desc: { vi: 'Nảy tối đa 3 lần theo bề mặt địa hình.', en: 'Ricochets up to three times.' },
     projectile: shell('bounce', { radius: 6, windFactor: 0.8 }),

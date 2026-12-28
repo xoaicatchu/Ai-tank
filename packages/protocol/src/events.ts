@@ -46,7 +46,7 @@ export type EventBody =
   | { type: 'crate:drop'; crate: CrateState; path: number[]; dt: number }
   | { type: 'crate:fall'; id: number; y: number }
   | { type: 'crate:destroy'; id: number; x: number; y: number }
-  | { type: 'crate:pickup'; id: number; tankId: string; reward?: { item?: ItemId; weapon?: WeaponId; hp?: number } }
+  | { type: 'crate:pickup'; id: number; tankId: string; /** one more round of each; only the owner sees it */ weapons?: WeaponId[] }
   | { type: 'player:connection'; tankId: string; connected: boolean; graceUntil?: number }
   | { type: 'practice:env'; wind: number; gravity: number }
   | { type: 'match:end'; result: MatchResult };

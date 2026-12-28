@@ -2,6 +2,7 @@ import type { LText } from '@tl/shared';
 import { usePrefs } from './store';
 const D = {
   quick: ['Chơi nhanh', 'Quick match'], ranked: ['Đấu xếp hạng', 'Ranked match'], create: ['Tạo phòng', 'Create room'], join: ['Vào phòng', 'Join room'], solo: ['Chơi với máy', 'Play vs AI'],
+  retry: ['Tải lại', 'Try again'], supply: ['Máy bay đang thả thêm đạn!', 'Supply plane: ammo incoming!'], shells: ['Đạn mang theo', 'Shells carried'], usedBy: ['Xe dùng', 'Used by'],
   practice: ['Luyện tập', 'Practice'], local: ['Hai người một máy', 'Two on one device'], garage: ['Gara xe tăng', 'Tank garage'], arsenal: ['Kho vũ khí', 'Arsenal'], leaderboard: ['Bảng xếp hạng', 'Leaderboard'],
   history: ['Lịch sử trận đấu', 'Match history'], settings: ['Cài đặt', 'Settings'], back: ['Quay lại', 'Back'], home: ['Về sảnh', 'Back to lobby'], toRoom: ['Về phòng', 'Back to room'],
   start: ['Bắt đầu', 'Start'], ready: ['Sẵn sàng', 'Ready'], unready: ['Hủy sẵn sàng', 'Not ready'], leave: ['Rời phòng', 'Leave room'], copyLink: ['Chép link mời', 'Copy invite link'], copied: ['Đã chép link mời', 'Invite link copied'],

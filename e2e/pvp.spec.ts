@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { WEAPONS } from '@tl/shared';
 import { Client } from './driver';
 
 const shots = 'docs/screenshots'; mkdirSync(shots, { recursive: true });
@@ -24,7 +25,7 @@ test('two people play a complete online match', async ({ browser }) => {
     if (a.over) break;
     const me = a.turn!.tankId === a.you ? a : b, foe = me === a ? b : a, turn = me.turn!.turnId;
     await expect(me.page.locator('.fire')).toBeEnabled({ timeout: 12_000 }); await expect(foe.page.locator('.fire')).toBeDisabled();
-    const ammo = (left[me.you] ??= { HEAVY: 4, BOUNCE: 0, DRILL: 0, STANDARD: 1e9 }), [weapon, label] = plan.find(([w]) => ammo[w] > 0)!; ammo[weapon]--;
+    const ammo = (left[me.you] ??= { HEAVY: WEAPONS.HEAVY.ammo, BOUNCE: 0, DRILL: 0, STANDARD: 1e9 }), [weapon, label] = plan.find(([w]) => ammo[w] > 0)!; ammo[weapon]--;
     await me.aimAndFire(foe.you, weapon, label); turns++;
     await expect.poll(() => foe.events.some((e) => e.type === 'weapon:fire' && e.seq > foe.turn!.seq) || foe.turn!.turnId > turn || !!foe.over, { timeout: 8000 }).toBe(true);
     if (turns === 1) { await me.page.waitForTimeout(900); await foe.page.screenshot({ path: `${shots}/pvp-flight-${foe === a ? '1366x768' : '844x390'}.png` }); }

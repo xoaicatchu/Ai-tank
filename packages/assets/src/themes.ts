@@ -12,7 +12,7 @@ export const THEMES: Record<MapId, SceneTheme> = {
   GREEN_VALLEY: {
     sky: [[0, '#1f6fc4'], [0.4, '#5aa6e2'], [0.75, '#aed6f0'], [1, '#d9ecf2']], light: '#fff4cf',
     terrain: { soil: '#8a6038', rock: '#4a3220', burn: '#1d1410' },
-    cloud: { tint: '#ffffff', alpha: 0.95, count: 9 }, hazard: { top: '#3f8fb0', deep: '#0b3247', glow: '#c9ecf6', alpha: 0.84 }, weather: 'pollen', props: ['tree', 'bush', 'rock', 'grass', 'flag'],
+    cloud: { tint: '#ffffff', alpha: 0.95, count: 9 }, hazard: { top: '#3f8fb0', deep: '#0b3247', glow: '#c9ecf6', alpha: 0.84 }, weather: 'pollen', props: ['tree', 'bush', 'rock', 'flag'],
   },
   DESERT_WAR: {
     sky: [[0, '#3f7fb0'], [0.35, '#a9bfb8'], [0.65, '#f3cf97'], [1, '#fbdca6']], light: '#ffd98a',

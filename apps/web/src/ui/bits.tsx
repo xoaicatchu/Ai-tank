@@ -1,8 +1,8 @@
 import { ITEM_PATHS, SKILL_PATHS } from '@tl/assets';
 import type { ItemId, MapId, SkillId, TankTypeId, WeaponId } from '@tl/shared';
 import { WEAPONS } from '@tl/shared';
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { art, paintMap, sheet, tankPart } from '../game/art';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { art, loadMap, mapReady, paintMap, sheet, wholeTank } from '../game/art';
 import { click } from '../game/sound';
 import { useT } from '../i18n';
 import { useApp, type Screen } from '../store';
@@ -30,7 +30,7 @@ export function Paint({ w, h, draw, deps, className }: { w: number; h: number; d
 }
 /** Draws a large picture small in halving steps, so that thin parts such as aerials survive. */
 function shrink(src: CanvasImageSource, sw: number, sh: number, w: number) { while (sw > w * 2) { const from = src, a = sw, b = sh; sw = Math.ceil(sw / 2); sh = Math.ceil(sh / 2); const to = sheet(sw, sh, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(from, 0, 0, a, b, 0, 0, sw, sh); }); src = to; } return src; }
-export const TankPic = ({ type, paint, w, flip, className }: { type: TankTypeId; paint: string; w: number; flip?: boolean; className?: string }) => <Paint w={w} h={w * 0.62} className={className} deps={[type, paint, w, flip]} draw={(c) => { const im = tankPart(type, 'hero', paint), W = w * 1.02, H = (W * im.height) / im.width; if (flip) { c.translate(w, 0); c.scale(-1, 1); } c.imageSmoothingQuality = 'high'; c.drawImage(shrink(im, im.width, im.height, W * 3), -w * 0.01, w * 0.62 - H + H * 0.03, W, H); }} />;
+export const TankPic = ({ type, paint, w, flip, className }: { type: TankTypeId; paint: string; w: number; flip?: boolean; className?: string }) => <Paint w={w} h={w * 0.62} className={className} deps={[type, paint, w, flip]} draw={(c) => { const im = wholeTank(type, paint), W = w, H = (W * im.height) / im.width; if (flip) { c.translate(w, 0); c.scale(-1, 1); } c.imageSmoothingQuality = 'high'; c.drawImage(shrink(im, im.width, im.height, W * 3), 0, (w * 0.62 - H) / 2, W, H); }} />;
 export const ShellPic = ({ id, w, className }: { id: WeaponId; w: number; className?: string }) => <Paint w={w} h={w * 0.7} className={className} deps={[id, w]} draw={(c) => { const v = WEAPONS[id].projectile.visual, im = art(`shell-${v}`), k = (w / (v === 'nuke' ? 135 : v === 'heavy' || v === 'drill' ? 112 : 96)); c.translate(w / 2, w * 0.35); c.rotate(-0.35); c.scale(k, k); c.imageSmoothingQuality = 'high'; c.drawImage(im, -im.width / 2, -im.height / 2); }} />;
 
 export function Page({ title, children, back = 'home', wide, map }: { map?: MapId | 'RANDOM'; title: string; children: ReactNode; back?: Screen; wide?: boolean }) {
@@ -44,13 +44,16 @@ export const Choice = <T extends string | number>({ value, options, onChange, di
 export const Toggle = ({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (v: boolean) => void; disabled?: boolean }) => <button type="button" role="switch" aria-checked={on} disabled={disabled} onClick={() => { click(); onChange(!on); }} className="flex min-h-10 items-center gap-2.5 text-left font-semibold disabled:opacity-70"><span className={`relative h-7 w-12 flex-none rounded-full transition-colors ${on ? 'bg-[#5fd03a]' : 'bg-[#070d1a]'}`} style={{ boxShadow: 'inset 0 0 0 1px #070d1a' }}><span className={`absolute top-[3px] h-[22px] w-[22px] rounded-full bg-chalk transition-[left] ${on ? 'left-[23px]' : 'left-[3px]'}`} /></span>{label}</button>;
 export const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="grid items-center gap-x-4 gap-y-1 py-1.5 grid-cols-[96px_1fr] sm:grid-cols-[170px_1fr]"><div className="font-semibold text-steel">{label}</div><div>{children}</div></div>;
 
+/** True once the scenery of this map is here; starts fetching it when it is not. */
+export function useMap(id: MapId) { const [, set] = useState(0), ok = mapReady(id); useEffect(() => { let on = true; if (!mapReady(id)) void loadMap(id).then(() => { if (on) set((n) => n + 1); }, () => {}); return () => { on = false; }; }, [id]); return ok; }
+
 /** The selected battlefield painted full screen behind a menu. */
 export function MapWall({ id }: { id: MapId }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const ref = useRef<HTMLCanvasElement>(null), ok = useMap(id);
   useEffect(() => {
-    const cv = ref.current!, w = (cv.width = 1280), h = (cv.height = Math.round((1280 * window.innerHeight) / window.innerWidth)), c = cv.getContext('2d')!;
+    if (!ok) return; const cv = ref.current!, w = (cv.width = 1280), h = (cv.height = Math.round((1280 * window.innerHeight) / window.innerWidth)), c = cv.getContext('2d')!;
     paintMap(c, id, w, h);
     const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(8,14,28,.82)'); g.addColorStop(0.5, 'rgba(8,14,28,.6)'); g.addColorStop(1, 'rgba(8,14,28,.25)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
-  }, [id]);
+  }, [id, ok]);
   return <canvas ref={ref} aria-hidden className="absolute inset-0 h-full w-full" />;
 }

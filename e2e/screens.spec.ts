@@ -7,8 +7,9 @@ const sizes = [[1920, 1080], [1366, 768], [844, 390], [932, 430]] as const;
 
 /** Every HUD block inside the screen, none on top of another, page not scrolled, big enough to touch. */
 async function layout(page: Page) {
+  // the row above the shells is see-through between its two labels, so those are measured one by one
   const r = await page.evaluate(() => {
-    const W = innerWidth, H = innerHeight, box = Array.from(document.querySelectorAll<HTMLElement>('.hud-tl,.hud-tc,.hud-tr,.hud-bl,.hud-bc,.hud-br>*')).filter((e) => !e.closest('.away')).map((e) => { const b = e.getBoundingClientRect(); return { n: e.className.split(' ')[0] || e.parentElement!.className.split(' ')[0], l: b.left, t: b.top, r: b.right, b: b.bottom }; }), bad: string[] = [];
+    const W = innerWidth, H = innerHeight, box = Array.from(document.querySelectorAll<HTMLElement>('.hud-tl,.hud-tc,.hud-tr,.hud-bl,.hud-bc>:first-child>*,.hud-bc>:not(:first-child),.hud-br>*')).filter((e) => !e.closest('.away')).map((e) => { const b = e.getBoundingClientRect(); return { n: e.className.split(' ')[0] || e.parentElement!.className.split(' ')[0], l: b.left, t: b.top, r: b.right, b: b.bottom }; }), bad: string[] = [];
     for (const a of box) if (a.l < -1 || a.t < -1 || a.r > W + 1 || a.b > H + 1) bad.push(`${a.n} leaves the screen`);
     box.forEach((a, i) => box.slice(i + 1).forEach((c) => { if (a.l < c.r - 1 && c.l < a.r - 1 && a.t < c.b - 1 && c.t < a.b - 1) bad.push(`${a.n} overlaps ${c.n}`); }));
     const fire = document.querySelector('.fire')!.getBoundingClientRect(), pad = document.querySelector('.pad')!.getBoundingClientRect(), cv = document.querySelector('canvas')!.getBoundingClientRect();

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as PE } from 'react';
-import { HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, TEAM_COLORS, WEAPON_IDS, WEAPONS, type ItemId } from '@tl/shared';
+import { HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, TEAM_COLORS, WEAPONS, type ItemId } from '@tl/shared';
 import { battle } from '../game/BattleScene';
 import { click } from '../game/sound';
 import { useT } from '../i18n';
@@ -25,17 +25,23 @@ function Status({ t }: { t: HudTank }) {
   const { t: tr } = useT();
   return <span className="flex gap-1">{t.shield > 0 && <span className="num flex items-center gap-0.5 text-xs font-bold text-volt" title={tr('shield')}><ItemIcon id="SHIELD" className="h-3.5 w-3.5 fill-current" />{t.shield}</span>}{t.statuses.map((s) => { const c = 'h-4 w-4 fill-current '; return s.kind === 'frozen' ? <Icon key="f" n="frozen" className={`${c}text-[#8be4fb]`} /> : s.kind === 'emp' ? <Icon key="e" n="emp" className={`${c}text-[#7dd3fc]`} /> : s.kind === 'cloak' ? <SkillIcon key="c" id="CLOAK" className={`${c}text-[#c4b5fd]`} /> : s.kind === 'double' ? <ItemIcon key="d" id="DOUBLE" className={`${c}text-[#f87171]`} /> : s.kind === 'vision' ? <ItemIcon key="v" id="VISION" className={`${c}text-volt`} /> : <SkillIcon key="b" id="OVERDRIVE" className={`${c}text-amber`} />; })}</span>;
 }
-function Card({ t, me, right }: { t: HudTank; me?: boolean; right?: boolean }) {
-  const w = me ? (small() ? 58 : 74) : 46, q = t.hp / t.maxHp, { t: tr } = useT();
-  return <div className={`cut panel flex items-center gap-2 px-2 py-1 ${right ? 'flex-row-reverse text-right' : ''} ${t.alive ? '' : 'opacity-45 grayscale'}`} style={{ borderColor: TEAM_COLORS[t.team % 8] }}>
-    <TankPic type={t.type} paint={t.paint} w={w} flip={right} />
-    <div className={me ? 'w-[128px] sm:w-[168px]' : 'w-[92px] sm:w-[124px]'}>
-      <div className={`flex items-center justify-between gap-1 ${right ? 'flex-row-reverse' : ''}`}><b className="truncate text-sm leading-tight">{t.name}</b><Status t={t} /></div>
-      <div className={`hp mt-1 ${me ? 'hp-me' : ''} ${q > 0 && q <= 0.25 ? 'hp-low' : ''}`} role="meter" aria-label={tr('hp')} aria-valuenow={t.hp} aria-valuemin={0} aria-valuemax={t.maxHp} style={{ ['--k' as string]: q > 0.5 ? '#35c46a' : q > 0.25 ? '#f59e0b' : '#e5314b', ['--n' as string]: `${(HP_NOTCH / t.maxHp) * 100}%` }}><i className="lost" style={{ width: `${q * 100}%` }} /><i style={{ width: `${q * 100}%` }} /><b className="num">{t.hp}</b></div>
-      <div className={`num mt-0.5 flex justify-between text-xs font-semibold text-steel ${right ? 'flex-row-reverse' : ''}`}>{me ? <span className="flex items-center gap-0.5" title={tr('armor')}><ItemIcon id="SHIELD" className="h-3 w-3 fill-current" />{Math.round(TANKS[t.type].armor * 100)}%</span> : !t.connected ? <span className="text-alarm">{tr('left')}</span> : null}</div>
+const hpColor = (q: number) => (q > 0.5 ? '#3ddc5b' : q > 0.25 ? '#ffb52e' : '#ff3b4e');
+/** One side of the duel: portrait at the edge of the screen, a long bar that empties away from it, and the numbers. */
+function Side({ t, right, turn }: { t: HudTank; right?: boolean; turn: boolean }) {
+  const q = t.hp / t.maxHp, { t: tr } = useT();
+  return <div className={`side ${right ? 'side-r' : ''} ${t.alive ? '' : 'opacity-50 grayscale'}`} style={{ ['--t' as string]: TEAM_COLORS[t.team % 8] }}>
+    <div className={`side-face ${turn ? 'on' : ''}`}><TankPic type={t.type} paint={t.paint} w={small() ? 48 : 66} flip={right} /></div>
+    <div className="side-main">
+      <div className="side-name"><b className="truncate">{t.name}</b><Status t={t} />{!t.connected && <span className="text-xs font-bold text-alarm">{tr('left')}</span>}</div>
+      <div className={`life ${q > 0 && q <= 0.25 ? 'life-low' : ''}`} role="meter" aria-label={`${tr('hp')} ${t.name}`} aria-valuenow={t.hp} aria-valuemin={0} aria-valuemax={t.maxHp} style={{ ['--k' as string]: hpColor(q), ['--n' as string]: `${(HP_NOTCH / t.maxHp) * 100}%` }}>
+        <i className="lost" style={{ width: `${q * 100}%` }} /><i style={{ width: `${q * 100}%` }} />{t.shield > 0 && <i className="guard" style={{ width: `${Math.min(1, t.shield / t.maxHp) * 100}%` }} />}
+        <span className="num">{t.hp}<small>/{t.maxHp}</small></span>
+      </div>
     </div>
   </div>;
 }
+/** The rest of a team, or the other rivals: name and a thin bar each. */
+const Mates = ({ list, right, current }: { list: HudTank[]; right?: boolean; current: string | null }) => list.length ? <div className={`mates ${right ? 'mates-r' : ''}`}>{list.map((k) => <div key={k.id} className={`mate ${k.alive ? '' : 'opacity-40 grayscale'} ${k.id === current ? 'on' : ''}`} style={{ ['--t' as string]: TEAM_COLORS[k.team % 8], ['--k' as string]: hpColor(k.hp / k.maxHp) }}><span className="truncate">{k.name}</span><span className="mate-bar"><i style={{ width: `${(k.hp / k.maxHp) * 100}%` }} /></span></div>)}</div> : null;
 
 /** Direction and strength at a glance: one still arrow that grows with the wind, and the number. */
 function Wind() {
@@ -48,35 +54,36 @@ function Wind() {
 function TopCenter() {
   const { round, left, current, tanks, endsAt, config, myTurn } = useHud(), { t } = useT(), cur = tanks.find((k) => k.id === current), low = left <= 5 && !!endsAt;
   return <div className="hud-tc flex flex-col items-center">
-    <div className="cut panel flex items-stretch overflow-hidden" style={{ ['--c' as string]: '20px' }}>
-      <div className="grid place-items-center px-3 text-center leading-none"><span className="text-xs font-semibold text-steel">{t('round')}</span><span className="num stencil text-lg">{round}</span></div>
+    <div className="clock">
+      <div className="clock-l"><span>{t('round')}</span><b className="num">{round}</b></div>
+      <div className={`clock-c ${low ? 'low' : ''}`}><span className={`num ${low ? 'pulse' : ''}`}>{config?.turnSeconds ? (endsAt ? Math.ceil(left) : '--') : '∞'}</span></div>
       <Wind />
-      <div className={`grid w-[58px] place-items-center ${low ? 'bg-[#e0394b]' : 'bg-[#070d1a]'}`}><span className={`num stencil text-2xl leading-none ${low ? 'pulse text-alarm' : 'text-amber'}`}>{config?.turnSeconds ? (endsAt ? Math.ceil(left) : '--') : '∞'}</span></div>
     </div>
     {cur && <div className={`cut mt-1 px-4 py-0.5 text-sm font-bold ${myTurn ? 'btn-fire border-2' : 'panel'}`}>{myTurn && useHud.getState().mine.length === 1 ? t('yourTurn') : `${t('turnOf')} ${cur.name}`}</div>}
   </div>;
 }
 
+/** The long ruler every artillery player knows: hold to fill it, let go to fire. The flag marks the last shot. */
 function PowerBar() {
   const { power, last, myTurn, charging } = useHud(), { t } = useT(), ref = useRef<HTMLDivElement>(null), pid = useRef<number | null>(null);
   const set = (e: PE) => { const r = ref.current!.getBoundingClientRect(); battle()?.setPower(((e.clientX - r.left) / r.width) * 100); };
-  return <div className="flex items-center gap-2">
-    <div ref={ref} data-hit role="slider" aria-label={t('power')} aria-valuenow={power} aria-valuemin={0} aria-valuemax={100} tabIndex={0} className="power relative h-8 flex-1 touch-none overflow-hidden" style={{ cursor: 'ew-resize' }}
+  return <div className={`force ${charging ? 'charging' : ''}`}>
+    <span className="force-name">{t('power')}</span>
+    <div ref={ref} data-hit role="slider" aria-label={t('power')} aria-valuenow={power} aria-valuemin={0} aria-valuemax={100} tabIndex={0} className="force-hit"
       onKeyDown={(e) => { if (e.code === 'PageUp') battle()?.setPower(power + 1); if (e.code === 'PageDown') battle()?.setPower(power - 1); }}
       onPointerDown={(e) => { if (!myTurn || charging) return; pid.current = e.pointerId; cap(e); usePrefs.getState().set({ fireMode: 'drag' }); set(e); }} onPointerMove={(e) => pid.current === e.pointerId && set(e)} onPointerUp={() => (pid.current = null)} onPointerCancel={() => (pid.current = null)}>
-      <div className="absolute inset-0"><div className="h-full" style={{ width: '100%', clipPath: `inset(0 ${100 - power}% 0 0)`, background: 'linear-gradient(180deg,#ffffff66,transparent 40%,#0004), linear-gradient(90deg,#34d058 0%,#9be15d 25%,#ffd93b 48%,#ff9a1f 70%,#f3352f 95%)' }} /></div>
-      {Array.from({ length: 19 }, (_, i) => (i + 1) * 5).map((v) => <span key={v} className="absolute bottom-0 w-px bg-white/60" style={{ left: `${v}%`, height: v % 25 === 0 ? '70%' : v % 10 === 0 ? '42%' : '24%' }} />)}
-      {[25, 50, 75].map((v) => <span key={v} className="num absolute top-[3px] text-xs font-bold text-white/90 [text-shadow:0_1px_2px_#000]" style={{ left: `calc(${v}% + 4px)` }}>{v}</span>)}
-      {last && <span className="absolute -top-0 bottom-0 w-[3px] bg-amber shadow-[0_0_0_1px_#2a1502]" title={t('lastShot')} style={{ left: `calc(${last.power}% - 1px)` }}><i className="absolute -left-[5px] top-0 border-x-[6px] border-t-[8px] border-x-transparent border-t-amber" /></span>}
-      <span className="absolute bottom-0 top-0 w-[3px] bg-white" style={{ left: `calc(${power}% - 1px)` }} />
+      <div className="force-scale">{[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((v) => <span key={v} className="num" style={{ left: `${v}%` }}>{v}</span>)}</div>
+      <div className="force-track"><i style={{ clipPath: `inset(0 ${100 - power}% 0 0)` }} /><u /></div>
+      {last && <span className="force-last" title={t('lastShot')} style={{ left: `${last.power}%` }}><svg viewBox="0 0 16 12" aria-hidden><path d="M1.500 0h13q2 0 1 1.800L9.200 11q-1.200 1.500-2.400 0L.5 1.800Q-.5 0 1.500 0Z" /></svg></span>}
+      <span className="force-now" style={{ left: `${power}%` }} />
     </div>
-    <span className="num stencil w-[58px] text-right text-xl leading-none">{power.toFixed(charging ? 0 : 1)}<span className="text-sm">%</span></span>
+    <span className="force-num num">{power.toFixed(charging ? 0 : 1)}</span>
   </div>;
 }
-function Shells() {
-  const { weapon, ammo, round, config, myTurn } = useHud(), { l, t } = useT(), box = useRef<HTMLDivElement>(null);
-  useEffect(() => { const b = box.current, on = b?.querySelector<HTMLElement>('[data-on="true"]'); if (!b || !on) return; const l = on.offsetLeft - b.offsetLeft; if (l < b.scrollLeft) b.scrollLeft = l - 6; else if (l + on.offsetWidth > b.scrollLeft + b.clientWidth) b.scrollLeft = l + on.offsetWidth - b.clientWidth + 6; }, [weapon]);
-  return <div className="cut panel min-w-0"><div ref={box} data-scroll="x" data-hit className="shells flex gap-1 overflow-x-auto p-1" onWheel={(e) => { box.current!.scrollLeft += e.deltaY + e.deltaX; }}>{WEAPON_IDS.map((id, i) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className={`btn shell-btn ${id === weapon ? 'btn-on' : ''}`} onClick={() => { click(); if (myTurn) battle()?.select(id); }}><ShellPic id={id} w={small() ? 36 : 38} /><span className="num absolute bottom-0 right-1 text-xs font-bold">{lock ? `${t('round')} ${w.unlockRound}` : n < 0 ? '∞' : n}</span></button>; })}</div></div>;
+/** Only the shells this tank carries, with the rounds that are left. */
+function Shells({ self }: { self: HudTank }) {
+  const { weapon, ammo, round, config, myTurn } = useHud(), { l, t } = useT();
+  return <div className="shells">{TANKS[self.type].shells.map((id) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className="shell-btn" onClick={() => { click(); if (myTurn) battle()?.select(id); }}><ShellPic id={id} w={small() ? 40 : 52} /><span className="shell-n num">{lock ? <Icon n="lock" /> : n < 0 ? '∞' : `x${n}`}</span>{lock && <span className="shell-lock">{t('round')} {w.unlockRound}</span>}</button>; })}</div>;
 }
 /** Fly, the tank's own skill and every carried item, always in sight: one press uses it. */
 function Support({ self }: { self: HudTank }) {
@@ -93,23 +100,25 @@ export function Hud() {
   const h = useHud(), { t, l } = useT(), p = usePrefs(), app = useApp(), scene = battle();
   const self = h.tanks.find((k) => k.id === h.self) ?? h.tanks[0];
   if (!h.ready || !self) return null;
-  const others = h.tanks.filter((k) => k.id !== self.id).sort((a, b) => +(a.team === self.team) - +(b.team === self.team) || +b.alive - +a.alive);
-  const watch = !h.mine.length, tiny = small() && h.tanks.length > 2, max = small() ? (tiny ? 1 : 2) : 4;
+  // two people on one screen keep their sides; otherwise you are always on the left
+  const left = h.kind === 'local' && h.mine.length > 1 ? h.tanks[0] : self;
+  const mates = h.tanks.filter((k) => k.id !== left.id && k.team === left.team), foes = h.tanks.filter((k) => k.team !== left.team).sort((a, b) => +b.alive - +a.alive);
+  // opposite you stands the rival whose turn it is, otherwise the first one still in the fight
+  const rival = foes.find((k) => k.id === h.current && k.alive) ?? foes[0], rest = h.tanks.filter((k) => k.team !== left.team && k !== rival);
+  const watch = !h.mine.length;
   const fuel = Math.max(0, h.fuel);
   return <div className="hud">
-    <div className="hud-tl flex flex-col items-start gap-1.5"><Card t={self} me />{!small() && <MiniMap />}
+    <div className="hud-tl flex flex-col items-start gap-1.5"><Side t={left} turn={h.current === left.id} /><Mates list={mates} current={h.current} />{!small() && <MiniMap />}
       {h.config?.mode === 'practice' && <Practice />}
       {h.kind !== 'local' && h.config?.mode !== 'practice' && <Chat />}</div>
     <TopCenter />
     <div className="hud-tr flex flex-col items-end gap-1.5">
-      <div className="flex items-center gap-1.5">
+      {rival && <Side t={rival} right turn={h.current === rival.id} />}
+      <div className="flex w-full items-start justify-end gap-1.5"><Mates list={rest} right current={h.current} />
         {h.kind === 'online' && <span className="num cut panel px-2 py-1 text-xs font-bold" style={{ color: app.ping > 200 ? '#f8485e' : app.ping > 90 ? '#ffb020' : '#4ade80' }}>{app.online ? `${app.ping} ms` : t('reconnecting')}</span>}
         <Btn className="!min-h-9 !px-2.5" aria-label={t('sound')} title={t('sound')} onClick={() => p.set({ muted: !p.muted })}><Icon n={p.muted ? 'soundOff' : 'soundOn'} /></Btn>
         <Btn className="!min-h-9 !px-2.5" aria-label={t('settings')} title={t('settings')} onClick={() => useHud.setState({ menu: true })}><Icon n="gear" /></Btn>
       </div>
-      {others.slice(0, max).map((k) => <Card key={k.id} t={k} right />)}
-      {tiny && <MiniMap />}
-      {others.length > max && !tiny && <div className="cut panel flex gap-1.5 px-2 py-1">{others.slice(max).map((k) => <span key={k.id} title={k.name} className={`w-9 ${k.alive ? '' : 'opacity-30'}`}><span className="bar block !h-1.5" style={{ ['--k' as string]: TEAM_COLORS[k.team % 8] }}><i style={{ width: `${(k.hp / k.maxHp) * 100}%` }} /></span></span>)}</div>}
     </div>
     {h.banner && <div key={h.banner.key} className="banner stencil text-4xl text-amber title sm:text-6xl">{h.banner.text}{h.banner.sub && <div className="font-sans text-lg font-bold text-chalk [text-shadow:0_2px_4px_#000]">{h.banner.sub}</div>}</div>}
     {h.flying && h.myTurn && <div className="left-1/2 top-[22%] -translate-x-1/2"><div className="sup-tip">{t('flyHint')}</div></div>}
@@ -124,10 +133,10 @@ export function Hud() {
       </div>
 
       <div className={`hud-bc flex flex-col gap-1.5 dock ${h.myTurn || h.charging ? '' : 'away'}`}>
-        <div className="flex items-end justify-between"><div className="cut panel flex items-baseline gap-2 px-3 py-0.5"><span className="text-sm font-semibold text-steel">{t('angle')}</span><span className="num stencil text-xl leading-none">{h.angle.toFixed(1)}°</span>{h.last && <span className="num hidden text-xs font-semibold text-amber sm:inline">{t('lastShot')} {h.last.angle.toFixed(1)}° / {h.last.power.toFixed(0)}%</span>}</div>
-          <div className="cut panel max-w-[68%] truncate px-3 py-0.5 text-sm font-bold" title={l(WEAPONS[h.weapon].desc)}><span className="text-amber">{l(WEAPONS[h.weapon].name)}</span><span className="num ml-2 font-semibold text-steel">{t('damage')} <b className="text-chalk">{WEAPONS[h.weapon].damage}{WEAPONS[h.weapon].count ? ` x${WEAPONS[h.weapon].count}` : ''}</b></span><span className="ml-2 hidden font-medium text-steel xl:inline">{l(WEAPONS[h.weapon].desc)}</span></div></div>
-        <div className="cut panel px-2 py-1"><PowerBar /></div>
-        <Shells />
+        <div className="flex items-end gap-2 sm:justify-between"><div className="cut panel flex items-baseline gap-2 px-3 py-0.5"><span className="text-sm font-semibold text-steel">{t('angle')}</span><span className="num stencil text-xl leading-none">{h.angle.toFixed(1)}°</span>{h.last && <span className="num hidden text-xs font-semibold text-amber sm:inline">{t('lastShot')} {h.last.angle.toFixed(1)}° / {h.last.power.toFixed(0)}%</span>}</div>
+          <div className="cut panel max-w-[68%] truncate px-3 py-0.5 text-sm font-bold" title={l(WEAPONS[h.weapon].desc)}><span className="text-amber">{l(WEAPONS[h.weapon].name)}</span><span className="num ml-2 hidden font-semibold text-steel sm:inline">{t('damage')} <b className="text-chalk">{WEAPONS[h.weapon].damage}{WEAPONS[h.weapon].count ? ` x${WEAPONS[h.weapon].count}` : ''}</b></span><span className="ml-2 hidden font-medium text-steel xl:inline">{l(WEAPONS[h.weapon].desc)}</span></div></div>
+        <Shells self={self} />
+        <PowerBar />
       </div>
 
       <div className={`hud-br flex flex-col items-end gap-2 dock ${h.myTurn || h.charging ? '' : 'away'}`}>

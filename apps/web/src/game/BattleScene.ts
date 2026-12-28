@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { hexNum, THEMES } from '@tl/assets';
-import { FLY_SPEC, MAPS, MAX_WIND, TANKS, WEAPON_IDS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
+import { FLY_SPEC, MAPS, MAX_WIND, TANKS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
 import { clamp, generateMap, moveStep, previewShot, rad, tankCircle, Terrain } from '@tl/physics';
 import type { GameEvent, IntentReply, MatchSnapshot, TankState, ZoneState } from '@tl/protocol';
 import { errText, lt, tr } from '../i18n';
@@ -288,7 +288,7 @@ export class BattleScene extends Phaser.Scene {
       case 'zone:add': this.zones.push(e.zone); S?.sfx('burn', this.place(e.zone.points[0].x)); break;
       case 'fx:arcs': this.fx.arcs(e.x, e.y, e.targets); break;
       case 'fx:blackhole': this.fx.hole(e.x, e.y - 30, e.radius, e.duration); this.focus(e.x, e.y - 60, e.duration + 0.5); S?.loop('hole', 'hole').set(1, 0.8); this.time.delayedCall(e.duration * 1000, () => S?.loop('hole', 'hole').stop()); break;
-      case 'fx:plane': this.planes.push({ img: this.add.image(e.x0, e.y, 'fx', 'plane').setScale(e.kind === 'cargo' ? 0.42 : 0.5).setFlipX(e.x1 < e.x0).setDepth(9), x0: e.x0, x1: e.x1, dur: e.duration, t: late, kind: e.kind }); S?.sfx('plane', { gain: 0.8 }); break;
+      case 'fx:plane': this.planes.push({ img: this.add.image(e.x0, e.y, 'fx', 'plane').setScale(e.kind === 'cargo' ? 0.42 : 0.5).setFlipX(e.x1 < e.x0).setDepth(9), x0: e.x0, x1: e.x1, dur: e.duration, t: late, kind: e.kind }); S?.sfx('plane', { gain: 0.8 }); if (e.kind === 'cargo') useApp.getState().say(tr('supply')); break;
       case 'fx:storm': this.fx.storm(e.x, e.y, e.duration); this.focus(e.x, e.y + 190, e.duration); break;
       case 'fx:strike': this.fx.strike(e.x, e.y0, e.y); S?.sfx('thunder', this.place(e.x)); break;
       case 'fx:portal': this.fx.portal(e.x, e.y, e.duration); S?.sfx('teleport', this.place(e.x)); break;
@@ -304,7 +304,7 @@ export class BattleScene extends Phaser.Scene {
       case 'crate:destroy': case 'crate:pickup': {
         const c = this.crates.get(e.id);
         if (c) { if (e.type === 'crate:destroy') { this.fx.debris(e.x, e.y - 8, 26, 16, 0xb07b3d); } else { this.fx.sparkle(c.img.x, c.img.y, 0xffd23f, 30); S?.sfx('crate'); } c.img.destroy(); c.chute?.destroy(); this.crates.delete(e.id); }
-        if (e.type === 'crate:pickup' && e.reward) { const r = e.reward; if (r.item) st!.items[r.item] = (st!.items[r.item] ?? 0) + 1; if (r.weapon && st!.ammo[r.weapon] >= 0) st!.ammo[r.weapon]++; if (mine) this.reward(r); }
+        if (e.type === 'crate:pickup' && e.weapons) { for (const w of e.weapons) if (st!.ammo[w] >= 0) st!.ammo[w]++; if (mine) useApp.getState().say(e.weapons.map((w) => `+1 ${lt(WEAPONS[w].name)}`).join(', ')); }
         break;
       }
       case 'practice:env': this.gravity = e.gravity; useHud.setState({ wind: e.wind, gravity: e.gravity }); break;
@@ -318,7 +318,6 @@ export class BattleScene extends Phaser.Scene {
   }
   private adopt2() { const t = this.state.get(useHud.getState().self!)!; this.auth = { x: t.x, y: t.y, tilt: t.tilt, fuel: t.fuel }; this.pred = { ...this.auth }; this.pend = []; this.unsent = 0; }
   private friendly(id: string) { const t = this.state.get(id)!; return this.session.kind === 'replay' || (this.session.team === null ? this.session.mine.includes(id) && useHud.getState().current === id : t.team === this.session.team); }
-  private reward(r: { item?: ItemId; weapon?: WeaponId; hp?: number }) { import('@tl/shared').then(({ ITEMS }) => useApp.getState().say(r.item ? `+1 ${lt(ITEMS[r.item].name)}` : r.weapon ? `+1 ${lt(WEAPONS[r.weapon].name)}` : `+${r.hp} HP`)); }
   private banner(text: string, sub?: string) { useHud.setState({ banner: { text, sub, key: Date.now() + Math.random() } }); }
 
   private popup(x: number, y: number, text: string, color: string, k: number) {
@@ -389,7 +388,7 @@ export class BattleScene extends Phaser.Scene {
     else if (this.mode === 'free') { if (this.point.until === Infinity) { x = this.point.x; y = this.point.y; } speed = 8; }
     else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { [x, y, z] = this.frame(t, base); z *= this.userZoom; } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; } speed = 3.4; }
     // keep the action above the control panel
-    const panel = (this.small() ? 0.13 : 0.08) * H;
+    const panel = (this.small() ? 0.21 : 0.08) * H;
     const minZ = Math.max(this.scale.width / (this.terrain.width + 260), base * 0.42); z = clamp(z, minZ, base * 2.4);
     const e = 1 - Math.exp(-dt * speed);
     this.zoom += (z - this.zoom) * (1 - Math.exp(-dt * 3));
@@ -421,8 +420,8 @@ export class BattleScene extends Phaser.Scene {
   }
   lookAt = (x: number, y: number) => { this.mode = 'free'; this.point = { x, y, until: Infinity }; if (!useHud.getState().free) useHud.setState({ free: true }); };
   private cycle(d: 1 | -1) {
-    const h = useHud.getState(), n = WEAPON_IDS.length; let i = WEAPON_IDS.indexOf(h.weapon);
-    for (let k = 0; k < n; k++) { i = (i + d + n) % n; const w = WEAPON_IDS[i], left = h.ammo[w] ?? WEAPONS[w].ammo; if (left !== 0 && ((WEAPONS[w].unlockRound ?? 0) <= h.round || h.config?.mode === 'practice')) { this.select(w); return; } }
+    const h = useHud.getState(); if (!h.myTurn || !h.self) return; const own = TANKS[this.state.get(h.self!)!.type].shells, n = own.length; let i = own.indexOf(h.weapon);
+    for (let k = 0; k < n; k++) { i = (i + d + n) % n; const w = own[i], left = h.ammo[w] ?? WEAPONS[w].ammo; if (left !== 0 && ((WEAPONS[w].unlockRound ?? 0) <= h.round || h.config?.mode === 'practice')) { this.select(w); return; } }
   }
   private toWorld(px: number, py: number) { return { x: this.cx + (px - this.scale.width / 2) / this.zoom, y: this.cy + (py - this.scale.height / 2) / this.zoom }; }
 

@@ -23,7 +23,7 @@ export function buildAtlas(scene: Phaser.Scene) {
     ...FX_TEXTURES,
     ...[...visuals].map((v) => ({ key: `shell-${v}`, w: 40 * S, h: 26 * S, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`shell-${v}`), 0, 0, 40 * S, 26 * S); } })),
     ...([['crate', 96, 96], ['chute', 160, 130], ['plane', 480, 150]] as const).map(([key, w, h]) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`gear-${key}`), 0, 0, w, h); } })),
-    ...Array.from({ length: BOOM_FRAMES }, (_, i) => ({ key: `boom-${i}`, w: 192, h: 192, draw: (c: CanvasRenderingContext2D) => { c.drawImage(boom, (i % 4) * 192, (i >> 2) * 192, 192, 192, 0, 0, 192, 192); } })),
+    ...Array.from({ length: BOOM_FRAMES }, (_, i) => ({ key: `boom-${i}`, w: 160, h: 160, draw: (c: CanvasRenderingContext2D) => { c.drawImage(boom, (i % 4) * 160, (i >> 2) * 160, 160, 160, 0, 0, 160, 160); } })),
   ].sort((a, b) => b.h - a.h);
   const W = 2048;
   const tex = scene.textures.createCanvas('fx', W, 2048)!;
@@ -54,7 +54,7 @@ export const allTankTypes = TANK_IDS;
 
 export function buildScene(scene: Phaser.Scene, map: MapId, low: boolean) {
   add(scene, `bg-${map}-0`, () => sheet(low ? 640 : 1280, low ? 400 : 800, (c) => paintSky(c, map, low ? 640 : 1280, low ? 400 : 800)));
-  for (const i of [1, 2, 3]) add(scene, `bg-${map}-${i}`, () => { const im = art(`land-${map}-${i}`); return low ? sheet(im.width / 2, im.height / 2, (c) => c.drawImage(im, 0, 0, im.width / 2, im.height / 2)) : im; });
+  for (const i of [1, 2, 3]) add(scene, `bg-${map}-${i}`, () => { return art(`land-${map}-${i}`); });
   for (let i = 0; i < 3; i++) add(scene, `cloud-${map}-${i}`, () => cloud(i, THEMES[map].cloud.tint));
 }
 export function buildProp(scene: Phaser.Scene, name: string, seed: number) {

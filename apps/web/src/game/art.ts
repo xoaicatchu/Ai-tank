@@ -1,16 +1,26 @@
 import { hexNum, THEMES } from '@tl/assets';
 import type { MapId, TankTypeId } from '@tl/shared';
 
-/** Pictures rendered from the 3D models in /art. They are all loaded once, before the first screen. */
+/** Flat pictures made by the scripts in /art. The menus and tanks come first; scenery is fetched for one map at a time. */
 const urls = Object.fromEntries(Object.entries(import.meta.glob('../art/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>).map(([p, u]) => [p.slice(p.lastIndexOf('/') + 1, -5), u]));
-const images = new Map<string, HTMLImageElement>();
-export async function loadArt(onProgress: (part: number) => void) {
-  const names = Object.keys(urls); let done = 0;
-  await Promise.all(names.map(async (n) => {
-    for (let go = 0; ; go++) try { const i = new Image(); i.src = urls[n]; await i.decode(); images.set(n, i); break; } catch (e) { if (go === 2) throw e; await new Promise((r) => setTimeout(r, 400 * (go + 1))); }
-    onProgress(++done / names.length);
-  }));
+const images = new Map<string, HTMLImageElement>(), loading = new Map<string, Promise<void>>();
+function fetchArt(n: string) {
+  let p = loading.get(n);
+  if (!p) loading.set(n, (p = (async () => {
+    for (let go = 0; ; go++) try { const i = new Image(); i.src = urls[n]; await i.decode(); images.set(n, i); return; } catch (e) { if (go === 2) { loading.delete(n); throw e; } await new Promise((r) => setTimeout(r, 400 * (go + 1))); }
+  })()));
+  return p;
 }
+async function loadAll(names: string[], onProgress?: (part: number) => void) { let done = 0; await Promise.all(names.map((n) => fetchArt(n).then(() => onProgress?.(++done / names.length)))); }
+/** What every screen needs: tanks, shells, supply gear, clouds. */
+export const loadArt = (onProgress: (part: number) => void) => loadAll(Object.keys(urls).filter((n) => /^(tank|shell|gear|cloud)/.test(n)), onProgress);
+const lands = (map: MapId) => [1, 2, 3].map((i) => `land-${map}-${i}`);
+export const mapReady = (map: MapId) => lands(map).every(hasArt);
+/** The far scenery of one map, enough for its picture in a menu. */
+export const loadMap = (map: MapId) => loadAll(lands(map));
+/** Everything a battle on this map draws. */
+export const loadBattle = (map: MapId) => loadAll([...lands(map), 'boom', `cap-${map}`, 'tile-brick', 'tile-ice', `tile-${GROUND[map]}_soil`, `tile-${GROUND[map]}_rock`, ...Object.keys(urls).filter((n) => THEMES[map].props.includes(n.split('-')[1]) && n.startsWith('prop-'))]);
+export const GROUND: Record<MapId, string> = { GREEN_VALLEY: 'GREEN', DESERT_WAR: 'DESERT', FROZEN_MOUNTAIN: 'FROZEN', VOLCANO_ISLAND: 'VOLCANO', DESTROYED_CITY: 'CITY', MOON_BASE: 'MOON' };
 export const hasArt = (name: string) => images.has(name);
 export function art(name: string) { const i = images.get(name); if (!i) throw new Error(`missing picture ${name}`); return i; }
 
@@ -25,13 +35,22 @@ const painted = new Map<string, HTMLCanvasElement>();
  * A painted part. It was rendered once with black and once with mid grey paint, so the
  * difference is exactly the light that the player's own colour has to multiply.
  */
-export function tankPart(type: TankTypeId, part: 'hull' | 'turret' | 'barrel' | 'hero', paint: string) {
+export function tankPart(type: TankTypeId, part: 'hull' | 'turret' | 'barrel', paint: string) {
   const key = `${type}-${part}-${paint}`; let o = painted.get(key);
   if (o) return o;
   const a = pixels(`tank-${type}-${part}-a`), b = pixels(`tank-${type}-${part}-b`), n = hexNum(paint), p = [LIN[(n >> 16) & 255], LIN[(n >> 8) & 255], LIN[n & 255]], A = a.data, B = b.data;
   for (let i = 0; i < A.length; i += 4) { if (!B[i + 3]) continue; for (let k = 0; k < 3; k++) { const v = LIN[A[i + k]], d = LIN[B[i + k]] - v; A[i + k] = OUT[Math.min(4096, ((v + (d > 0 ? d * 2 * p[k] : 0)) * 2 * 1024) | 0)]; } A[i + 3] = B[i + 3]; }
   o = sheet(a.width, a.height, (c) => c.putImageData(a, 0, 0));
   if (painted.size > 80) painted.delete(painted.keys().next().value!);
+  painted.set(key, o); return o;
+}
+
+/** The whole tank in one picture for the menus, barrel raised. Same box as the parts, with room for the barrel. */
+export function wholeTank(type: TankTypeId, paint: string) {
+  const key = `${type}-whole-${paint}`; let o = painted.get(key);
+  if (o) return o;
+  const b = tankPart(type, 'barrel', paint);
+  o = sheet(416, 300, (c) => { c.translate(-34, -20); c.drawImage(art(`tank-${type}-track-0`), 0, 0); c.drawImage(tankPart(type, 'hull', paint), 0, 0); c.save(); c.translate(240, 170); c.rotate(-0.26); c.drawImage(b, -20, -b.height / 2); c.restore(); c.drawImage(tankPart(type, 'turret', paint), 0, 0); });
   painted.set(key, o); return o;
 }
 

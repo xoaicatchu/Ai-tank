@@ -25,7 +25,13 @@ Không có mua bán. Mọi xe và màu sơn mở sẵn.
 
 ## Vật phẩm
 
-Mang 4 trong 8 loại: Bộ sửa chữa, Lá chắn, Dịch chuyển, Nhân đôi, Lặng gió, Dự đoán điểm rơi, Thùng xăng, Hộp đạn. Máy bay đôi khi thả thùng tiếp tế, thùng trôi theo gió và có thể bị bắn vỡ.
+Mang 4 trong 8 loại: Bộ sửa chữa, Lá chắn, Dịch chuyển, Nhân đôi, Lặng gió, Dự đoán điểm rơi, Thùng xăng, Hộp đạn.
+
+## Đạn và tiếp tế
+
+- Mỗi xe mang cố định 6 loại đạn. Đạn thường không giới hạn để không ai hết đạn bắn; các loại khác có 1 đến 3 viên mỗi trận ([bảng đầy đủ](WEAPONS.md)). Luyện tập cũng chỉ có 6 loại của xe, nhưng không hết đạn.
+- Cứ 2 vòng, máy bay thả ít nhất 2 thùng, chia đều hai đội, rơi cách xe 60 đến 170 px. Mỗi thùng cộng 1 viên cho 2 loại đạn đang vơi nhất của người nhặt, không bao giờ cộng bom nguyên tử.
+- Thùng trôi theo gió và có thể bị bắn vỡ. Xe đang tàng hình thì thùng rơi ở chỗ ngẫu nhiên để không lộ vị trí.
 
 ## Bản đồ
 
@@ -75,10 +81,15 @@ Bấm Bay rồi ngắm và bắn như đạn thường: xe bay theo đúng đư�
 
 - Khi ngắm, camera lùi ra để thấy cả xe đang bắn và đối thủ gần nhất. Quá xa thì nghiêng về phía đối thủ.
 - Bản đồ nhỏ hiện địa hình, xe, điểm nổ gần nhất (dấu X) và khung nhìn. Bấm vào để xem chỗ khác. Xe đang ngụy trang không hiện.
-- Phím: A/D di chuyển, W/S góc, Cách bắn, Q/E đổi đạn, 1 đến 9 chọn đạn, X quay đầu, F kỹ năng, C về xe, R xem điểm rơi cũ, Enter nhắn tin.
+- Phím: A/D di chuyển, W/S góc, Cách bắn, Q/E đổi đạn, X quay đầu, F bay, G kỹ năng, 1 đến 8 vật phẩm, C về xe, R xem điểm rơi cũ, Enter nhắn tin.
 
 ## Phong cách hình ảnh
 
-Mô hình 3D dựng bằng Blender rồi render thành ảnh: 6 xe tăng, 6 bản đồ (3 lớp núi, rừng, thành phố), mặt đất, lớp cỏ và tuyết, cây đá, đạn, máy bay, mây và khối lửa. Giao diện kính tối, viền sáng mảnh, màu vàng dành cho nút cần bấm, góc bo tròn. Font Exo 2. Mọi mô hình tự dựng bằng code trong `art/`, không lấy hình của Gunny.
+Game chỉ vẽ hình 2D phẳng: tô 3 tông màu, viền mực, không có 3D lúc chơi. Tổng ảnh khoảng 0,9 MB, và mỗi bản đồ chỉ nạp ảnh của nó khi vào trận. Hình xe, cây, đạn được tạo trước bằng Blender (chế độ tô phẳng); mặt đất, mây, vụ nổ vẽ bằng Python. Giao diện kính tối, viền sáng mảnh, màu vàng dành cho nút cần bấm, góc bo tròn. Font Exo 2. Mọi mô hình tự dựng bằng code trong `art/`, không lấy hình của Gunny.
 
 Mỗi phần sơn của xe được render hai lần, sơn đen và sơn xám. Phần chênh lệch là ánh sáng nhân với màu người chơi chọn, nên đổi sơn không cần render lại (`apps/web/src/game/art.ts`).
+
+## Thanh máu và thanh lực
+
+- Hai thanh máu đối xứng ở hai góc trên, có chân dung xe, tên, số máu. Đồng đội hiện thành thanh nhỏ bên dưới. Đồng hồ, vòng và gió ở giữa.
+- Thanh lực nằm ngang dưới đáy, có thước 0 đến 100, số lực và cờ đánh dấu lực phát trước.
