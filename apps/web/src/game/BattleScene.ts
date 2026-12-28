@@ -254,7 +254,7 @@ export class BattleScene extends Phaser.Scene {
         this.lastImpact = { x: e.x, y: e.y };
         if (e.kind === 'split') { this.fx.split(e.x, e.y); S?.sfx('split', this.place(e.x)); }
         else if (e.kind === 'mark') { this.fx.mark(e.x, e.y, hexNum(WEAPONS[e.weaponId].colors[0])); this.focus(e.x, e.y - 90, 1.6); }
-        else { this.fx.explode(e.weaponId, e.x, e.y, e.radius); S?.impact(e.weaponId, this.place(e.x, e.y)); this.shake(e.weaponId === 'NUKE' ? 30 : (e.radius / 62) * 6 * this.place(e.x).gain); this.focus(e.x, e.y - 40, e.weaponId === 'NUKE' ? 3 : 1.1); }
+        else { this.fx.explode(e.weaponId, e.x, e.y, e.radius); S?.impact(e.weaponId, this.place(e.x, e.y)); this.shake(e.weaponId === 'NUKE' ? 30 : (e.radius / 62) * 6 * this.place(e.x).gain); this.focus(e.x, e.y - (e.weaponId === 'NUKE' ? 230 : 40), e.weaponId === 'NUKE' ? 4 : 1.1); }
         break;
       case 'terrain:destroy': this.terrain.carve(e.op); this.carves++; this.view.scorch(e.op); this.back.carved(); break;
       case 'terrain:checksum': if (this.session.kind === 'online' && this.terrain.checksum() !== e.value) { console.warn('terrain mismatch, resyncing'); this.session.requestTerrain?.(); } break;
@@ -398,8 +398,8 @@ export class BattleScene extends Phaser.Scene {
     this.cx = hw * 2 > this.terrain.width + 240 ? this.terrain.width / 2 : clamp(this.cx, hw - 120, this.terrain.width - hw + 120);
     this.cy = Math.min(this.cy, this.terrain.height + (panel * 1.5) / this.zoom - hh);
     this.shakeP *= Math.exp(-dt * 5.5);
-    const s = (this.shakeP * this.dpr()) / this.zoom, t = this.fx.time * 47;
-    cam.setZoom(this.zoom); cam.setScroll(this.cx + Math.sin(t) * s - cam.width / 2, this.cy + Math.cos(t * 1.31) * s - cam.height / 2);
+    const s = (this.shakeP * this.dpr()) / this.zoom, w = this.fx.sway();
+    cam.setZoom(this.zoom); cam.setScroll(this.cx + w.x * s - cam.width / 2, this.cy + w.y * s - cam.height / 2);
   }
   /** Keep the acting tank and its nearest opponent in one picture, as long as both stay big enough to aim at, with more sky than ground. */
   private frame(t: TankView, base: number): [number, number, number] {

@@ -7,23 +7,47 @@ import { art, cloud, hasArt, paintSky, sheet, tankPart } from './art';
 export const TANK_SCALE = 5;
 export const PROP_SCALE = 4;
 export const SHELL_SCALE = 4;
-export const BOOM_FRAMES = 16;
+/** Big effect sheets (own textures): columns, cell, frames. */
+export const CLIPS = { boom: [5, 224, 224, 25], dirt: [5, 192, 192, 20], mush: [4, 320, 360, 16] } as const;
+export type ClipName = keyof typeof CLIPS;
+export const BOOM_FRAMES = CLIPS.boom[3];
+/** Small sheets that go into the shared atlas: picture, columns, cell, frames, first frame in the picture. */
+const STRIPS: [string, string, number, number, number, number, number][] = [
+  ['smoke', 'fx-smoke', 4, 128, 128, 16, 0], ['flame', 'fx-flame', 8, 96, 144, 16, 0], ['muz', 'fx-muzzle', 3, 160, 100, 6, 0],
+  ['earth', 'fx-bits', 8, 80, 80, 8, 0], ['metal', 'fx-bits', 8, 80, 80, 8, 8], ['ice', 'fx-bits', 8, 80, 80, 8, 16],
+];
+const STILLS = ['fx-shock', 'fx-burst', 'fx-zap', 'fx-swirl', 'fx-hole', 'fx-crack'];
+
+/** The fireball without its smoke and without its colour: the light alone, to be tinted (plasma, violet and teal blasts, small flames). */
+function plasma() {
+  const [cols, w] = CLIPS.boom, im = art('fx-boom');
+  return sheet(512, 512, (c) => {
+    for (let i = 0; i < 16; i++) { const k = i + 2; c.drawImage(im, (k % cols) * w, Math.floor(k / cols) * w, w, w, (i % 4) * 128, (i >> 2) * 128, 128, 128); }
+    const d = c.getImageData(0, 0, 512, 512), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { const heat = Math.max(0, Math.min(1, (p[i] - 125) / 110)), v = 150 + p[i + 1] * 0.42; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] *= heat * heat * (3 - 2 * heat); }
+    c.putImageData(d, 0, 0);
+  });
+}
 
 /** All particles and shells share one atlas, so hundreds of them batch into a few draw calls. */
 export function buildAtlas(scene: Phaser.Scene) {
   if (scene.textures.exists('fx')) return;
+  for (const [k, [cols, w, h, n]] of Object.entries(CLIPS)) { const t = scene.textures.addImage(k, art(`fx-${k}`))!; for (let i = 0; i < n; i++) t.add(`${k}-${i}`, 0, (i % cols) * w, Math.floor(i / cols) * h, w, h); }
   const visuals = new Set<string>(['fly']);
   for (const w of Object.values(WEAPONS)) {
     visuals.add(w.projectile.visual);
     if (w.behavior.type === 'cluster') visuals.add(w.behavior.child.visual);
     for (const i of w.impact) if ('child' in i) visuals.add(i.child.visual);
   }
-  const S = SHELL_SCALE, boom = art('boom');
+  const S = SHELL_SCALE, glow = plasma();
+  const cut = (key: string, im: CanvasImageSource, sx: number, sy: number, w: number, h: number) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(im, sx, sy, w, h, 0, 0, w, h); } });
   const defs = [
     ...FX_TEXTURES,
     ...[...visuals].map((v) => ({ key: `shell-${v}`, w: 40 * S, h: 26 * S, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`shell-${v}`), 0, 0, 40 * S, 26 * S); } })),
     ...([['crate', 96, 96], ['chute', 160, 130], ['plane', 480, 150]] as const).map(([key, w, h]) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`gear-${key}`), 0, 0, w, h); } })),
-    ...Array.from({ length: BOOM_FRAMES }, (_, i) => ({ key: `boom-${i}`, w: 160, h: 160, draw: (c: CanvasRenderingContext2D) => { c.drawImage(boom, (i % 4) * 160, (i >> 2) * 160, 160, 160, 0, 0, 160, 160); } })),
+    ...STRIPS.flatMap(([key, pic, cols, w, h, n, from]) => Array.from({ length: n }, (_, i) => cut(`${key}-${i}`, art(pic), ((i + from) % cols) * w, Math.floor((i + from) / cols) * h, w, h))),
+    ...STILLS.map((key, i) => cut(key, art('fx-stills'), (i % 3) * 256, Math.floor(i / 3) * 256, 256, 256)),
+    ...Array.from({ length: 16 }, (_, i) => cut(`plasma-${i}`, glow, (i % 4) * 128, (i >> 2) * 128, 128, 128)),
   ].sort((a, b) => b.h - a.h);
   const W = 2048;
   const tex = scene.textures.createCanvas('fx', W, 2048)!;
@@ -35,6 +59,8 @@ export function buildAtlas(scene: Phaser.Scene) {
     tex.add(d.key, 0, x, y, d.w, d.h);
     x += d.w + 4; row = Math.max(row, d.h);
   }
+  // names that other files use for a still picture
+  for (const [name, of] of [['fx-smoke1', 'smoke-5'], ['fx-smoke2', 'smoke-8'], ['fx-shard', 'ice-0'], ['fx-fire', 'plasma-5'], ['fx-chunk0', 'earth-0'], ['fx-chunk1', 'earth-3'], ['fx-chunk2', 'earth-5'], ['fx-link', 'metal-3']]) { const f = tex.get(of); tex.add(name, 0, f.cutX, f.cutY, f.cutWidth, f.cutHeight); }
   tex.refresh();
 }
 
