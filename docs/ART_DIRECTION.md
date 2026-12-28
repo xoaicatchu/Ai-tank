@@ -1,4 +1,18 @@
-# Art direction: "Steel & Storm"
+# Art direction: "Steel & Storm", crisp 2D
+
+## Rules since 28 December (they win over anything below)
+The player plays upright on an iPhone (393x852 CSS px, **3 device pixels each**) and called the last version blurred ("mờ tịt"),
+wants a **2D** battle without 3D effects, really **sharp**, drawn with great care, never childish.
+- **Sharp first.** Judge only at `deviceScaleFactor: 3`, at 100 %, on a crop. A picture must have at least one source pixel per device
+  pixel where it is shown: play layer 5 px per game px, scenery 3 px per CSS px of its height. Quality 88 and up, no visible webp blocks.
+- **Drawn, not photographed.** Finished 2D game illustration, like the scenery of a top-grossing 2D artillery game: strictly side view
+  for everything on the play layer, clear shapes, crisp edges, deliberate light and shade planes, hand-placed detail at three scales,
+  a slightly darker contour in the object's own colour (never a black cartoon outline), saturated but controlled colour.
+  Rendering with Blender as a base is fine; the finish (edge definition, painted planes, highlights, local contrast) is what counts.
+- **No** depth of field, bloom, fog veil, lens flare, light shafts over the play layer, film grain or blurred foreground. Distance is
+  shown with colour and contrast only; edges of far mountains stay clean.
+- Tank, shells and ground edge must read at once at arm's length on the phone.
+- Weight comes second: whole art folder at most 12 MB, one map at most 1.5 MB.
 
 One picture, one light, one lens. Every asset and every screen has to look like it came out of the same high-budget
 mobile artillery game (think of the finish of Tank Stars, World of Tanks Blitz menus, Brawl/Clash loading art), with our own
@@ -38,7 +52,7 @@ So: **no ink outlines, no flat fills, no visible primitive shapes, no cobbleston
 - Works at 1920x1080, 1366x768, 932x430 and 844x390 (phones held sideways, touch targets at least 44 px), nothing overlaps.
 
 ## Budgets (the player also complained about weight)
-Whole art folder at most 3.2 MB; what the first screen loads at most 700 KB; one map at most 550 KB on top. webp, quality 74-84.
+See the rules on top.
 Battle frame rate must not fall: no full-screen filters every frame, no big new per-pixel work in JS.
 
 ## File contract (webp files in `apps/web/src/art/`)
