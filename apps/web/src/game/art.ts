@@ -1,7 +1,7 @@
 import { hexNum, THEMES } from '@tl/assets';
 import type { MapId, TankTypeId } from '@tl/shared';
 
-/** Flat pictures made by the scripts in /art. The menus and tanks come first; scenery is fetched for one map at a time. */
+/** Rendered pictures made by the scripts in /art. The menus and tanks come first; scenery is fetched for one map at a time. */
 const urls = Object.fromEntries(Object.entries(import.meta.glob('../art/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>).map(([p, u]) => [p.slice(p.lastIndexOf('/') + 1, -5), u]));
 const images = new Map<string, HTMLImageElement>(), loading = new Map<string, Promise<void>>();
 function fetchArt(n: string) {
@@ -12,14 +12,21 @@ function fetchArt(n: string) {
   return p;
 }
 async function loadAll(names: string[], onProgress?: (part: number) => void) { let done = 0; await Promise.all(names.map((n) => fetchArt(n).then(() => onProgress?.(++done / names.length)))); }
-/** What every screen needs: tanks, shells, supply gear, clouds. */
-export const loadArt = (onProgress: (part: number) => void) => loadAll(Object.keys(urls).filter((n) => /^(tank|shell|gear|cloud)/.test(n)), onProgress);
-const lands = (map: MapId) => [1, 2, 3].map((i) => `land-${map}-${i}`);
-export const mapReady = (map: MapId) => lands(map).every(hasArt);
-/** The far scenery of one map, enough for its picture in a menu. */
-export const loadMap = (map: MapId) => loadAll(lands(map));
+const names = (re: RegExp) => Object.keys(urls).filter((n) => re.test(n)), there = (list: string[]) => list.filter((n) => n in urls);
+/** What the first screen needs. Scenery, large portraits and explosions follow when something asks for them. */
+export const loadArt = (onProgress: (part: number) => void) => loadAll(names(/^(tank|shell|gear)-/), onProgress);
+/** Any other pictures by name, for example the large portrait of one tank. */
+export const loadNamed = (...list: string[]) => loadAll(there(list));
+const lands = (map: MapId) => there([`sky-${map}`, ...[1, 2, 3].map((i) => `land-${map}-${i}`)]);
+const clouds3 = ['cloud-0', 'cloud-1', 'cloud-2'];
+/** Menus show one small finished picture of a map. Without it they are put together from the scenery. */
+const small = (map: MapId) => (`map-${map}` in urls ? [`map-${map}`] : [...lands(map), ...clouds3]);
+export const mapReady = (map: MapId) => small(map).every(hasArt);
+export const loadMap = (map: MapId) => loadAll(small(map));
+/** The liquid at the bottom of each map. */
+export const LIQUID: Record<MapId, string> = { GREEN_VALLEY: 'water', DESERT_WAR: 'quicksand', FROZEN_MOUNTAIN: 'icewater', VOLCANO_ISLAND: 'lava', DESTROYED_CITY: 'toxic', MOON_BASE: 'void' };
 /** Everything a battle on this map draws. */
-export const loadBattle = (map: MapId) => loadAll([...lands(map), ...Object.keys(urls).filter((n) => n.startsWith('fx-')), `cap-${map}`, ...tilesOf(map), ...Object.keys(urls).filter((n) => THEMES[map].props.includes(n.split('-')[1]) && n.startsWith('prop-'))]);
+export const loadBattle = (map: MapId) => { const p = new Set([...THEMES[map].props, LIQUID[map], ...(THEMES[map].props.includes('banner') ? ['cloth'] : [])]); return loadAll([...new Set([...lands(map), ...there([`fore-${map}`]), ...(THEMES[map].cloud.count ? clouds3 : []), ...names(/^(boom|smoke|fx-)/), `cap-${map}`, ...tilesOf(map), ...names(/^prop-/).filter((n) => p.has(n.split('-')[1]))])]); };
 /** The ground pictures of a map: soil, rock, and only the walls and ice that really stand on it. */
 export const tilesOf = (map: MapId) => ['soil', 'rock'].map((k) => `tile-${GROUND[map]}_${k}`).concat(map === 'DESTROYED_CITY' ? ['tile-CITY_house', 'tile-CITY_span'] : map === 'FROZEN_MOUNTAIN' ? ['tile-ice'] : map === 'GREEN_VALLEY' || map === 'DESERT_WAR' ? ['tile-brick'] : []);
 export const GROUND: Record<MapId, string> = { GREEN_VALLEY: 'GREEN', DESERT_WAR: 'DESERT', FROZEN_MOUNTAIN: 'FROZEN', VOLCANO_ISLAND: 'VOLCANO', DESTROYED_CITY: 'CITY', MOON_BASE: 'MOON' };
@@ -93,15 +100,30 @@ function earth(c: CanvasRenderingContext2D, x: number, y: number, R: number) {
   q.putImageData(d, 0, 0); c.save(); c.globalCompositeOperation = 'lighter'; glow(c, x, y, R * 1.35, [[0.7, 'rgba(80,150,255,.45)'], [1, 'rgba(60,120,255,0)']]); c.restore(); c.drawImage(o, x - R, y - R, R * 2, R * 2);
 }
 
+/** How much larger than the view the sky picture is drawn, so that it can shift a little with the camera. */
+export const SKY_FIT = 1.06;
 /** Share of the view height: where each range stands and how tall it is. Used by the battle and by every map picture. */
 export const RANGES = [{ par: 0.06, base: 0.86, hgt: 0.62, zi: 0.1 }, { par: 0.16, base: 0.96, hgt: 0.56, zi: 0.2 }, { par: 0.34, base: 1.06, hgt: 0.48, zi: 0.36 }];
+/** A map as a picture for the menus: the same layers, haze and light as in battle. */
 export function paintMap(c: CanvasRenderingContext2D, map: MapId, w: number, h: number, off = 0.1) {
-  const m = map; paintSky(c, m, w, h); const th = THEMES[m], r = rnd(9);
-  c.save(); c.globalAlpha = th.cloud.alpha; for (let i = 0; i < th.cloud.count; i++) { const im = cloud(i % 3, th.cloud.tint), s = (h * (0.16 + r() * 0.2)) / im.height; c.drawImage(im, r() * w * 1.1 - w * 0.1, h * (0.02 + r() * 0.28), im.width * s, im.height * s); } c.restore();
-  RANGES.forEach((q, i) => { const im = art(`land-${m}-${i + 1}`), H = h * q.hgt, W = (im.width / im.height) * H, y = h * q.base - H + h * 0.06; for (let x = -((off * (i + 1) * W) % W); x < w; x += W) c.drawImage(im, x, y, W + 1, H); });
+  const ready = lands(map).every(hasArt), whole = art.bind(null, `map-${map}`), th = THEMES[map];
+  c.imageSmoothingQuality = 'high';
+  if (hasArt(`map-${map}`) && (w < 900 || !ready)) { const im = whole(), s = Math.max(w / im.width, h / im.height); c.drawImage(im, (w - im.width * s) / 2, (h - im.height * s) / 2, im.width * s, im.height * s); return; }
+  if (hasArt(`sky-${map}`)) { const im = art(`sky-${map}`), s = Math.max(w / im.width, h / im.height); c.drawImage(im, (w - im.width * s) / 2, (h - im.height * s) / 2, im.width * s, im.height * s); } else paintSky(c, map, w, h);
+  const r = rnd(9);
+  if (clouds3.every(hasArt)) { c.save(); for (let i = 0; i < th.cloud.count; i++) { const im = cloud(i % 3, map), s = (h * (0.16 + r() * 0.2)) / im.height; c.globalAlpha = th.cloud.alpha * 0.9; c.drawImage(im, r() * w * 1.1 - w * 0.1, h * (0.02 + r() * 0.28), im.width * s, im.height * s); } c.restore(); }
+  RANGES.forEach((q, i) => {
+    const [col, a] = th.haze[i], y1 = h * (q.base + 0.06), g = c.createLinearGradient(0, y1 - h * 0.42, 0, y1 - h * 0.05), n = hexNum(col), rgba = (k: number) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${k})`;
+    const im = art(`land-${map}-${i + 1}`), H = h * q.hgt, W = (im.width / im.height) * H; for (let x = -((off * (i + 1) * W) % W); x < w; x += W) c.drawImage(im, x, y1 - H, W + 1, H);
+    if (i < 2) { g.addColorStop(0, rgba(0)); g.addColorStop(1, rgba(a)); c.fillStyle = g; c.fillRect(0, y1 - h * 0.42, w, h * 0.5); }
+  });
+  c.save(); c.globalCompositeOperation = 'lighter'; const s = th.sun, n = hexNum(s.color); glow(c, w * s.x, h * s.y, h * s.r, [[0, `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${s.bloom * 0.8})`], [0.4, `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${s.bloom * 0.22})`], [1, `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},0)`]]); c.restore();
 }
 const clouds = new Map<string, HTMLCanvasElement>();
-export function cloud(i: number, tint: string) {
-  const k = `${i}${tint}`; let o = clouds.get(k); if (o) return o;
-  const im = art(`cloud-${i}`); o = sheet(im.width, im.height, (c) => { c.drawImage(im, 0, 0); c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(0, 0, im.width, im.height); c.globalCompositeOperation = 'destination-in'; c.drawImage(im, 0, 0); }); clouds.set(k, o); return o;
+/** A rendered grey cloud in the colours of this map: its shaded side takes one colour, its lit side the other. */
+export function cloud(i: number, map: MapId) {
+  const k = `${i}${map}`; let o = clouds.get(k); if (o) return o;
+  const d = pixels(`cloud-${i}`), a = d.data, t = THEMES[map].cloud, p = hexNum(t.shade), q = hexNum(t.light), A = [p >> 16, (p >> 8) & 255, p & 255], B = [q >> 16, (q >> 8) & 255, q & 255];
+  for (let j = 0; j < a.length; j += 4) { if (!a[j + 3]) continue; const v = Math.min(1, Math.max(0, (a[j + 1] - 70) / 175)); for (let m = 0; m < 3; m++) a[j + m] = A[m] + (B[m] - A[m]) * v; }
+  o = sheet(d.width, d.height, (c) => c.putImageData(d, 0, 0)); clouds.set(k, o); return o;
 }

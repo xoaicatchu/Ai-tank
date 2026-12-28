@@ -160,7 +160,7 @@ export class BattleScene extends Phaser.Scene {
     this.fx.p.wind = h.wind * 16;
     this.fx.update(step || dt * 0.2);
     this.camera(dt);
-    this.back.update(dt, this.cameras.main, h.wind * 2.5);
+    this.back.update(dt, this.cameras.main, h.wind * 2.5, this.tanks.values());
     const c = this.cameras.main, W = c.width / c.zoom, H = c.height / c.zoom;
     this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), dt, h.wind * 2.5);
     this.drawGauge();
