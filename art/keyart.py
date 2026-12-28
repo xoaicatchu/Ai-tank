@@ -69,7 +69,7 @@ RUTS = []  # (x, y, yaw, length): churned tracks behind a tank
 CRATER = []
 def ground(x, y):
     x, y = np.asarray(x, 'f8'), np.asarray(y, 'f8')
-    h = (fbm(x * .055 + 40, y * .055 + 40, 3, 4) - .5) * 5.5 * np.clip((y + 6) / 30, .12, 1.5) + (fbm(x * .30 + 9, y * .30 + 9, 11, 5) - .5) * .95 + (fbm(x * 1.3, y * 1.3, 21, 4) - .5) * .20
+    h = (fbm(x * .055 + 40, y * .055 + 40, 3, 4) - .5) * 5.5 * np.clip((y + 6) / 30, .12, 1.5) + (fbm(x * .30 + 9, y * .30 + 9, 11, 5) - .5) * .95 + (fbm(x * 1.3, y * 1.3, 21, 4) - .5) * .30
     for a, b, r in CRATER: d = np.hypot(x - a, y - b) / r; h = h - .30 * r * np.exp(-(d * 1.25) ** 4) + .16 * r * np.exp(-((d - 1.12) / .20) ** 2)
     for a, b, r in FLAT: w = np.exp(-(np.hypot(x - a, y - b) / r) ** 4); h = h * (1 - w * .86)
     for a, b, yaw, L in RUTS:
@@ -92,7 +92,7 @@ def mud(tone):
     m, k = new_mat('mud'); P = (k('ShaderNodeNewGeometry'), 0); z = (k('ShaderNodeSeparateXYZ', {0: P}), 2)
     a = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': .5, 'Detail': 9.0, 'Roughness': .62}); b = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': 5.0, 'Detail': 9.0, 'Roughness': .66}); c = k('ShaderNodeTexVoronoi', {'Vector': P, 'Scale': 6.5})
     dark, mid, light = tone; col = k.mix(k.ramp(b, (.34, 0.), (.66, 1.)), dark, mid); col = k.mix(k.math('MULTIPLY', k.ramp(a, (.48, 0.), (.68, 1.)), .7), col, light)
-    wet = k.math('MULTIPLY', k('ShaderNodeMapRange', {0: k.math('ADD', z, k.math('MULTIPLY', a, .5)), 1: .26, 2: .02, 3: 0., 4: 1.}), k.ramp(a, (.46, 1.), (.66, .2)))
+    wet = k.math('MULTIPLY', k('ShaderNodeMapRange', {0: k.math('ADD', z, k.math('MULTIPLY', a, .5)), 1: .34, 2: .10, 3: 0., 4: 1.}), k.ramp(a, (.46, 1.), (.66, .2)))
     col = k.mix(wet, col, tuple(q * .35 for q in dark)); h = k.math('ADD', k.math('MULTIPLY', b, 1.0), k.math('MULTIPLY', (c, 0), .35))
     bump = k('ShaderNodeBump', {'Strength': k('ShaderNodeMapRange', {0: wet, 1: .3, 2: .9, 3: .9, 4: .03}), 'Distance': .10, 'Height': h})
     finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': (col, 2), 'Roughness': k('ShaderNodeMapRange', {0: wet, 1: .2, 2: .85, 3: .9, 4: .06}), 'Normal': bump})); return m
@@ -297,13 +297,15 @@ SCENES = {
     # rendered with the hero on the left, then mirrored: the menu needs its calm space on the left
     'home': dict(size=(1920, 1080), mirror=True, pal=DUSK, cam=(3.35, -11.2, 1.40), look=(2.75, 0, 1.45), lens=30, focus=9.8, fstop=2.6, sunx=.60, seed=5, ruins=True, near=True,
                  tanks=[('TITAN', (.15, -.2), -47, 'green', 5, 0), ('INFERNO', (11.4, 15.0), -12, 'red', 15, 1), ('RANGER', (6.0, 24), -20, 'steel', 12, 1), ('THUNDER', (-10.6, 14), 206, 'blue', 16, 0), ('FALCON', (22, 34), 198, 'sand', 18, 1)]),
-    'ranked': dict(size=(960, 540), pal=DUSK, cam=(0, -12.5, 1.5), look=(0, 0, 2.2), lens=36, focus=12, fstop=1.6, sunx=.50, seed=8, ruins=True, tanks=[('INFERNO', (-4.6, 1.5), -22, 'red', 6, 0), ('THUNDER', (4.6, 1.5), 202, 'blue', 6, 0)]),
-    'solo': dict(size=(960, 540), pal=NIGHT, cam=(1.0, -9.6, 1.2), look=(.5, 0, 2.4), lens=36, focus=9, fstop=1.2, sunx=.62, seed=12, ruins=True, tanks=[('PHANTOM', (-.2, -.2), -52, 'violet', 6, 0), ('PHANTOM', (9, 12), -60, 'violet', 6, 0), ('PHANTOM', (-9.5, 12), -50, 'violet', 6, 0)]),
-    'local': dict(size=(960, 540), pal=STEEL, cam=(.6, -12.2, 1.9), look=(.6, 0, 2.0), lens=36, focus=11, fstop=1.6, sunx=.35, seed=17, ruins=False, tanks=[('RANGER', (-2.9, -.6), -50, 'green', 8, 0), ('FALCON', (4.6, .8), -50, 'sand', 12, 0)]),
-    'practice': dict(size=(960, 540), pal=GOLD, cam=(1.6, -12.4, 2.3), look=(2.0, 0, 2.6), lens=34, focus=12, fstop=1.6, sunx=.90, seed=23, ruins=False, targets=True, tanks=[('RANGER', (-1.2, 0), -14, 'olive', 14, 1)]),
-    'create': dict(size=(960, 540), pal=DUSK, cam=(.6, -12.4, 1.8), look=(.8, 0, 2.6), lens=34, focus=11, fstop=1.6, sunx=.28, seed=31, ruins=True, camp=True, tanks=[('TITAN', (.4, 0), -58, 'sand', 6, 0)]),
-    'join': dict(size=(960, 540), pal=GOLD, cam=(1.5, -11.0, 2.0), look=(1.4, 0, 2.1), lens=36, focus=10, fstop=1.4, sunx=.40, seed=37, ruins=False, tanks=[('THUNDER', (-1.6, -.4), -48, 'blue', 6, 0), ('RANGER', (4.8, 6.5), -48, 'green', 6, 0), ('TITAN', (10.8, 14), -48, 'steel', 6, 0), ('FALCON', (-8.5, 9), -48, 'sand', 6, 0)]),
+    'ranked': dict(size=(640, 360), pal=DUSK, cam=(0, -12.5, 1.5), look=(0, 0, 2.2), lens=36, focus=12, fstop=1.6, sunx=.50, seed=8, ruins=True, tanks=[('INFERNO', (-4.6, 1.5), -22, 'red', 6, 0), ('THUNDER', (4.6, 1.5), 202, 'blue', 6, 0)]),
+    'solo': dict(size=(640, 360), pal=NIGHT, cam=(1.0, -9.6, 1.2), look=(.5, 0, 2.4), lens=36, focus=9, fstop=1.2, sunx=.62, seed=12, ruins=True, tanks=[('PHANTOM', (-.2, -.2), -52, 'violet', 6, 0), ('PHANTOM', (9, 12), -60, 'violet', 6, 0), ('PHANTOM', (-9.5, 12), -50, 'violet', 6, 0)]),
+    'local': dict(size=(640, 360), pal=STEEL, cam=(.6, -12.2, 1.9), look=(.6, 0, 2.0), lens=36, focus=11, fstop=1.6, sunx=.35, seed=17, ruins=False, tanks=[('RANGER', (-2.9, -.6), -50, 'green', 8, 0), ('FALCON', (4.6, .8), -50, 'sand', 12, 0)]),
+    'practice': dict(size=(640, 360), pal=GOLD, cam=(1.6, -12.4, 2.3), look=(2.0, 0, 2.6), lens=34, focus=12, fstop=1.6, sunx=.90, seed=23, ruins=False, targets=True, tanks=[('RANGER', (-1.2, 0), -14, 'olive', 14, 1)]),
+    'create': dict(size=(640, 360), pal=DUSK, cam=(.6, -12.4, 1.8), look=(.8, 0, 2.6), lens=34, focus=11, fstop=1.6, sunx=.28, seed=31, ruins=True, camp=True, tanks=[('TITAN', (.4, 0), -58, 'sand', 6, 0)]),
+    'join': dict(size=(640, 360), pal=GOLD, cam=(1.5, -11.0, 2.0), look=(1.4, 0, 2.1), lens=36, focus=10, fstop=1.4, sunx=.40, seed=37, ruins=False, tanks=[('THUNDER', (-1.6, -.4), -48, 'blue', 6, 0), ('RANGER', (4.8, 6.5), -48, 'green', 6, 0), ('TITAN', (10.8, 14), -48, 'steel', 6, 0), ('FALCON', (-8.5, 9), -48, 'sand', 6, 0)]),
 }
+for _n, _s in SCENES.items():  # the name plate covers the foot of a card, so its tanks stand higher
+    if _n != 'home': _s['look'] = (_s['look'][0], 0, _s['look'][2] - 1.7)
 
 
 def layout(S):
@@ -337,7 +339,7 @@ def render(name):
     field = terrain(mud(pal['mud']))
     con = stone('con', (.055, .05, .047), (.17, .155, .14)); brick = stone('brick', (.06, .028, .02), (.17, .075, .045)); rk = stone('rk', tuple(c * .9 for c in pal['mud'][1]), tuple(c * 1.25 for c in pal['mud'][2])); iron = metal('iron', (.10, .065, .045), .62, .7, wear=.6, bump=.4, scale=2); bark = stone('bark', (.018, .013, .010), (.06, .042, .03), 4); jute = stone('jute', (.13, .10, .06), (.27, .21, .13), 6)
     protos = [rock_mesh(i + S['seed'] * 10, rk if i % 3 else con) for i in range(7)]
-    scatter(protos, 260, -12, 16, -9.5, 5, .03, .22, 3, .52); scatter(protos, 130, -24, 30, 3, 26, .06, .9, 4, .8); scatter(protos, 60, -60, 70, 24, 70, .4, 2.4, 6)
+    scatter(protos, 620, -12, 16, -9.5, 5, .02, .20, 3, .50); scatter(protos, 34, -10, 15, -8, 6, .15, .42, 9, .85); scatter(protos, 130, -24, 30, 3, 26, .06, .9, 4, .8); scatter(protos, 60, -60, 70, 24, 70, .4, 2.4, 6)
     if S.get('ruins'):
         mats = (con, brick, iron)
         for i, (x, y, a, b, yaw) in enumerate([(-27, 40, 16, 17, 14), (-9, 62, 13, 22, -8), (25, 58, 17, 19, 10), (44, 50, 15, 13, -20), (8, 84, 14, 15, 4), (-46, 66, 20, 26, 10), (64, 84, 24, 26, -8)]): ruin(x, y, a, b, yaw, S['seed'] + i, mats)
@@ -395,7 +397,7 @@ def compose(name):
     for i, (z, d) in enumerate(shots):  # muzzle flashes, their smoke and the shells already on their way
         px, py, pz = project(z); ex, ey, ez = project(z + d * 3.4); r = 1 / pz * S['lens'] / 36 * W; ang = math.atan2(ey - py, ex - px)
         for j in range(4): t = j * .7; g = z + d * (.6 + t); gx, gy, gz = project(g); D = puff(500 + i * 9 + j, 300); w = r * (2.6 + j * 1.1); pic.paste(D, gx + (q.random() - .5) * r, gy - j * r * .2, w, w * .85, gz, (2.2, .95, .36) if j < 2 else smoke_lit * 1.4, smoke_dark * 1.6 + np.array((.25, .08, .02)), .85)
-        pic.flash((px, py), (ex, ey), r * .55, 1.3, pz + 1); pic.glow(px + (ex - px) * .3, py + (ey - py) * .3, r * 3.6, (2.4, 1.0, .28), pz + 1, core=1.0)
+        pic.flash((px, py), (ex, ey), r * .55, 1.3, pz + 1); pic.glow(px + (ex - px) * .3, py + (ey - py) * .3, r * 3.2, (1.7, .7, .2), pz + 1, core=1.0)
         far = project(z + d * 34 + Vector((0, 0, -2))); mid = project(z + d * 22 + Vector((0, 0, -.8))); pic.streak(mid[:2], far[:2], max(.8, r * .02), max(1.2, r * .045), (3.6, 1.7, .5))
     for i in range(7 if S['ruins'] and name != 'solo' else 0):  # tracers across the field
         z = 30 + q.random() * 50; X = S['cam'][0] + (q.random() - .4) * z; a0 = project((X, S['cam'][1] + z, 3 + q.random() * 9)); L = (.03 + q.random() * .05) * W * (1 if q.random() < .6 else -1); pic.streak(a0[:2], (a0[0] + L, a0[1] - abs(L) * (.05 + q.random() * .3)), .5 * H / 1080, 1.5 * H / 1080, (3.4, 1.35, .35) if i % 3 else (.7, 2.6, 1.1), z)

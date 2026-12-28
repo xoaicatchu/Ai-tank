@@ -1,4 +1,6 @@
-"""Menu renders to webp. Usage: python pack_09.py RAW_DIR [DEST]"""
+"""Menu renders to webp. Usage: python pack_09.py RAW_DIR [DEST]
+RAW_DIR holds the output of keyart.py and menu.py. Missing files are skipped, so one picture can be replaced alone.
+"""
 import sys, os
 from PIL import Image
 S = sys.argv[1]; D = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../apps/web/src/art')
