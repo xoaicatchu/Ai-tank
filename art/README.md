@@ -35,7 +35,7 @@ for m in DESERT_WAR DESTROYED_CITY; do $P art/pack_05.py sky $R/b $m; $P art/pac
 $P art/scene_volcano.py $R/c plume,sky,1,2,3,fore && $P art/scene_moon.py $R/c back,sky,1,2,3,fore && $P art/pack_06.py $R/c $D
 
 # hình menu: ảnh chính ngang và dọc, sáu thẻ chế độ, logo, nhà xe
-$P art/heroes.py $R/hero && $P art/cards.py $R/hero $R/menu && $P art/menu.py $R/menu && $P art/pack_09.py $R/menu $R/hero $D
+$P art/heroes.py $R/hero && $P art/cards.py $R/hero $R/menu && $P art/menu.py $R/menu && $P art/hangar_paint.py $R/menu $R/menu && $P art/logo.py $R/menu && $P art/pack_09.py $R/menu $R/hero $D
 
 # luôn chạy cuối, đúng thứ tự: thu nhỏ ảnh lớn, rồi ghép ảnh nhỏ của từng bản đồ
 $P art/shrink.py $D && $P art/pack_08.py maps $D
