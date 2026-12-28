@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { hexNum } from '@tl/assets';
-import { HP_NOTCH, TANKS, TEAM_COLORS } from '@tl/shared';
+import { HP_NOTCH, TANKS } from '@tl/shared';
 import type { TankState } from '@tl/protocol';
 import { rad } from '@tl/physics';
 import type { Fx } from './fx';
+import { drawPlate } from './hudInk';
 import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
 
 const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
@@ -101,20 +101,10 @@ export class TankView {
     const show = this.alive && this.vis > 0.15;
     this.plate.clear(); this.label.setVisible(show);
     if (!show) return;
-    const u = dpr / zoom, bw = 78 * u, bh = 9 * u, by = this.y - 60 - 13 * u, bx = this.x - bw / 2, tc = hexNum(TEAM_COLORS[this.s.team % 8]), q = Phaser.Math.Clamp(this.shownHp / this.maxHp, 0, 1), g = this.plate;
-    g.fillStyle(0x070d1a, 0.85).fillRoundedRect(bx - 1.8 * u, by - 1.8 * u, bw + 3.6 * u, bh + 3.6 * u, bh / 2 + 1.8 * u);
-    const left = Math.max(0, this.hp / this.maxHp);
-    const pill = (w: number, c: number) => { if (w > 0) g.fillStyle(c).fillRoundedRect(bx, by, w, bh, Math.min(bh, w) / 2); };
-    pill(bw * q, 0xffffff);
-    pill(bw * left, left > 0.5 ? 0x6fe04a : left > 0.25 ? 0xffc42e : 0xff5a4f);
-    if (bw * left > bh) g.fillStyle(0xffffff, 0.35).fillRect(bx + bh / 2, by + bh * 0.12, bw * left - bh, bh * 0.26);
-    g.fillStyle(0x070d1a); for (let v = HP_NOTCH; v < this.maxHp; v += HP_NOTCH) g.fillRect(bx + (bw * v) / this.maxHp - 0.75 * u, by, 1.5 * u, bh);
-    if (this.shield) g.fillStyle(0x38d4ff).fillRect(bx, by - 2.6 * u, bw * Math.min(1, this.shield / 350), 2 * u);
-    // team pennant: shape as well as colour, so it reads without colour vision
-    g.fillStyle(tc); const px = bx - 9 * u, pyy = by + bh / 2;
-    if (this.s.team % 2) g.fillTriangle(px - 4.5 * u, pyy + 4 * u, px + 4.5 * u, pyy + 4 * u, px, pyy - 5 * u); else g.fillRect(px - 4 * u, pyy - 4 * u, 8 * u, 8 * u);
-    this.label.setPosition(this.x, by - 3 * u).setScale((0.5 * u)).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffd0d6' : '#ffffff');
-    if (current) { const ay = by - (24 + Math.sin(time * 6) * 4) * u; g.fillStyle(0x070d1a, 0.8).fillTriangle(this.x - 11 * u, ay - 11 * u, this.x + 11 * u, ay - 11 * u, this.x, ay + 5 * u); g.fillStyle(0xffb020).fillTriangle(this.x - 8 * u, ay - 9 * u, this.x + 8 * u, ay - 9 * u, this.x, ay + 2 * u); }
+    const u = (dpr / zoom) * Phaser.Math.Clamp((zoom / dpr) * 1.3, 0.72, 1), by = this.y - 60 - 13 * u; // smaller when the view is wide, or a row of tanks hides behind its own bars
+    this.label.setPosition(this.x + 5 * u, by - 3 * u).setScale(0.52 * u).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffc4c8' : '#ffffff');
+    // the dial says it all while aiming; the bar would only stand in its way
+    if (!this.aiming) drawPlate(this.plate, this.x, by, u, { hp: this.hp / this.maxHp, shown: this.shownHp / this.maxHp, step: HP_NOTCH / this.maxHp, shield: this.shield / 350, team: this.s.team, bob: current ? Math.sin(time * 6) : null });
   }
   private fallV = 0;
   /** 0..1 while the shot is being charged: the barrel draws back and the tank trembles */

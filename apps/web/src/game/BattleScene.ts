@@ -7,6 +7,7 @@ import { errText, lt, tr } from '../i18n';
 import { emptyHud, useApp, useHud, usePrefs, type Quality } from '../store';
 import { Backdrop } from './backdrop';
 import { Fx } from './fx';
+import { drawDial, drawPath, drawReticle, FONT, inkText, type Pop } from './hudInk';
 import { LensPipeline } from './lens';
 import type { IntentInput, Session } from './session';
 import { music, sound } from './sound';
@@ -14,7 +15,6 @@ import { TankView } from './tankView';
 import { TerrainView } from './terrainView';
 import { buildAtlas, SHELL_SCALE } from './textures';
 
-const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
 /** time the power bar needs from empty to full */
 const CHARGE_SECONDS = 3.6;
 export const QUALITY: Record<Exclude<Quality, 'auto'>, { density: number; max: number; dpr: number; distort: boolean; low: boolean }> = {
@@ -262,8 +262,8 @@ export class BattleScene extends Phaser.Scene {
         st!.hp = e.hp; st!.shield = e.shield; T!.hp = e.hp; T!.shield = e.shield; T!.hurt();
         if (e.tag !== 'burn' && e.tag !== 'gas') this.fx.hit(T!.x, T!.y - 16); else S?.sfx('burn', this.place(T!.x));
         S?.sfx('hit', this.place(T!.x));
-        this.popup(e.x, e.y, `-${e.amount}`, e.tag === 'critical' ? '#ffd23f' : e.tag === 'gas' ? '#b9ee55' : e.tag === 'burn' ? '#ff9a3d' : e.absorbed >= e.amount ? '#7fe3ff' : '#ffffff', e.tag === 'critical' ? 1.35 : 1);
-        if (e.tag === 'direct') this.popup(e.x, e.y - 28, tr('direct'), '#ff8a3c', 0.8); if (e.tag === 'critical') this.popup(e.x, e.y - 34, tr('critical'), '#ffd23f', 1);
+        this.popup(e.x, e.y, `-${e.amount}`, e.tag === 'critical' || e.tag === 'gas' || e.tag === 'burn' ? e.tag : e.absorbed >= e.amount ? 'shield' : 'hit', e.tag === 'critical' ? 1.4 : e.tag === 'gas' || e.tag === 'burn' ? 0.85 : 1.1);
+        if (e.tag === 'direct') this.popup(e.x, e.y, tr('direct'), 'word', 0.62); if (e.tag === 'critical') this.popup(e.x, e.y, tr('critical'), 'gold', 0.8);
         break;
       }
       case 'tank:destroyed': {
@@ -275,7 +275,7 @@ export class BattleScene extends Phaser.Scene {
         if (e.multi >= 2) this.banner(e.multi === 2 ? tr('dbl') : tr('multi'));
         break;
       }
-      case 'tank:heal': st!.hp = e.hp; T!.hp = e.hp; this.fx.sparkle(T!.x, T!.y, 0x4ade80); this.popup(T!.x, T!.y - 30, `+${e.amount}`, '#6ff29b', 1); S?.sfx('heal', this.place(T!.x)); break;
+      case 'tank:heal': st!.hp = e.hp; T!.hp = e.hp; this.fx.sparkle(T!.x, T!.y, 0x4ade80); this.popup(T!.x, T!.y - 30, `+${e.amount}`, 'heal', 1); S?.sfx('heal', this.place(T!.x)); break;
       case 'tank:respawn': Object.assign(st!, { x: e.x, y: e.y, tilt: e.tilt, hp: e.hp, alive: true, statuses: [] }); T!.motion = null; T!.jump(e.x, e.y, e.tilt); T!.revive(e.hp); T!.root.setVisible(true); T!.frozen = T!.cloak = false; this.fx.teleport(e.x, e.y); break;
       case 'tank:shield': st!.shield = e.shield; T!.shield = e.shield; this.fx.sparkle(T!.x, T!.y, 0x38d4ff); S?.sfx('shield', this.place(T!.x)); break;
       case 'status:apply':
@@ -320,14 +320,15 @@ export class BattleScene extends Phaser.Scene {
   private friendly(id: string) { const t = this.state.get(id)!; return this.session.kind === 'replay' || (this.session.team === null ? this.session.mine.includes(id) && useHud.getState().current === id : t.team === this.session.team); }
   private banner(text: string, sub?: string) { useHud.setState({ banner: { text, sub, key: Date.now() + Math.random() } }); }
 
-  private popup(x: number, y: number, text: string, color: string, k: number) {
+  private popup(x: number, y: number, text: string, kind: Pop, k: number) {
     let t = this.popups.find((q) => !q.visible);
-    if (!t) { t = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: '56px', color: '#fff', stroke: '#0b1020', strokeThickness: 12 }).setOrigin(0.5).setDepth(30); this.popups.push(t); }
-    const u = this.dpr() / this.zoom, j = (Math.random() - 0.5) * 30 * u;
-    t.setText(text).setColor(color).setPosition(x + j, y - 34).setVisible(true).setAlpha(1).setScale(0.2 * k * u);
-    this.tweens.add({ targets: t, scale: 0.44 * k * u, duration: 160, ease: 'Back.Out' });
-    this.tweens.add({ targets: t, y: y - 34 - 58 * u, duration: 1300, ease: 'Cubic.Out' });
-    this.tweens.add({ targets: t, alpha: 0, delay: 900, duration: 400, onComplete: () => t!.setVisible(false) });
+    if (!t) { t = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: '64px', fontStyle: 'italic 800', padding: { x: 10, y: 4 } }).setOrigin(0.5).setDepth(30).setShadow(0, 5, '#000000b0', 6, true, false); this.popups.push(t); }
+    // numbers that arrive together stand in a column instead of covering each other
+    const u = this.dpr() / this.zoom, n = this.popups.filter((q) => q !== t && q.visible && q.alpha > 0.5 && Math.abs(q.getData('x') - x) < 60 * u).length, y0 = y - 48 - (40 + n * 34) * u, x0 = x + (n ? 0 : (Math.random() - 0.5) * 14 * u);
+    this.tweens.killTweensOf(t); inkText(t, text, kind).setData('x', x).setPosition(x0, y0).setVisible(true).setAlpha(1).setScale(1.1 * k * u);
+    this.tweens.add({ targets: t, scale: 0.6 * k * u, duration: 190, ease: 'Back.Out' });
+    this.tweens.add({ targets: t, y: y0 - 46 * u, delay: 260, duration: 1100, ease: 'Cubic.In' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 1000, duration: 360, onComplete: () => t!.setVisible(false) });
   }
 
   // ================================================================ moving things
@@ -368,7 +369,7 @@ export class BattleScene extends Phaser.Scene {
   dpr() { return this.scale.width / Math.max(1, window.innerWidth); }
   private fit() { this.cameras.main.setSize(this.scale.width, this.scale.height); }
   private small() { return window.innerHeight < 520; }
-  private baseZoom() { const w = window.innerWidth, view = this.small() ? 1080 : clamp(w * 0.86, 1150, 1650); return (w / view) * this.dpr(); }
+  private baseZoom() { const w = window.innerWidth, view = this.small() ? 1160 : clamp(w * 0.92, 1180, 1720); return (w / view) * this.dpr(); }
   private focus(x: number, y: number, sec: number) { if (this.mode === 'free') return; this.point = { x, y, until: this.clock + sec * 1000 }; if (!this.shells.length || this.mode !== 'shell') this.mode = 'point'; }
   shake(p: number) { this.shakeP = Math.min(26, Math.max(this.shakeP, p * (usePrefs.getState().reduceShake ? 0.2 : 1))); }
   recenter = () => { this.mode = 'tank'; this.userZoom = 1; useHud.setState({ free: false }); };
@@ -387,12 +388,12 @@ export class BattleScene extends Phaser.Scene {
     } else if (this.mode === 'point' && this.point.until > this.clock) { x = this.point.x; y = this.point.y; z = base * 0.98; speed = 4; }
     else if (this.mode === 'free') { if (this.point.until === Infinity) { x = this.point.x; y = this.point.y; } speed = 8; }
     else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { [x, y, z] = this.frame(t, base); z *= this.userZoom; } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; } speed = 3.4; }
-    // keep the action above the control panel
-    const panel = (this.small() ? 0.21 : 0.08) * H;
+    // the controls have stepped aside while something flies, so keep the ground low there too
+    const panel = (this.small() ? 0.21 : 0.08) * H, lift = this.mode === 'shell' || this.mode === 'point' ? 0.09 * H : 0;
     const minZ = Math.max(this.scale.width / (this.terrain.width + 260), base * 0.42); z = clamp(z, minZ, base * 2.4);
     const e = 1 - Math.exp(-dt * speed);
     this.zoom += (z - this.zoom) * (1 - Math.exp(-dt * 3));
-    this.cx += (x - this.cx) * e; this.cy += (y + (this.mode === 'free' ? 0 : panel / this.zoom) - this.cy) * e;
+    this.cx += (x - this.cx) * e; this.cy += (y - lift / this.zoom - this.cy) * e;
     const hw = this.scale.width / this.zoom / 2, hh = H / this.zoom / 2;
     this.cx = hw * 2 > this.terrain.width + 240 ? this.terrain.width / 2 : clamp(this.cx, hw - 120, this.terrain.width - hw + 120);
     this.cy = Math.min(this.cy, this.terrain.height + (panel * 1.5) / this.zoom - hh);
@@ -400,23 +401,28 @@ export class BattleScene extends Phaser.Scene {
     const s = (this.shakeP * this.dpr()) / this.zoom, t = this.fx.time * 47;
     cam.setZoom(this.zoom); cam.setScroll(this.cx + Math.sin(t) * s - cam.width / 2, this.cy + Math.cos(t * 1.31) * s - cam.height / 2);
   }
-  /** Keep the acting tank and its nearest opponent in one picture, as long as both stay big enough to aim at. */
+  /** Keep the acting tank and its nearest opponent in one picture, as long as both stay big enough to aim at, with more sky than ground. */
   private frame(t: TankView, base: number): [number, number, number] {
-    const team = [...this.state.values()].find((s) => this.tanks.get(s.id) === t)?.team;
+    const team = [...this.state.values()].find((s) => this.tanks.get(s.id) === t)?.team, small = this.small(), d = this.dpr();
     let foe: TankView | null = null;
     for (const s of this.state.values()) { const v = this.tanks.get(s.id)!; if (v !== t && s.team !== team && v.alive && !v.hidden && (!foe || Math.abs(v.x - t.x) < Math.abs(foe.x - t.x))) foe = v; }
-    if (!foe) return [t.x + t.dir * 130, t.y - 70, base];
-    const W = this.scale.width, H = this.scale.height, dx = foe.x - t.x, dy = foe.y - t.y, least = base * (this.small() ? 0.6 : 0.62);
-    const z = clamp(Math.min(W / (Math.abs(dx) + 330), (H * 0.52) / (Math.abs(dy) + 120)), least, base);
+    const W = this.scale.width, H = this.scale.height, dx = foe ? foe.x - t.x : t.dir * 260, dy = foe ? foe.y - t.y : 0;
+    // the band between the plates at the top and the controls at the bottom, where a tank is in plain sight; on the right it ends above the support buttons
+    const top = (small ? 122 : 190) * d, low = H - (small ? 146 : 196) * d, right = W - (small ? 0 : 510 * d), lab = useHud.getState().config?.mode === 'practice', lowR = small ? low : H - (lab ? 350 : 268) * d;
+    // on a phone those buttons stand in two columns, so the picture is framed to the left of them
+    const pad = (!small ? 0 : lab ? 246 : 124) * d, z = foe ? clamp(Math.min((W - pad) / (Math.abs(dx) + (small ? 300 : 360)), (lowR - top) / (Math.abs(dy) + 1)), base * 0.6, base) : base;
     // too far apart: stay with the shooter and lean towards the target
-    const room = Math.max(0, W / z / 2 - 170), midY = Math.abs(dy) * z < H * 0.5 ? t.y + dy / 2 : t.y;
-    return [t.x + clamp(dx / 2, -room, room), midY - (this.small() ? 112 : 95) + (this.small() ? 38 : 34) / z * this.dpr(), z];
+    const room = Math.max(0, (W - pad) / z / 2 - 170), x = t.x + clamp(dx / 2, -room, room) + pad / z / 2, at = (px: number) => (px - H / 2) / z;
+    let ground = 0; const n = 8; for (let i = 0; i < n; i++) ground += Math.min(this.hazardY, this.terrain.scanDown(clamp(Math.round(x + ((i + 0.5) / n - 0.5) * (W / z)), 1, this.terrain.width - 2), 0)) / n;
+    let y = Math.min(ground, t.y + dy / 2) - at(H * (small ? 0.56 : 0.58));
+    for (const v of foe && Math.abs(dy) * z < lowR - top + 2 ? [foe, t] : [t]) y = clamp(y, v.y - at((v.x - x) * z + W / 2 > right ? lowR : low), v.y - at(top));
+    return [x, y, z];
   }
   /** what the mini map needs, without telling where cloaked enemies are */
   overview() {
     const h = useHud.getState(), w = this.scale.width / this.zoom, v = this.scale.height / this.zoom;
-    return { width: this.terrain.width, height: this.terrain.height, carves: this.carves, solid: (x: number, y: number) => this.terrain.solid(x, y), impact: this.lastImpact, view: { x: this.cx - w / 2, y: this.cy - v / 2, w, h: v },
-      tanks: [...this.state.values()].filter((s) => { const q = this.tanks.get(s.id)!; return q.alive && !q.hidden; }).map((s) => { const q = this.tanks.get(s.id)!; return { x: q.x, y: q.y, team: s.team, self: s.id === h.self, current: s.id === h.current }; }) };
+    return { width: this.terrain.width, height: this.terrain.height, carves: this.carves, solid: (x: number, y: number) => this.terrain.solid(x, y), impact: this.lastImpact, hazard: this.hazardY, view: { x: this.cx - w / 2, y: this.cy - v / 2, w, h: v },
+      tanks: [...this.state.values()].filter((s) => { const q = this.tanks.get(s.id)!; return q.alive && !q.hidden; }).map((s) => { const q = this.tanks.get(s.id)!; return { x: q.x, y: q.y, dir: q.dir, team: s.team, self: s.id === h.self, current: s.id === h.current }; }) };
   }
   lookAt = (x: number, y: number) => { this.mode = 'free'; this.point = { x, y, until: Infinity }; if (!useHud.getState().free) useHud.setState({ free: true }); };
   private cycle(d: 1 | -1) {
@@ -430,24 +436,20 @@ export class BattleScene extends Phaser.Scene {
     const g = this.gauge, h = useHud.getState(), t = this.me; g.clear();
     for (const v of this.tanks.values()) v.aiming = v === t && !t.motion;
     if (!t || t.motion) { for (const l of this.gaugeText) l.setVisible(false); return; }
-    const u = this.dpr() / this.zoom, r0 = 62 * Math.max(1, u * 0.95), m = t.muzzle(), pt = (a: number, r: number) => [m.px + t.dir * Math.cos(rad(a)) * r, m.py - Math.sin(rad(a)) * r] as const;
-    const arc = (a0: number, a1: number, r: number, w: number, c: number, al: number) => { g.lineStyle(w, c, al); g.beginPath(); for (let a = a0; a <= a1 + 0.01; a += (a1 - a0) / 24 || 1) { const [x, y] = pt(a, r); if (a === a0) g.moveTo(x, y); else g.lineTo(x, y); } g.strokePath(); };
-    g.fillStyle(0x0b1020, 0.2); g.beginPath(); g.moveTo(m.px, m.py); for (let a = 0; a <= 90; a += 5) { const [x, y] = pt(a, r0 + 12 * u); g.lineTo(x, y); } g.closePath(); g.fillPath();
-    arc(0, 90, r0, 2 * u, 0x0b1020, 0.7); arc(0, 90, r0, 1.2 * u, 0xe6f1ff, 0.9);
-    for (let a = 0; a <= 90; a += 5) { const big = a % 15 === 0, [x0, y0] = pt(a, r0), [x1, y1] = pt(a, r0 + (big ? 9 : 5) * u); g.lineStyle((big ? 1.8 : 1) * u, big ? 0xffffff : 0xbcd3ea, 0.95).lineBetween(x0, y0, x1, y1); }
-    [0, 30, 60, 90].forEach((a, i) => { const [x, y] = pt(a, r0 + 18 * u); const l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: '"Exo 2"', fontSize: '24px', fontStyle: '600', color: '#ffffff', stroke: '#0b1020', strokeThickness: 6 }).setOrigin(0.5).setDepth(19)); l.setVisible(true).setPosition(x, y).setScale(0.46 * u); });
-    if (h.last) { const [x0, y0] = pt(h.last.angle, r0 - 9 * u), [x1, y1] = pt(h.last.angle, r0 + 12 * u); g.lineStyle(2.4 * u, 0xfbbf24, 0.95).lineBetween(x0, y0, x1, y1); }
-    const [nx, ny] = pt(h.angle, r0 + 1 * u); g.fillStyle(0xff8a1f).fillCircle(nx, ny, 5 * u).lineStyle(1.6 * u, 0xffffff).strokeCircle(nx, ny, 5 * u);
+    const u = this.dpr() / this.zoom, r0 = 66 * Math.max(1, u * 0.8), m = t.muzzle(), pt = (a: number, r: number) => ({ x: m.px + t.dir * Math.cos(rad(a)) * r, y: m.py - Math.sin(rad(a)) * r });
+    const clear = r0 + 52 * u - 45; // the first beads start outside the dial and its figure
+    drawDial(g, pt, u, r0, h.angle, h.last?.angle ?? null, h.flying);
+    [0, 30, 60, 90, h.angle].forEach((a, i) => { const now = i === 4, { x, y } = pt(a, r0 + (now ? 37 : 25) * u), l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: FONT, fontSize: now ? '44px' : '28px', fontStyle: '700', color: now ? '#ffffff' : '#dce8fb', stroke: '#070c14', strokeThickness: now ? 9 : 7 }).setOrigin(0.5).setDepth(19)); if (now) l.setText(`${a.toFixed(1)}°`); l.setVisible(now || Math.abs(a - h.angle) > 19).setPosition(x, y).setScale(0.46 * u); });
     const st = this.state.get(h.self!)!, w = h.flying ? { projectile: FLY_SPEC, count: 1, spreadDeg: 0 } : WEAPONS[h.weapon], full = h.flying || h.config?.mode === 'practice' || st.statuses.some((s) => s.kind === 'vision');
     if (full) {
       const foes = [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden).map((v) => tankCircle(v.x, v.y, 21 + w.projectile.radius)), n = w.count ?? 1;
       for (let k = 0; k < n; k++) {
         const p = previewShot(this.terrain, { x: this.pred.x, y: this.pred.y, tilt: this.pred.tilt, angle: h.angle + (k - (n - 1) / 2) * (w.spreadDeg ?? 0), power: h.power, dir: t.dir, spec: w.projectile }, { gravity: this.gravity, wind: h.wind }, foes, 12, 6);
-        for (let i = 2; i < p.points.length - 2; i += 2) { g.fillStyle(0xffffff, 0.9 - (i / p.points.length) * 0.4).fillCircle(p.points[i], p.points[i + 1], (i % 4 ? 1.5 : 2.3) * u); }
-        if (p.landed) g.lineStyle(2 * u, p.hit >= 0 ? 0xff4d4d : 0xffc53d).strokeCircle(p.x, p.y, 10 * u).lineBetween(p.x - 15 * u, p.y, p.x + 15 * u, p.y).lineBetween(p.x, p.y - 15 * u, p.x, p.y + 15 * u);
+        drawPath(g, p.points, u, h.flying ? 0x9fe0ff : 0xffffff, clear);
+        if (p.landed) drawReticle(g, p.x, p.y, u, p.hit >= 0 ? 0xff4d55 : h.flying ? 0x4cc6ff : 0xffc53d, this.fx.time * 0.9);
       }
-    } else for (let i = 0; i < 7; i++) { const d = 14 * u + i * 13 * u, a = rad(h.angle); g.fillStyle(0xffffff, 0.95 - i * 0.12).fillCircle(m.x + t.dir * Math.cos(a) * d, m.y - Math.sin(a) * d, (2.6 - i * 0.2) * u); }
-    if (h.teleporting || h.placing) { const p = this.input.activePointer, q = this.toWorld(p.x, p.y), gy = this.terrain.scanDown(clamp(q.x, 0, this.terrain.width - 1), 0); if (gy < Infinity) { g.lineStyle(2 * u, 0xc084fc).strokeCircle(q.x, gy - 14, 20 * u).lineBetween(q.x, gy - 60 * u, q.x, gy); } }
+    } else { const a = rad(h.angle), q = (r: number) => [m.x + t.dir * Math.cos(a) * r, m.y - Math.sin(a) * r]; drawPath(g, [...q(clear - 12 * u), ...q(clear + 90 * u)], u, 0xffffff); }
+    if (h.teleporting || h.placing) { const p = this.input.activePointer, q = this.toWorld(p.x, p.y), gy = this.terrain.scanDown(clamp(q.x, 0, this.terrain.width - 1), 0); if (gy < Infinity) { drawReticle(g, q.x, gy - 14, u * 1.4, 0xc9a0ff, this.fx.time); drawPath(g, [q.x, gy - 120 * u, q.x, gy - 36 * u], u, 0xc9a0ff); } }
   }
   private gaugeText: Phaser.GameObjects.Text[] = [];
 
