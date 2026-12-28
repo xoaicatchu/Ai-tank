@@ -62,9 +62,10 @@ export class Backdrop {
         const a = terrain.scanDown(x - half, y - 40), b = terrain.scanDown(x + half, y - 40), up = UPRIGHT.has(name), slope = Math.atan2(b - a, half * 2);
         if (Math.abs(slope) > (up ? 0.75 : BUILT.has(name) ? 0.3 : 0.6) || this.props.some((p) => Math.abs(p.x - x) < 13)) return;
         const back = i > 0 && !up ? 0 : i, s = name === 'banner' ? 1 : r.range(0.84, 1.1) * (up && i ? 0.86 : 1), lean = up ? 0 : slope * 0.85, base = w * (name === 'tree' || name === 'pine' || name === 'deadtree' || name === 'banner' ? 0.1 : 0.42);
-        // it sinks in until no part of its flat base hangs over a slope
+        // it sinks in until no part of its flat base hangs over a slope; where that would bury it, nothing stands
         let gap = 0; for (let k = -1; k <= 1; k += 0.25) gap = Math.max(gap, terrain.scanDown(Phaser.Math.Clamp(x + k * base, 0, terrain.width - 1), y - 40) - y - Math.tan(lean) * k * base);
-        const foot = y + 3 + Math.min(gap, up ? 14 : 10);
+        if (gap > (up ? 14 : 8)) return;
+        const foot = y + 3 + gap;
         const img = scene.add.image(x, foot, buildProp(scene, name, r.int(0, 5))).setOrigin(0.5, 1).setScale(s / dense).setRotation(lean).setDepth(-1 - (up ? 0.2 : 0) - back * 0.01);
         // the second row is a shade darker, so the first one stands out
         if (up && i) img.setTint(0xc9cfdb);

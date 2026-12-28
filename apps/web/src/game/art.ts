@@ -140,7 +140,7 @@ function earth(c: CanvasRenderingContext2D, x: number, y: number, R: number) {
 export const SKY_FIT = 1.06;
 /** Share of the view height: where each range stands and how tall it is. Used by the battle and by every map picture. */
 export const RANGES = [{ par: 0.06, base: 0.86, hgt: 0.62, zi: 0.1 }, { par: 0.16, base: 0.96, hgt: 0.56, zi: 0.2 }, { par: 0.34, base: 1.06, hgt: 0.48, zi: 0.36 }];
-/** A map as a picture for the menus: the same layers, haze and light as in battle. */
+/** A map as a picture for the menus: the same layers as in battle. */
 export function paintMap(c: CanvasRenderingContext2D, map: MapId, w: number, h: number, off = 0.1) {
   const ready = lands(map).every(hasArt), whole = art.bind(null, `map-${map}`), th = THEMES[map];
   c.imageSmoothingQuality = 'high';
@@ -149,11 +149,8 @@ export function paintMap(c: CanvasRenderingContext2D, map: MapId, w: number, h: 
   const r = rnd(9);
   if (clouds3.every(hasArt)) { c.save(); for (let i = 0; i < th.cloud.count; i++) { const im = cloud(i % 3, map), s = (h * (0.16 + r() * 0.2)) / im.height; c.globalAlpha = th.cloud.alpha * 0.9; c.drawImage(im, r() * w * 1.1 - w * 0.1, h * (0.02 + r() * 0.28), im.width * s, im.height * s); } c.restore(); }
   RANGES.forEach((q, i) => {
-    const [col, a] = th.haze[i], y1 = h * (q.base + 0.06), g = c.createLinearGradient(0, y1 - h * 0.42, 0, y1 - h * 0.05), n = hexNum(col), rgba = (k: number) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${k})`;
     const im = art(`land-${map}-${i + 1}`), H = h * q.hgt, W = (im.width / im.height) * H; for (let x = -((off * (i + 1) * W) % W); x < w; x += W) c.drawImage(im, x, y1 - H, W + 1, H);
-    if (i < 2) { g.addColorStop(0, rgba(0)); g.addColorStop(1, rgba(a)); c.fillStyle = g; c.fillRect(0, y1 - h * 0.42, w, h * 0.5); }
   });
-  c.save(); c.globalCompositeOperation = 'lighter'; const s = th.sun, n = hexNum(s.color); glow(c, w * s.x, h * s.y, h * s.r, [[0, `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${s.bloom * 0.8})`], [0.4, `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${s.bloom * 0.22})`], [1, `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},0)`]]); c.restore();
 }
 const clouds = new Map<string, HTMLCanvasElement>();
 /** A rendered grey cloud in the colours of this map: its shaded side takes one colour, its lit side the other. */
