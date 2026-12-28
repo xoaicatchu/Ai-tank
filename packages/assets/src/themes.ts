@@ -26,7 +26,7 @@ export const THEMES: Record<MapId, SceneTheme> = {
     sky: [[0, '#1f6fc4'], [0.4, '#5aa6e2'], [0.75, '#aed6f0'], [1, '#d9ecf2']], light: '#fff4cf',
     terrain: { soil: '#8a6038', rock: '#4a3220', burn: '#1d1410' },
     cloud: { light: '#fffaf0', shade: '#8fb0d2', alpha: 0.85, count: 3 }, hazard: { top: '#3f8fb0', deep: '#0b3247', glow: '#c9ecf6', alpha: 0.84 },
-    air: 'pollen', haze: [['#dcebf0', 0.5], ['#cfe3e6', 0.42], ['#b9d4cf', 0.28]], sun: { x: 0.1, y: 0.1, r: 0.8, color: '#ffe9b8', bloom: 0.3, rays: 0.34 }, life: ['birds'],
+    air: 'pollen', haze: [['#dcebf0', 0.5], ['#cfe3e6', 0.42], ['#b9d4cf', 0.28]], sun: { x: 0.1, y: 0.1, r: 0.8, color: '#ffe0a0', bloom: 0.17, rays: 0.26 }, life: ['birds'],
     groups: [['tree', 'tree', 'bush', 'rock'], ['tree', 'bush', 'bush'], ['rock', 'bush', 'rock'], ['bush', 'tree'], ['sandbag', 'crates', 'banner'], ['trap', 'bush']],
   }),
   DESERT_WAR: theme({
@@ -47,15 +47,15 @@ export const THEMES: Record<MapId, SceneTheme> = {
     sky: [[0, '#1d0f22'], [0.35, '#4d1c2c'], [0.65, '#a83f22'], [1, '#f08a3c']], light: '#ffb066',
     terrain: { soil: '#5a3f3c', rock: '#2c1f20', burn: '#0d0808' },
     cloud: { light: '#a85a3e', shade: '#2b1720', alpha: 0.6, count: 3 }, hazard: { top: '#ff9a1f', deep: '#a31c02', glow: '#ffe28a', alpha: 1 },
-    air: 'embers', haze: [['#d9602c', 0.34], ['#a8431f', 0.32], ['#7a2d1c', 0.26]], sun: { x: 0.695, y: 0.32, r: 0.5, color: '#ff6a24', bloom: 0.42, rays: 0 },
-    lamps: [{ layer: 0, x: 0.695, y: 0.3, r: 0.14, color: '#ffb04a', kind: 'fire' }, { layer: 0, x: 0.705, y: 0.47, r: 0.2, color: '#ff4a10', kind: 'pulse' }], life: ['lightning'],
+    air: 'embers', haze: [['#d9602c', 0.34], ['#a8431f', 0.32], ['#7a2d1c', 0.26]], sun: { x: 0.695, y: 0.32, r: 0.5, color: '#ff6a24', bloom: 0.24, rays: 0 },
+    lamps: [{ layer: 0, x: 0.695, y: 0.3, r: 0.1, color: '#ff5a14', kind: 'fire' }, { layer: 0, x: 0.705, y: 0.47, r: 0.2, color: '#ff4a10', kind: 'pulse' }], life: ['lightning'],
     groups: [['deadtree', 'lavarock', 'lavarock'], ['lavarock', 'lavarock'], ['deadtree', 'deadtree'], ['lavarock', 'deadtree'], ['trap', 'lavarock', 'banner'], ['crates', 'sandbag']],
   }),
   DESTROYED_CITY: theme({
     sky: [[0, '#3a4a66'], [0.35, '#77808f'], [0.65, '#d3a47c'], [1, '#eec08c']], light: '#ffd3a1',
     terrain: { soil: '#7d6a5a', rock: '#46403e', burn: '#120e0d' },
     cloud: { light: '#d9ae8c', shade: '#4d4f5e', alpha: 0.6, count: 3 }, hazard: { top: '#7d8f4a', deep: '#2b3520', glow: '#d2e08a', alpha: 0.93 },
-    air: 'smog', haze: [['#e2b48c', 0.42], ['#bd9880', 0.4], ['#8f7d78', 0.3]], sun: { x: 0.27, y: 0.43, r: 0.75, color: '#ffb574', bloom: 0.36, rays: 0.26 }, life: ['birds'],
+    air: 'smog', haze: [['#e2b48c', 0.42], ['#bd9880', 0.4], ['#8f7d78', 0.3]], sun: { x: 0.27, y: 0.43, r: 0.75, color: '#ffb574', bloom: 0.26, rays: 0.26 }, life: ['birds'],
     groups: [['wreck', 'rubble', 'lamp'], ['rubble', 'rubble', 'deadtree'], ['lamp', 'trap', 'rubble'], ['sandbag', 'crates', 'banner'], ['trap', 'trap'], ['rubble', 'wreck']],
   }),
   MOON_BASE: theme({

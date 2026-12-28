@@ -15,7 +15,7 @@ const SOFT: Record<string, number> = { tree: 1, pine: 0.8, bush: 1.5, deadtree: 
 const UPRIGHT = new Set(['tree', 'pine', 'cactus', 'deadtree', 'lamp', 'dome', 'dish', 'banner']);
 /** Stacked by hand, so only on nearly level ground. */
 const BUILT = new Set(['crates', 'sandbag', 'pod', 'dome', 'dish', 'trap']);
-const GLOW: Partial<Record<MapId, number>> = { VOLCANO_ISLAND: 0.32, DESTROYED_CITY: 0.12, MOON_BASE: 0.2 };
+const GLOW: Partial<Record<MapId, number>> = { VOLCANO_ISLAND: 0.32, DESTROYED_CITY: 0.12, MOON_BASE: 0.1 };
 const FLAG = { pole: 74, w: 42, h: 25, n: 9 };
 
 /** Everything behind, below and in front of the battlefield: sky, light, clouds, ranges, props, liquid, foreground. */
@@ -80,7 +80,7 @@ export class Backdrop {
 
   /** tanks: the foreground fades away before it could cover one of them. */
   update(dt: number, cam: Phaser.Cameras.Scene2D.Camera, wind: number, tanks: Iterable<{ x: number; y: number }> = []) {
-    this.t += dt;
+    this.t += dt; const near = [...tanks];
     const z = cam.zoom, W = cam.width, H = cam.height, mx = cam.scrollX + W / 2, my = cam.scrollY + H / 2, world = this.terrain.width;
     const place = (img: Img, sx: number, sy: number, sc: number, sy2 = sc) => { img.setPosition(mx + (sx - W / 2) / z, my + (sy - H / 2) / z).setScale(sc / z, sy2 / z); };
     const alt = (my - 780) * z, zr = Phaser.Math.Clamp(z / (W / 1500), 0.4, 1.6), dx = mx - world / 2;
@@ -102,13 +102,13 @@ export class Backdrop {
     }
     this.sky.update({ W, H, z, mx, my, wind, dt, t: this.t }, place, (l, x, y) => { const p = spot[l]; let px = p.x + x * p.w; if (l) while (px > W + p.w / 2) px -= p.w; return { x: px, y: p.y + y * p.h }; }, foot);
     this.air.update({ W, H, z, mx, my, wind, dt, t: this.t });
-    this.sway(dt, wind);
+    this.sway(dt, wind, near);
     const x0 = mx - W / 2 / z - 20, x1 = mx + W / 2 / z + 20, y1 = my + H / 2 / z + 20;
     if (this.bands) this.drawBands(this.bands, x0, x1, y1); else this.liquid(x0, x1, y1, W, z);
-    if (this.fore.length) this.foreground(place, W, H, z, dx, alt, mx, my, dt, tanks);
+    if (this.fore.length) this.foreground(place, W, H, z, dx, alt, mx, my, dt, near);
   }
 
-  private sway(dt: number, wind: number) {
+  private sway(dt: number, wind: number, tanks: { x: number; y: number }[]) {
     const push = Phaser.Math.Clamp(wind / 15, -1, 1);
     for (const p of this.props) {
       if (p.falling) {
@@ -117,6 +117,8 @@ export class Backdrop {
         continue;
       }
       const soft = SOFT[p.name]; if (soft) p.img.rotation = p.lean + soft * (Math.sin(this.t * 1.5 + p.sway) * (0.007 + Math.abs(push) * 0.02) + push * 0.045);
+      // a crown right behind a tank turns pale, so the tank stays readable
+      if (soft) { const a = tanks.some((t) => Math.abs(t.x - p.x) < 48 && Math.abs(t.y - p.y) < 70) ? 0.42 : 1; p.img.alpha += (a - p.img.alpha) * Math.min(1, dt * 6); }
       if (p.cloth) this.wave(p.cloth, p.x + 1, p.img.y - FLAG.pole + 4, wind);
     }
     this.props = this.props.filter((p) => p.name);

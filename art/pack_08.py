@@ -2,7 +2,7 @@
 'maps' puts the finished sky-*, land-* and cloud-* files in DEST together into map-<MAP>.webp; run it last, after every change of the scenery."""
 import sys, os, re, glob, io
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageEnhance
 
 SRC, D = sys.argv[1:3]
 THEMES = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../packages/assets/src/themes.ts')).read()
@@ -29,6 +29,8 @@ def cloth():
     c *= (1 - .5 * np.exp(-np.clip(end[:, None] - u, 0, 1) * 26))[..., None]; return Image.fromarray(np.dstack([np.clip(c, 0, 255), a * 255]).astype(np.uint8), 'RGBA').resize((168, 100), Image.LANCZOS)
 
 
+LIFT = dict(tree=.76, bush=.80, pine=.86, deadtree=.88)  # foliage has to hold its own against bright skies
+def lift(im, g): a = im.getchannel('A'); r, gg, b = ImageEnhance.Color(im.convert('RGB')).enhance(1 + (1 - g) * 1.6).split(); t = [round(255 * (i / 255) ** g) for i in range(256)]; return Image.merge('RGBA', (r.point(t), gg.point(t), b.point(t), a))
 LIQ = dict(water='GREEN_VALLEY', quicksand='DESERT_WAR', icewater='FROZEN_MOUNTAIN', lava='VOLCANO_ISLAND', toxic='DESTROYED_CITY', void='MOON_BASE')
 def theme(m): return re.search(m + r': theme\(\{(.*?)\n  \}\)', THEMES, re.S).group(1)
 def sea(f, kind):
@@ -58,12 +60,12 @@ def small(m, w=800, h=450):
 
 if SRC == 'maps':
     for m in LIQ.values():
-        if os.path.exists(f'{D}/sky-{m}.webp'): put(small(m), f'map-{m}', 74)
+        if os.path.exists(f'{D}/sky-{m}.webp'): put(small(m), f'map-{m}', 64)
         else: print('no sky yet for', m)
 else:
     for f in sorted(glob.glob(f'{SRC}/*.png')):
         n = os.path.basename(f)[:-4]; kind = n.split('-')[1]
         if kind in LIQ: put(sea(f, kind), n, 62, 80)
-        else: put(Image.open(f).convert('RGBA'), n, Q.get(kind, Q.get(n.split('-')[0], 72)))
+        else: put(lift(Image.open(f).convert('RGBA'), LIFT.get(kind, 1)), n, Q.get(kind, Q.get(n.split('-')[0], 72)))
     if glob.glob(f'{SRC}/prop-banner*'): put(cloth(), 'prop-cloth-0', 80)
 for g in ('prop', 'cloud', 'map'): print(g, sum(os.path.getsize(f) for f in glob.glob(f'{D}/{g}-*.webp')) // 1024, 'KB')

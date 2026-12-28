@@ -123,7 +123,7 @@ export class Atmosphere {
       this.flock += dt * (0.018 + wind * 0.0004); if (this.flock > 1.35) this.flock = -0.6;
       for (const b of this.birds) { const y = 0.24 + b.y + 0.05 * Math.sin(this.flock * 5) + 0.006 * Math.sin(t + b.ph), g = Math.sin(t * 0.5 + b.ph) > 0.35 ? 0.75 : Math.sin(t * 9 * b.v + b.ph); place(b.img, W * (this.flock + b.x), H * y, (H / 768) * 0.36 * b.s, (H / 768) * 0.36 * b.s * (0.3 + 0.7 * g)); }
     } else for (const b of this.birds) { const a = t * 0.16 * b.v + b.x, c = Math.cos(a); place(b.img, W * 0.62 + c * H * (0.2 + b.y * 3), H * (0.22 + b.y) + Math.sin(a) * H * 0.045, (H / 768) * 0.5 * b.s * (0.75 + 0.25 * Math.abs(Math.sin(a))), (H / 768) * 0.5 * b.s * (0.8 + 0.12 * Math.sin(t * 2 + b.ph))); b.img.setRotation(-c * 0.25); }
-    this.curtain.forEach((c, i) => { const p = at(0, 0.3 + i * 0.2 + 0.03 * Math.sin(t * 0.07 + i * 2), 0.2 + i * 0.02); place(c, p.x, p.y, (H * (1.5 + 0.12 * Math.sin(t * 0.13 + i))) / 384, (H * (0.44 + 0.05 * Math.sin(t * 0.21 + i * 1.7))) / 160); c.setAlpha(0.2 * (0.55 + 0.45 * Math.sin(t * 0.31 + i * 2.1))).setFlipX(i === 1); });
+    this.curtain.forEach((c, i) => { const p = at(0, 0.3 + i * 0.2 + 0.03 * Math.sin(t * 0.07 + i * 2), 0.2 + i * 0.02); place(c, p.x, p.y, (H * (1.5 + 0.12 * Math.sin(t * 0.13 + i))) / 384, (H * (0.44 + 0.05 * Math.sin(t * 0.21 + i * 1.7))) / 160); c.setAlpha(0.15 * (0.55 + 0.45 * Math.sin(t * 0.31 + i * 2.1))).setFlipX(i === 1); });
     if (this.bolt && this.flash) {
       if ((this.boltAt -= dt) < 0) { this.boltAt = R(6, 14); this.boltAge = 0; this.bx = R(-0.06, 0.06); this.bolt.setTexture(`air-bolt${Math.floor(R(0, 3))}`).setFlipX(Math.random() < 0.5).setRotation(R(-0.5, 0.5)); }
       this.boltAge += dt; const a = this.boltAge, k = a < 0.6 ? (a < 0.07 ? 1 : a < 0.13 ? 0.2 : a < 0.2 ? 0.9 : Math.max(0, 1 - (a - 0.2) / 0.4) ** 2 * 0.8) * this.calm : 0, p = at(0, th.sun.x + this.bx, th.sun.y - 0.24);
@@ -133,6 +133,6 @@ export class Atmosphere {
       if ((this.starAt -= dt) < 0) { this.starAt = R(7, 16); this.starAge = 0; this.sx = R(0.15, 0.7); this.sy = R(0.05, 0.22); this.star.setRotation(R(0.25, 0.6)); }
       const a = (this.starAge += dt) / 0.8, r = this.star.rotation; this.star.setVisible(a < 1); if (a < 1) { place(this.star, W * this.sx + Math.cos(r) * a * H * 0.42, H * this.sy + Math.sin(r) * a * H * 0.42, (H / 768) * 1.1 * Math.sin(a * 3.14), H / 768 * 0.55); this.star.setAlpha(Math.sin(a * 3.14)); }
     }
-    this.lamps.forEach(({ img, ph }, i) => { const l = th.lamps![i], p = at(l.layer, l.x, l.y), on = l.kind === 'fire' ? 0.75 + 0.25 * n(5, ph) : l.kind === 'pulse' ? 0.65 + 0.35 * Math.sin(t * 0.9 + ph) : (t * 0.6 + ph) % 1 < 0.16 ? 1 : 0.06; place(img, p.x, p.y, (H * l.r * 2) / 128); img.setAlpha(on); });
+    this.lamps.forEach(({ img, ph }, i) => { const l = th.lamps![i], p = at(l.layer, l.x, l.y), on = l.kind === 'fire' ? 0.75 + 0.25 * n(5, ph) : l.kind === 'pulse' ? 0.65 + 0.35 * Math.sin(t * 0.9 + ph) : (t * 0.6 + ph) % 1 < 0.16 ? 1 : 0.06; place(img, p.x, p.y, (H * l.r * 2) / 128); img.setAlpha(on * (l.kind === 'blink' ? 1 : 0.6)); });
   }
 }

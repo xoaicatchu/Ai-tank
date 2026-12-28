@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { FX_TEXTURES } from '@tl/assets';
+import { FX_TEXTURES, THEMES } from '@tl/assets';
 import { TANK_IDS, WEAPONS, type MapId, type TankTypeId } from '@tl/shared';
 import { art, cloud, hasArt, LIQUID, paintSky, pixels, sheet, tankPart } from './art';
 
@@ -58,7 +58,7 @@ export function buildScene(scene: Phaser.Scene, map: MapId, low: boolean) {
   add(scene, `bg-${map}-0`, () => { const w = low ? 960 : 1280, h = low ? 540 : 720; return hasArt(`sky-${map}`) ? (low ? sheet(w, h, (c) => c.drawImage(art(`sky-${map}`), 0, 0, w, h)) : art(`sky-${map}`)) : sheet(w, h, (c) => paintSky(c, map, w, h)); });
   for (const i of [1, 2, 3]) add(scene, `bg-${map}-${i}`, () => art(`land-${map}-${i}`));
   if (!low && hasArt(`fore-${map}`)) add(scene, `fore-${map}`, () => art(`fore-${map}`));
-  for (let i = 0; i < 3; i++) add(scene, `cloud-${map}-${i}`, () => cloud(i, map));
+  if (THEMES[map].cloud.count) for (let i = 0; i < 3; i++) add(scene, `cloud-${map}-${i}`, () => cloud(i, map));
   const sea = `prop-${LIQUID[map]}-0`; if (!hasArt(sea)) return;
   add(scene, `sea-${map}`, () => art(sea));
   // the brightest ripples on their own, so they can slide over the surface as moving highlights
