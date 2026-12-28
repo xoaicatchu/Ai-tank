@@ -1,5 +1,11 @@
 # Báo cáo test
 
+## 2026-12-28, 20:20 (giờ Việt Nam): làm lại phần ngắm bắn
+- Vitest 121/121 sau khi đổi khoảng cách xuất phát 1v1 và bán kính trúng xe (25 px); 81/81 bài engine chạy lại sau khi chỉnh máy mức Thường.
+- Playwright 12/12 trên bản build mới (pvp 2, leak 1, screens 6, weapons 3). Lần chạy trước đó hỏng 2 bài pvp vì `dist` của server và web còn là bản cũ: phải build trước khi chạy.
+- Sau đó chỉ đổi màu mặt đất và bóng xe: typecheck, build offline và xem lại 6 bản đồ; không chạy lại Playwright.
+- Chưa đo trên iPhone thật.
+
 Ngày chạy: 28/12/2026. Mọi con số dưới đây lấy từ lượt chạy thật trên máy cloud Linux 4 nhân, không GPU, Chromium dựng hình bằng phần mềm (SwiftShader). Lúc chạy, máy còn làm nhiều việc khác (tải trung bình 15 đến 25) nên thời gian dài hơn bình thường.
 
 ## Bản 2D nét, nút kiểu Liên Quân (28/12, 19h30 giờ Việt Nam)
