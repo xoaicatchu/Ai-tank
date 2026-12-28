@@ -5,7 +5,7 @@ import { Rng, type Terrain } from '@tl/physics';
 import { usePrefs } from '../store';
 import { Air, Atmosphere, buildAir } from './air';
 import { hasArt, RANGES, SKY_FIT } from './art';
-import { buildProp, buildScene, FORE_H, LIQUID_PX, PROP_SCALE, propWidth } from './textures';
+import { buildProp, buildScene, FORE_H, LIQUID_PX, propScale, propWidth } from './textures';
 
 type Img = Phaser.GameObjects.Image;
 interface Prop { img: Img; cloth: Phaser.GameObjects.Rope | null; x: number; y: number; name: string; vy: number; falling: boolean; sway: number; lean: number }
@@ -38,7 +38,7 @@ export class Backdrop {
 
   /** Scenery stands in small groups with open ground between them, tall things in the middle and at the back. */
   private plant(r: Rng) {
-    const { terrain, map, scene } = this, th = THEMES[map]; let flags = 0, last = -1;
+    const { terrain, map, scene } = this, th = THEMES[map], dense = propScale(scene); let flags = 0, last = -1;
     for (let cx = r.int(50, 150); cx < terrain.width - 40; cx += r.int(150, 270)) {
       let g = r.int(0, th.groups.length - 1); if (g === last) g = (g + 1) % th.groups.length; last = g;
       const names = th.groups[g]; let left = 0, right = 0;
@@ -51,7 +51,7 @@ export class Backdrop {
         const a = terrain.scanDown(x - half, y - 40), b = terrain.scanDown(x + half, y - 40), up = UPRIGHT.has(name), slope = Math.atan2(b - a, half * 2);
         if (Math.abs(slope) > (up ? 0.75 : 0.6) || this.props.some((p) => Math.abs(p.x - x) < 13)) return;
         const back = i > 0 && !up ? 0 : i, s = name === 'banner' ? 1 : r.range(0.84, 1.1) * (up && i ? 0.86 : 1), lean = up ? 0 : slope * 0.85, foot = up ? Math.max(y, Math.min(Math.max(a, b), y + 9)) + 2 : y + 3;
-        const img = scene.add.image(x, foot, buildProp(scene, name, r.int(0, 5))).setOrigin(0.5, 1).setScale(s / PROP_SCALE).setRotation(lean).setDepth(-1 - (up ? 0.2 : 0) - back * 0.01);
+        const img = scene.add.image(x, foot, buildProp(scene, name, r.int(0, 5))).setOrigin(0.5, 1).setScale(s / dense).setRotation(lean).setDepth(-1 - (up ? 0.2 : 0) - back * 0.01);
         // a little air between the viewer and the second row
         if (up && i) img.setTint(0xd4dae4);
         this.props.push({ img, cloth: name === 'banner' ? this.flag() : null, x, y, name, vy: 0, falling: false, sway: r.range(0, 6), lean }); if (name === 'banner') flags++;

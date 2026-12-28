@@ -64,10 +64,12 @@ export function buildScene(scene: Phaser.Scene, map: MapId, low: boolean) {
   // the brightest ripples on their own, so they can slide over the surface as moving highlights
   if (!low) add(scene, `sea-${map}-glint`, () => { const d = pixels(sea), a = d.data; for (let i = 0; i < a.length; i += 4) { const l = Math.max(a[i], a[i + 1], a[i + 2]) / 255, k = Math.max(0, (l - 0.5) * 2) ** 1.4; a[i + 3] = a[i + 3] * k; } return sheet(d.width, d.height, (c) => c.putImageData(d, 0, 0)); });
 }
+/** Picture pixels per world pixel that this screen can use. The files hold 4; showing four times too many makes thin leaves flicker. */
+export const propScale = (scene: Phaser.Scene) => Math.min(PROP_SCALE, Math.ceil(2 / scene.scale.zoom - 0.01));
 export function buildProp(scene: Phaser.Scene, name: string, seed: number) {
   let n = 1; while (hasArt(`prop-${name}-${n}`)) n++;
-  const key = `prop-${name}-${seed % n}`;
-  add(scene, key, () => art(key)); if (name === 'banner') add(scene, 'prop-cloth-0', () => art('prop-cloth-0'));
+  const key = `prop-${name}-${seed % n}`, k = propScale(scene) / PROP_SCALE, fit = (f: string) => { const im = art(f); return k === 1 ? im : sheet(im.width * k, im.height * k, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, Math.round(im.width * k), Math.round(im.height * k)); }); };
+  add(scene, key, () => fit(key)); if (name === 'banner') add(scene, 'prop-cloth-0', () => fit('prop-cloth-0'));
   return key;
 }
 export const propWidth = (name: string) => art(`prop-${name}-0`).width / PROP_SCALE;
