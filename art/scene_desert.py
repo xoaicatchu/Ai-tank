@@ -51,7 +51,7 @@ def carve(name, lo, hi, vox, f, mat):
     g = vdb.FloatGrid(background=float(4 * vox)); g.copyFromArray(np.ascontiguousarray(D)); p, q = g.convertToQuads(0.0); p, q = largest(p, q); return raw_mesh(name, p * vox + np.array(lo), q[:, ::-1], mat)
 def put(me, x, y, z, s=1., rz=0., tilt=(0, 0), wrap=True):
     for c in ((-1, 0, 1) if wrap else (0,)):
-        if wrap and abs(x + c * W) > W / 2 + 26 * max(1, abs(s)): continue
+        if wrap and abs(x + c * W) > W / 2 + 60 * max(1, abs(s)): continue
         o = link(bpy.data.objects.new(me.name, me)); o.location = (x + c * W, y, z); o.scale = (s, s, s) if not isinstance(s, tuple) else s; o.rotation_euler = (R(tilt[0]), R(tilt[1]), R(rz))
 def field(name, H, x, y, mat):
     ny, nx = H.shape; X, Y = np.meshgrid(x, y); i = np.arange(ny * nx).reshape(ny, nx); me = raw_mesh(name, np.stack([X, Y, H], -1).reshape(-1, 3), np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4), mat)
