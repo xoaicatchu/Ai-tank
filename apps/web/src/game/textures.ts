@@ -83,8 +83,8 @@ export function buildScene(scene: Phaser.Scene, map: MapId, low: boolean) {
   if (THEMES[map].cloud.count) for (let i = 0; i < 3; i++) add(scene, `cloud-${map}-${i}`, () => cloud(i, map));
   const sea = `prop-${LIQUID[map]}-0`; if (!hasArt(sea)) return;
   add(scene, `sea-${map}`, () => art(sea));
-  // the brightest ripples on their own, so they can slide over the surface as moving highlights
-  if (!low) add(scene, `sea-${map}-glint`, () => { const d = pixels(sea), a = d.data; for (let i = 0; i < a.length; i += 4) { const l = Math.max(a[i], a[i + 1], a[i + 2]) / 255, k = Math.max(0, (l - 0.5) * 2) ** 1.4; a[i + 3] = a[i + 3] * k; } return sheet(d.width, d.height, (c) => c.putImageData(d, 0, 0)); });
+  // the brightest ripples on their own, so they can slide over the surface as moving highlights; ice and crust would show double
+  if (!low && LIQUID[map] !== 'lava' && LIQUID[map] !== 'icewater') add(scene, `sea-${map}-glint`, () => { const d = pixels(sea), a = d.data; for (let i = 0; i < a.length; i += 4) { const l = Math.max(a[i], a[i + 1], a[i + 2]) / 255, k = Math.max(0, (l - 0.74) * 3.8); a[i + 3] = a[i + 3] * k; } return sheet(d.width, d.height, (c) => c.putImageData(d, 0, 0)); });
 }
 /** Picture pixels per world pixel that this screen can use, close-ups included. Showing far more than that makes thin leaves flicker. */
 export const propScale = (scene: Phaser.Scene) => Math.min(PROP_SCALE, Math.ceil(1.3 / scene.scale.zoom));

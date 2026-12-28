@@ -162,7 +162,7 @@ def pine(p, v, r):
                     q0, q1 = r.uniform(.2, .45), r.uniform(.85, 1.02); Q = np.linspace(q0, q1, 9); top = [(P(q)[0], P(q)[1] + .5 + 1.7 * max(0, np.sin(np.pi * (q - q0) / (q1 - q0))) ** .6 * r.uniform(.7, 1.1)) for q in Q]; bot = [(P(q)[0], P(q)[1] - .5 - r.uniform(0, 1.0)) for q in Q[::-1]]
                     fill([(x, y - .6) for x, y in top + bot], snow[0]); fill(top + [(x, y + .4) for x, y in bot], snow[1] if u > .25 else snow[2]); fill([(x - .1, y) for x, y in top] + [(x, y - .75) for x, y in top[::-1]], snow[2] if u > .25 else snow[3])
         fill([(-1.6, H - 6), (0, H + 1), (1.4, H - 6), (0, H - 7.5)], snow[3]); fill([(0, H + 1), (1.4, H - 6), (0, H - 7.5)], snow[1])
-    p.ink(draw); p.part(ball(0, -1, 15, 4.2), '#dfeaf6', line=.3, shade=0); p.foot(.12, 4)
+    p.ink(draw); p.foot(.12, 4)
 def deadtree(p, v, r):
     b = bark(('#6d625c', '#75685c', '#665a56')[v], 7 + v); todo = []
     def grow(x, y, a, l, w, n):
@@ -309,7 +309,7 @@ def lamp(p, v, r):
     p.part(box(T(13)[0] - 1.7, 8, T(13)[0] + 1.7, 14, .4, .4), '#4a5259', shade=.3)
     if v: p.part(box(T(48)[0] + 1, 41, T(48)[0] + 14, 54, .8, .6), '#2f62ad', seed=5); p.ink(lambda line, fill: (line([(-10, 50.4), (-1.5, 50.4)], '#ffffff', 1.1), line([(-10, 47), (-4, 47)], '#cfe0ff', .8), line([(-10, 44.4), (-2.5, 44.4)], '#cfe0ff', .8)))
     else: p.part(box(T(26)[0] - 3.4, 21, T(26)[0] + 3.4, 30, .3, .3, -.08), '#e4d3a2', seed=5); p.ink(lambda line, fill: [line([(T(26)[0] - 2, y), (T(26)[0] + q, y + .1)], '#7a4b32', .5) for y, q in ((28, 2.2), (26, 1.4), (24, 2))]); p.ink(lambda line, fill: (line([(x + 4, y - 3), (x + 5.5, y - 9), (x + 4.4, y - 12)], '#2b2f33', .35),))
-    for q, w in ((-4, 4.6), (2.5, 3.4), (-24, 3), (8, 2.4)): p.part(boulder(q, -1.2, w, w * .8, int(w * 9), 9), '#8d8a84', shade=.5, line=.3)
+    for q, w in ((-7, 4.2),): p.part(boulder(q, -1.2, w, w * .8, int(w * 9), 9), '#8d8a84', shade=.5, line=.3)
     wear(p, 14 + v, '#8a5232', .5); p.foot(.3, 5)
 def wheel(p, x, y, q, burnt=False): p.part(ball(x, y, q, None, 0, .5), '#3a3b40', line=.4, tex=lambda X, Y, nx, ny: .22 * (np.sin(np.arctan2(Y - y, X - x) * 26) > 0) * (np.hypot(X - x, Y - y) > q * .84)); p.part(ball(x, y, q * .60, None, 0, .6), '#9a8f88' if not burnt else '#74594b', line=.34); p.part(ball(x, y, q * .22), '#c8c4be', line=.2, shade=.4); p.ink(lambda line, fill: [fill([(x + np.cos(a) * q * .42 + np.cos(b) * q * .09, y + np.sin(a) * q * .42 + np.sin(b) * q * .09) for b in np.linspace(0, 6.3, 9)], '#26262a') for a in np.linspace(0, 6.28, 7)[:-1]])
 def wreck(p, v, r):
@@ -343,17 +343,18 @@ def bones(p, v, r):
     if v == 0:
         spine = [(-29, 6), (-22, 20), (-11, 28), (2, 29), (13, 22), (20, 11)]
         for i, t in enumerate(np.linspace(.12, .92, 9)): x = -29 + 49 * t; y = 6 + 23.5 * np.sin(np.pi * min(1, t * 1.02)) ** .7; h = y; p.part(limb([(x, y), (x - 3.4, y * .66), (x - 2.0, y * .3), (x + .8, -1)], [1.25, .75]), **b)
-        for t in np.linspace(0, 1, 15): x = -30 + 51 * t; y = 5 + 24 * np.sin(np.pi * t) ** .72; p.part(ball(x, y, 2.3, 1.8, np.cos(np.pi * t) * .9), shade=.6, **b); p.part(limb([(x, y + 1), (x - .4, y + 3.8)], [.8, .4]), shade=0, **b)
+        for t in (1 - np.cos(np.linspace(0, np.pi, 21))) / 2: x = -30 + 51 * t; y = 5 + 24 * np.sin(np.pi * t) ** .72; p.part(ball(x, y, 2.3, 1.8, np.cos(np.pi * t) * .9), shade=.6, **b)
         skull(p, 25, 5.4, .62, b)
     else:
         skull(p, 4, 11, 1.2, b); p.part(limb([(-31, 2), (-17, 3.4)], [1.7, 1.5]), **b); [p.part(ball(x, y, 2.1), shade=.4, **b) for x, y in ((-32, 3.4), (-32, .8), (-16, 4.8), (-16, 2))]; p.part(limb([(23, 0), (29, 3), (31, 10)], [1.9, .8]), **b)
     for _ in range(6): x = r.uniform(-28, 28); w = r.uniform(2.4, 4.6); p.part(boulder(x, -1.2, w, w * .7, int(r.integers(99)), 9), '#c58d56', shade=.4, line=.3)
     p.foot(.25, 4)
 def skull(p, x, y, k, b):
+    """A bare cattle skull lying on its side, without the lower jaw."""
     T = lambda q: [(x + a * k, y + c * k) for a, c in q]
-    for s, o in ((.86, 2.4), (1, 0)): p.part(limb(T([(-3 + o, 5.6), (-8 + o, 9.5 * s), (-8.4 + o, 15 * s), (-4.4 + o, 19 * s)]), [1.9 * k, 1.5 * k, .5 * k]), '#b99a6b' if o else '#d9bd8a', line=.32, tex=lambda X, Y, nx, ny: .2 * np.sin((X + Y) * 3.4 / k ** .4))
-    p.part(poly(T([(-6, -1), (-7, 4), (-4, 7.4), (2, 7), (7, 3.4), (12.4, -.6), (13.4, -3.6), (11, -5.2), (4, -4.4), (0, -5.6), (-3, -4)]), 2.6 * k), **b); p.part(poly(T([(0, -5.6), (4, -4.6), (11.6, -5.4), (11, -7.4), (3, -8.2), (-1, -7.4)]), 1.0 * k), **b)
-    p.part(ball(*T([(.6, 2.2)])[0], 2.3 * k, 1.9 * k, -.3, .2), '#2e2018', shade=0, line=0, lift=-.4); p.part(ball(*T([(10.4, -2)])[0], 1.4 * k, .7 * k, -.6, .2), '#3a281c', shade=0, line=0, lift=-.4); p.ink(lambda line, fill: [line(T([(q, -4.6), (q + .1, -6)]), '#6b5236', .24) for q in (3, 4.6, 6.2, 7.8, 9.4)])
+    for o, c in ((2.2, '#a98f66'), (0, '#cdb58a')): p.part(limb(T([(-3.4 + o, 4.4), (-7 + o, 6.4), (-9.6 + o, 10), (-9.2 + o, 14.6)]), [1.7 * k, 1.35 * k, .35 * k]), c, line=.32, grain=.25)
+    p.part(poly(T([(-6.4, .4), (-6.6, 3.8), (-3.6, 6.0), (.6, 5.2), (4.4, 2.6), (10.4, -.8), (13.2, -3.4), (12.6, -5.4), (8.4, -5.0), (4.4, -4.0), (1.4, -4.4), (-2.4, -3.4)]), 2.2 * k), **b); p.part(limb(T([(-4.6, .2), (0, -1.6), (5.4, -2.2)]), [.75 * k, .5 * k]), shade=.5, **b)
+    p.part(ball(*T([(-.4, 1.6)])[0], 1.55 * k, 1.35 * k, -.4, .2), '#4a3626', shade=0, line=.2, lift=-.35); p.part(ball(*T([(10.2, -2.4)])[0], 1.7 * k, .5 * k, -.6, .2), '#4a3626', shade=0, line=.15, lift=-.35); p.ink(lambda line, fill: line(T([(3.6, 1.4), (6.6, -.2), (8.6, -1.6)]), '#a08a66', .22))
 def panel(p, x, y, n=5, c='#6b7078'):
     p.ink(lambda line, fill: [line([(x + i * 1.6, y), (x + i * 1.6, y + 3)], c, .5) for i in range(n)])
 def window(p, x, y, q, on=True): p.part(ball(x, y, q + 1.1, None, 0, .7), '#7f8794', line=.3, shade=.4); p.part(ball(x, y, q, None, 0, .1), '#ffd98a' if on else '#294766', shade=0, line=.24, glow='#ffdc8c' if on else None); p.ink(lambda line, fill: (line([(x - q * .5, y + q * .1), (x - q * .05, y + q * .6)], '#ffffff', q * .22), *[fill([(x + np.cos(a) * (q + .55) + np.cos(b) * .2, y + np.sin(a) * (q + .55) + np.sin(b) * .2) for b in np.linspace(0, 6.3, 7)], '#dfe4ea') for a in np.linspace(.4, 6.68, 7)[:-1]]))
@@ -367,7 +368,7 @@ def dome(p, v, r):
             c = np.broadcast_to(hx(glass), (*x.shape, 3)).copy(); h = 13 + 9 * noise(x, y * 0, .16, 4, 3); g = step(h - y, 0, .3); t = noise(x, y, .5, 7, 3); c = c * (1 - g[..., None]) + np.where(t[..., None] > .52, hx('#5fae6a'), hx('#2f7857')) * g[..., None]; return c * (1 + .5 * step(-x * .7 + y - 30 - 3 * np.sin(x * .1), 0, .4) * (1 - g))[..., None]
         p.part((b, shell), inside, line=.5, grain=.04, spec=.2); p.ink(lambda line, fill: (fill([(-30, 30), (-20, 42), (-15, 42), (-27, 27)], '#e6f6ff', 150), fill([(-34, 22), (-31.5, 26), (-29, 24), (-32, 19.5)], '#e6f6ff', 130)))
         b2, f2 = b, lambda x, y: (np.minimum(.95 - grid(x, y), shell(x, y)[0]), x / R * .8, y / HH * .8); p.part((b2, f2), '#e9edf3', line=.30, shade=.7)
-    else: p.part((b, shell), glass, line=.5, grain=.12, tex=lambda x, y, nx, ny: -.34 * (grid(x, y) < .34) + .10 * ((np.floor(lon(x, y) * 4 + 40) + np.floor(lat(x, y) * 4)) % 2)); [window(p, x, y, 3) for x, y in ((-23, 20), (23, 20))]; p.part(box(-2, 45, 2, 52, .6, .5), '#8b93a2'); p.part(ball(0, 53.4, 2), '#ff5a4a', glow='#ff6a50')
+    else: p.part((b, shell), glass, line=.5, grain=.12, tex=lambda x, y, nx, ny: -.34 * (grid(x, y) < .34) + .10 * ((np.floor(lon(x, y) * 4 + 40) + np.floor(lat(x, y) * 4)) % 2)); [window(p, x, y, q, on) for x, y, q, on in ((-28, 15, 2.4, 1), (-20.4, 15, 2.4, 1), (21, 27, 2, 0))]; p.part(box(17, 12, 27, 19, .8, .6), '#a9b0bd', shade=.6); panel(p, 18.8, 14); p.part(box(-2, 45, 2, 52, .6, .5), '#8b93a2'); p.part(ball(0, 53.4, 2), '#ff5a4a', glow='#ff6a50')
     p.part(box(-R - 5, -1, R + 5, 7, 1.4, 1), '#c3c8d2', seed=2); p.ink(lambda line, fill: [fill([(x, 1), (x + 2.6, 5.4), (x + 5, 5.4), (x + 2.4, 1)], '#e58a2a') for x in np.arange(-R - 1, R - 2, 9.4) if abs(x + 2) > 13])
     p.part(box(-10, -1, 10, 19, 3.4, 1.4), '#dfe3ea', seed=3); p.part(box(-6.4, -1, 6.4, 15.4, 2, .6), '#3a4454', shade=0); p.part(box(-5.4, 0, -.3, 14.4, .8, .5), '#8a95a8', shade=0); p.part(box(.3, 0, 5.4, 14.4, .8, .5), '#8a95a8', shade=0); p.part(box(-4, 8, -1.6, 12, .4, .1), '#ffdc8c', glow='#ffdc8c', shade=0, line=.2); p.part(box(1.6, 8, 4, 12, .4, .1), '#ffdc8c', glow='#ffdc8c', shade=0, line=.2)
     p.part(limb([(-R - 1, 6), (-R - 1, 16)], [.8, .6]), '#8b93a2'); p.part(ball(-R - 1, 17, 1.6), '#6ad0ff', glow='#7fdcff'); p.part(box(R - 8, 6, R + 3, 14, 1, .8), '#a9b0bd'); panel(p, R - 6, 8.4); p.foot(.35, 4)
@@ -382,12 +383,13 @@ def pod(p, v, r):
     def tank(x, y, l, q):
         p.part(((x - l, y - q, x + l, y + q), lambda X, Y: (np.minimum(q - np.abs(Y - y), l + q * .45 * np.sqrt(np.clip(1 - ((Y - y) / q) ** 2, 0, 1)) - np.abs(X - x)), np.sign(X - x) * np.clip((np.abs(X - x) - l) / (q * .5), 0, 1) * .8, (Y - y) / q * .97)), '#d3d7df', seed=3, line=.46, spec=.12)
         for u in (-.86, -.30, .30, .86): p.part(((x + u * l - 1, y - q - .7, x + u * l + 1, y + q + .7), lambda X, Y, u=u: (np.minimum(q + .7 - np.abs(Y - y), 1.1 - np.abs(X - x - u * l)), X * 0, (Y - y) / (q + .7) * .97)), '#8f97a5', line=.3, shade=.8)
-        p.part(((x - 1, y - q, x + 1, y + q), lambda X, Y: (np.minimum(q - .1 - np.abs(Y - y), 1.5 - np.abs(X - x)), X * 0, (Y - y) / q * .97)), '#e58a2a', line=.24, shade=0); [window(p, x + u * l, y + q * .14, q * .20, on) for u, on in ((-.58, 1), (.58, v != 1))]
+        p.part(((x - 1, y - q, x + 1, y + q), lambda X, Y: (np.minimum(q - .1 - np.abs(Y - y), 1.5 - np.abs(X - x)), X * 0, (Y - y) / q * .97)), '#e58a2a', line=.24, shade=0); [window(p, x + u * l, y + q * .22, q * .17, on) for u, on in (((-.70, 1), (-.45, 1)) if v == 0 else ((.45, 1), (.70, 0)))]; g = .6 if v == 0 else -.58; p.part(box(x + g * l - 4, y - q * .45, x + g * l + 4, y + q * .35, .8, .6), '#a9b0bd', shade=.6); panel(p, x + g * l - 2.8, y - q * .2)
     if v == 0: tank(0, 13, 22, 12); p.part(box(-8, 23.4, 4, 29, 1, .8), '#a9b0bd'); panel(p, -6, 25)
     elif v == 1: tank(-1, 13, 23, 11.6); p.part(limb([(17, 24), (17, 38)], [.6, .5]), '#8b93a2'); p.part(limb([(13, 33), (21, 33)], [.4, .4]), '#8b93a2', shade=0); p.part(ball(17, 38.4, 1.3), '#ff5a4a', glow='#ff6a50')
     else:
-        p.part(box(-22, 0, 22, 25, 5, 2.4), '#d3d7df', seed=6, line=.46); p.part(box(-22, 17.4, 22, 20, .2, .3), '#e58a2a', shade=0, line=.24); p.part(box(-6, 0, 6, 16, 2, .7), '#4b5566', shade=.4); p.part(box(-4.4, 0, 4.4, 14.4, 1.2, .8), '#98a2b3', shade=0); [window(p, x, 10.4, 3) for x in (-14, 14)]; p.part(box(6, 24.6, 17, 31, 1, .8), '#a9b0bd'); panel(p, 8, 26); p.part(limb([(-14, 25), (-14, 35)], [.7, .5]), '#8b93a2'); p.part(ball(-14, 36, 1.4), '#6ad0ff', glow='#7fdcff')
+        p.part(box(-22, 0, 22, 25, 5, 2.4), '#d3d7df', seed=6, line=.46); p.part(box(-22, 17.4, 22, 20, .2, .3), '#e58a2a', shade=0, line=.24); p.part(box(-18, 0, -7, 16, 2, .7), '#4b5566', shade=.4); p.part(box(-16.6, 0, -8.4, 14.4, 1.2, .8), '#98a2b3', shade=0); p.part(box(-1, 7, 15, 13.4, 1.4, .8), '#5b6474', shade=.4); [p.part(box(a, 8.2, a + 4.2, 12.2, .6, .3), c, shade=0, line=.2, glow=c if a < 9 else None) for a, c in ((0, '#ffdc8c'), (5, '#ffdc8c'), (10, '#294766'))]; p.part(box(6, 24.6, 17, 31, 1, .8), '#a9b0bd'); panel(p, 8, 26); p.part(limb([(-14, 25), (-14, 35)], [.7, .5]), '#8b93a2'); p.part(ball(-14, 36, 1.4), '#6ad0ff', glow='#7fdcff')
     for x in (-18, 18): p.part(poly([(x - 4.4, -1), (x - 2.2, 4), (x + 2.2, 4), (x + 4.4, -1)], .6), '#6d7583')
+    p.on(lambda x, y, c: c * (1 - .34 * step(x, 9, 13) * (p.w > 0))[..., None] if v == 2 else c * (1 - .22 * step(x, 14, 22))[..., None])  # the side away from the sun
     wear(p, 3 + v, '#7d8494', -.6); p.foot(.35, 4)
 def banner(p, v, r):
     p.part(boulder(0, -1.4, 13, 6.4, 8, 11), '#8f8d86', line=.36); p.part(limb([(0, 2), (0, 75)], [1.15, .95]), '#8c6a45', line=.34, tex=lambda x, y, nx, ny: (noise(x * 3, y * .2, .6, 2, 3) - .5) * .9)

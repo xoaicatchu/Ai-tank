@@ -61,7 +61,10 @@ export class Backdrop {
         const y = terrain.scanDown(x, 0), half = Math.min(26, w * 0.32); if (y > this.hazardY - 14 || terrain.get(x, y) === 3) return;
         const a = terrain.scanDown(x - half, y - 40), b = terrain.scanDown(x + half, y - 40), up = UPRIGHT.has(name), slope = Math.atan2(b - a, half * 2);
         if (Math.abs(slope) > (up ? 0.75 : BUILT.has(name) ? 0.3 : 0.6) || this.props.some((p) => Math.abs(p.x - x) < 13)) return;
-        const back = i > 0 && !up ? 0 : i, s = name === 'banner' ? 1 : r.range(0.84, 1.1) * (up && i ? 0.86 : 1), lean = up ? 0 : slope * 0.85, foot = up ? Math.max(y, Math.min(Math.max(a, b), y + 9)) + 2 : y + 3;
+        const back = i > 0 && !up ? 0 : i, s = name === 'banner' ? 1 : r.range(0.84, 1.1) * (up && i ? 0.86 : 1), lean = up ? 0 : slope * 0.85, base = w * (name === 'tree' || name === 'pine' || name === 'deadtree' || name === 'banner' ? 0.1 : 0.42);
+        // it sinks in until no part of its flat base hangs over a slope
+        let gap = 0; for (let k = -1; k <= 1; k += 0.25) gap = Math.max(gap, terrain.scanDown(Phaser.Math.Clamp(x + k * base, 0, terrain.width - 1), y - 40) - y - Math.tan(lean) * k * base);
+        const foot = y + 3 + Math.min(gap, up ? 14 : 10);
         const img = scene.add.image(x, foot, buildProp(scene, name, r.int(0, 5))).setOrigin(0.5, 1).setScale(s / dense).setRotation(lean).setDepth(-1 - (up ? 0.2 : 0) - back * 0.01);
         // the second row is a shade darker, so the first one stands out
         if (up && i) img.setTint(0xc9cfdb);
@@ -76,7 +79,7 @@ export class Backdrop {
     if (!scene.textures.exists(key)) { this.bands = scene.add.graphics().setDepth(7); return; }
     for (let i = 0; i < 10; i++) { const back = i >= 5; this.sea.push({ img: scene.add.image(0, 0, key).setOrigin(0).setDepth(back ? -0.6 : 7).setTint(back ? 0xb9c4d0 : 0xffffff), back }); }
     this.deep = scene.add.rectangle(0, 0, 10, 10, hexNum(h.deep)).setOrigin(0).setDepth(7);
-    if (low) return;
+    if (!scene.textures.exists(`${key}-glint`)) return;
     for (let i = 0; i < 5; i++) this.glints.push(scene.add.image(0, 0, `${key}-glint`).setOrigin(0).setDepth(7.1).setBlendMode(Phaser.BlendModes.ADD));
   }
 
@@ -87,12 +90,12 @@ export class Backdrop {
   update(dt: number, cam: Phaser.Cameras.Scene2D.Camera, wind: number, stage = cam.height) {
     this.t += dt;
     const z = cam.zoom, W = cam.width, F = cam.height, tall = F > W, line = Math.min(stage * LINE, F * 0.8), mx = cam.scrollX + W / 2, my = cam.scrollY + F / 2, world = this.terrain.width;
-    // U is the height of the composed picture. Upright it follows the width, so a landmark fits on the screen instead of filling it
-    const U = tall ? Math.min(stage, W * 1.45) : F, H = tall ? line * 1.1 : F, th = THEMES[this.map];
+    // U is the height of the composed picture. Upright it follows the width, so a landmark fits on the screen instead of filling it, and no picture is drawn enlarged
+    const U = tall ? Math.min(stage, W * 1.4) : F, H = tall ? line * 0.98 : F, th = THEMES[this.map];
     const place = (img: Img, sx: number, sy: number, sc: number, sy2 = sc) => { img.setPosition(mx + (sx - W / 2) / z, my + (sy - F / 2) / z).setScale(sc / z, sy2 / z); };
     const alt = (my + (line - F / 2) / z - 840) * z, zr = Phaser.Math.Clamp((z * (tall ? 700 : 1500)) / W, 0.4, 1.6), dx = mx - world / 2;
     // the sky picture is a little larger than its place (the whole view, or down to the hills) and gives way slightly
-    const sky = this.layers[0][0], ks = Math.max(W / sky.width, H / sky.height) * SKY_FIT, sw = sky.width * ks, sh = sky.height * ks, freeX = (sw - W) / 2, freeY = (sh - H) / 2;
+    const sky = this.layers[0][0], ks = Math.max(W / sky.width, H / sky.height) * (tall ? 1.02 : SKY_FIT), sw = sky.width * ks, sh = sky.height * ks, freeX = (sw - W) / 2, freeY = (sh - H) / 2;
     // a narrow view shows only a part of the sky, so it is hung with the light in the picture
     const sun = tall ? (0.5 - th.sun.x) * sw + W * 0.2 : 0;
     const skyX = W / 2 + Phaser.Math.Clamp(sun - Phaser.Math.Clamp((dx / world) * 2, -1, 1) * (tall ? W * 0.25 : freeX), -freeX, freeX), skyY = H / 2 - Phaser.Math.Clamp(alt / (H * 1.2), -1, 1) * freeY; place(sky, skyX, skyY, ks);
@@ -157,7 +160,7 @@ export class Backdrop {
     run(this.sea.filter((s) => !s.back).map((s) => s.img), this.t * 9 * slow, y);
     run(this.sea.filter((s) => s.back).map((s) => s.img), -this.t * 5 * slow + 310, y - 9 + Math.sin(this.t * 0.9 + 2) * 1.2);
     run(this.glints, -this.t * 14 * slow + 120, y + 0.5); for (const g of this.glints) g.setAlpha(0.42 + 0.16 * Math.sin(this.t * 1.3));
-    this.deep.setVisible(on).setPosition(x0, y + h - 0.5).setSize(x1 - x0, Math.max(1, bottom - y - h + 2));
+    this.deep.setVisible(on).setPosition(x0, y + h - 8).setSize(x1 - x0, Math.max(1, bottom - y - h + 10));
   }
   /** Used only while the rendered strip of this map is missing. */
   private drawBands(g: Phaser.GameObjects.Graphics, x0: number, x1: number, bottom: number) {
