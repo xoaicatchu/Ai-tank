@@ -19,8 +19,9 @@ const FRAMES: [string, number, number, (c: C) => void][] = [
   // two tones and a midrib
   ['leaf', 48, 28, (c) => { const half = (y: number, f: string) => { c.fillStyle = f; c.beginPath(); c.moveTo(1, 16); c.bezierCurveTo(14, y, 34, y + (y < 14 ? 3 : -1), 47, 12); c.quadraticCurveTo(24, 14, 1, 16); c.fill(); }; half(-4, '#fff'); half(31, '#a4a4a4'); c.strokeStyle = '#6a6a6a'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(1, 16); c.quadraticCurveTo(24, 14, 46, 12); c.stroke(); }],
   ['ash', 24, 24, (c) => { c.fillStyle = '#fff'; c.beginPath(); for (const [x, y] of [[3, 9], [9, 3], [15, 6], [21, 10], [17, 16], [11, 21], [6, 16]]) c.lineTo(x, y); c.fill(); c.fillStyle = '#9a9a9a'; c.beginPath(); for (const [x, y] of [[6, 16], [12, 12], [21, 10], [17, 16], [11, 21]]) c.lineTo(x, y); c.fill(); }],
-  // a gliding bird seen from the side: thin bent wings, small body
-  ['bird', 96, 40, (c) => { c.scale(2, 2); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, 6); c.quadraticCurveTo(12, 1, 22, 9); c.quadraticCurveTo(24, 7, 26, 9); c.quadraticCurveTo(36, 1, 48, 6); c.quadraticCurveTo(36, 6, 27, 14); c.quadraticCurveTo(24, 18, 21, 14); c.quadraticCurveTo(12, 6, 0, 6); c.fill(); }],
+  // a gliding bird from the side: near wing up with spread feathers, far wing behind it, head and tail
+  ['bird', 96, 40, (c) => { const f = (col: string, p: number[]) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.fill(); };
+    f('#8a8a8a', [50, 21, 60, 9, 76, 3, 92, 4, 84, 7, 90, 9, 80, 11, 84, 14, 72, 16, 60, 24]); f('#fff', [22, 25, 34, 19, 52, 18, 66, 21, 74, 24, 66, 27, 50, 30, 34, 28, 20, 31, 26, 27]); f('#d0d0d0', [54, 21, 44, 9, 28, 3, 10, 3, 18, 7, 9, 9, 20, 11, 14, 14, 27, 16, 36, 25, 46, 26]); }],
 ];
 function blob(c: C, r: number, stops: [number, number][]) { const g = c.createRadialGradient(r, r, 0, r, r, r); for (const [k, a] of stops) g.addColorStop(k, `rgba(255,255,255,${a})`); c.fillStyle = g; c.fillRect(0, 0, r * 2, r * 2); }
 function perPixel(w: number, h: number, f: (x: number, y: number) => number) { return sheet(w, h, (c) => { const d = c.createImageData(w, h); for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = 255; d.data[i + 3] = 255 * Phaser.Math.Clamp(f((x + 0.5) / w, (y + 0.5) / h), 0, 1); } c.putImageData(d, 0, 0); }); }
@@ -111,8 +112,8 @@ export class Atmosphere {
     const { W, H, t, dt, wind } = v, th = this.th, n = (f: number, p: number) => Math.sin(t * f + p) * 0.5 + Math.sin(t * f * 2.3 + p * 3) * 0.3 + Math.sin(t * f * 5.1 + p) * 0.2;
     if (th.life.includes('birds')) {
       this.flock += dt * (0.018 + wind * 0.0004); if (this.flock > 1.35) this.flock = -0.6;
-      for (const b of this.birds) { const y = 0.24 + b.y + 0.05 * Math.sin(this.flock * 5) + 0.006 * Math.sin(t + b.ph), g = Math.sin(t * 0.5 + b.ph) > 0.35 ? 0.75 : Math.sin(t * 9 * b.v + b.ph); place(b.img, W * (this.flock + b.x), H * y, (H / 768) * 0.18 * b.s, (H / 768) * 0.18 * b.s * (0.3 + 0.7 * g)); }
-    } else for (const b of this.birds) { const a = t * 0.16 * b.v + b.x, c = Math.cos(a); place(b.img, W * 0.62 + c * H * (0.2 + b.y * 3), H * (0.22 + b.y) + Math.sin(a) * H * 0.045, (H / 768) * 0.25 * b.s * (0.75 + 0.25 * Math.abs(Math.sin(a))), (H / 768) * 0.25 * b.s * (0.8 + 0.12 * Math.sin(t * 2 + b.ph))); b.img.setRotation(-c * 0.25); }
+      for (const b of this.birds) { const y = 0.24 + b.y + 0.05 * Math.sin(this.flock * 5) + 0.006 * Math.sin(t + b.ph), g = Math.sin(t * 0.5 + b.ph) > 0.35 ? 0.75 : Math.sin(t * 9 * b.v + b.ph); place(b.img, W * (this.flock + b.x), H * y, (H / 768) * 0.13 * b.s, (H / 768) * 0.13 * b.s * (0.3 + 0.7 * g)); }
+    } else for (const b of this.birds) { const a = t * 0.16 * b.v + b.x, c = Math.cos(a); place(b.img, W * 0.62 + c * H * (0.2 + b.y * 3), H * (0.22 + b.y) + Math.sin(a) * H * 0.045, (H / 768) * 0.19 * b.s * (0.75 + 0.25 * Math.abs(Math.sin(a))), (H / 768) * 0.19 * b.s * (0.8 + 0.12 * Math.sin(t * 2 + b.ph))); b.img.setRotation(-c * 0.25); }
     if (this.bolt && this.flash) {
       if ((this.boltAt -= dt) < 0) { this.boltAt = R(6, 14); this.boltAge = 0; this.bx = R(-0.06, 0.06); this.bolt.setTexture(`air-bolt${Math.floor(R(0, 3))}`).setFlipX(Math.random() < 0.5).setRotation(R(-0.5, 0.5)); }
       this.boltAge += dt; const a = this.boltAge, k = a < 0.6 ? (a < 0.07 ? 1 : a < 0.13 ? 0.2 : a < 0.2 ? 0.9 : Math.max(0, 1 - (a - 0.2) / 0.4) ** 2 * 0.8) * this.calm : 0, p = at(0, th.sun.x + this.bx, th.sun.y - 0.24);

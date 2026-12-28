@@ -29,7 +29,7 @@ export class Backdrop {
   private sea: { img: Img; back: boolean }[] = []; private glints: Img[] = []; private deep!: Phaser.GameObjects.Rectangle; private bands: Phaser.GameObjects.Graphics | null = null;
   private air: Air; private sky: Atmosphere; private floor: Phaser.GameObjects.Rectangle;
   private t = 0;
-  constructor(private scene: Phaser.Scene, private map: MapId, private terrain: Terrain, private hazardY: number, seed: number, low: boolean, private onPropLost: (x: number, y: number) => void) {
+  constructor(private scene: Phaser.Scene, private map: MapId, private terrain: Terrain, private hazardY: number, seed: number, low: boolean, private spawns: { x: number }[], private onPropLost: (x: number, y: number) => void) {
     buildScene(scene, map, low); buildAir(scene, map);
     for (let i = 0; i < 4; i++) this.layers.push([0, 1, 2].slice(0, i ? 3 : 1).map(() => scene.add.image(0, 0, `bg-${map}-${i}`).setDepth(-40 + i * 5)));
     const th = THEMES[map], r = new Rng(seed ^ 0x77);
@@ -56,6 +56,8 @@ export class Backdrop {
         const w = propWidth(name), side = i % 2 ? 1 : -1, near = name === 'banner' ? 0.5 : 0.36, x = Math.round(i ? cx + side * ((side > 0 ? right : left) + w * near) : cx);
         if (!i) left = right = w * 0.36; else if (side > 0) right += w * 0.62; else left += w * 0.62;
         if (x < 30 || x > terrain.width - 30) return;
+        // nothing stands inside the aiming dial of a tank at its start
+        if (this.spawns.some((q) => Math.abs(q.x - x) < 112 + w * 0.35)) return;
         const y = terrain.scanDown(x, 0), half = Math.min(26, w * 0.32); if (y > this.hazardY - 14 || terrain.get(x, y) === 3) return;
         const a = terrain.scanDown(x - half, y - 40), b = terrain.scanDown(x + half, y - 40), up = UPRIGHT.has(name), slope = Math.atan2(b - a, half * 2);
         if (Math.abs(slope) > (up ? 0.75 : BUILT.has(name) ? 0.3 : 0.6) || this.props.some((p) => Math.abs(p.x - x) < 13)) return;
@@ -82,8 +84,8 @@ export class Backdrop {
   carved() { for (const p of this.props) if (!p.falling && !this.terrain.solid(p.x, p.y + 3) && !this.terrain.solid(p.x, p.y + 7)) p.falling = true; }
 
   /** stage: the height of a landscape picture whose ground line (LINE) falls where this screen has its own; an upright phone has its controls below that. */
-  update(dt: number, cam: Phaser.Cameras.Scene2D.Camera, wind: number, tanks: Iterable<{ x: number; y: number }> = [], stage = cam.height) {
-    this.t += dt; const near = [...tanks];
+  update(dt: number, cam: Phaser.Cameras.Scene2D.Camera, wind: number, stage = cam.height) {
+    this.t += dt;
     const z = cam.zoom, W = cam.width, F = cam.height, tall = F > W, line = Math.min(stage * LINE, F * 0.8), mx = cam.scrollX + W / 2, my = cam.scrollY + F / 2, world = this.terrain.width;
     // U is the height of the composed picture. Upright it follows the width, so a landmark fits on the screen instead of filling it
     const U = tall ? Math.min(stage, W * 1.45) : F, H = tall ? line * 1.1 : F, th = THEMES[this.map];
@@ -113,11 +115,11 @@ export class Backdrop {
     this.sky.update({ W, H, z, mx, my, wind, dt, t: this.t }, place, (l, x, y) => { const p = spot[l]; let px = p.x + x * p.w; if (l) while (px > W + p.w / 2) px -= p.w; return { x: px, y: p.y + y * p.h }; });
     this.air.update({ W, H: F, z, mx, my, wind, dt, t: this.t });
     const x0 = mx - W / 2 / z - 20, x1 = mx + W / 2 / z + 20, y1 = my + F / 2 / z + 20;
-    this.sway(dt, wind, near, x0, x1);
+    this.sway(dt, wind, x0, x1);
     if (this.bands) this.drawBands(this.bands, x0, x1, y1); else this.liquid(x0, x1, y1);
   }
 
-  private sway(dt: number, wind: number, tanks: { x: number; y: number }[], x0: number, x1: number) {
+  private sway(dt: number, wind: number, x0: number, x1: number) {
     const push = Phaser.Math.Clamp(wind / 15, -1, 1);
     for (const p of this.props) {
       const seen = p.x > x0 - 90 && p.x < x1 + 90; p.img.visible = seen; p.cloth?.setVisible(seen); if (!seen && !p.falling) continue;
@@ -127,8 +129,6 @@ export class Backdrop {
         continue;
       }
       const soft = SOFT[p.name]; if (soft) p.img.rotation = p.lean + soft * (Math.sin(this.t * 1.5 + p.sway) * (0.007 + Math.abs(push) * 0.02) + push * 0.045);
-      // a crown right behind a tank turns pale, so the tank stays readable
-      if (soft) { const a = tanks.some((t) => Math.abs(t.x - p.x) < 48 && Math.abs(t.y - p.y) < 70) ? 0.42 : 1; p.img.alpha += (a - p.img.alpha) * Math.min(1, dt * 6); }
       if (p.cloth) this.wave(p.cloth, p.x + 1, p.img.y - FLAG.pole + 4, wind);
     }
     this.props = this.props.filter((p) => p.name);

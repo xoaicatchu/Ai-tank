@@ -100,7 +100,7 @@ export class BattleScene extends Phaser.Scene {
     this.carves = s.carves.length;
     this.view = new TerrainView(this, this.terrain, s.config.map, pristine);
     for (const op of s.carves) this.view.scorch(op);
-    this.back = new Backdrop(this, s.config.map, this.terrain, this.hazardY, s.config.seed, QUALITY[this.quality].low, (x, y) => this.fx.debris(x, y, 16, 6));
+    this.back = new Backdrop(this, s.config.map, this.terrain, this.hazardY, s.config.seed, QUALITY[this.quality].low, gen.spawns, (x, y) => this.fx.debris(x, y, 16, 6));
     this.back.carved();
     this.gravity = s.config.practice?.gravity ?? MAPS[s.config.map].gravity;
     for (const t of s.tanks) { this.state.set(t.id, t); const v = new TankView(this, t, this.fx, (x, y) => this.terrain.solid(x, y)); this.tanks.set(t.id, v); this.syncStatus(t); }
@@ -167,7 +167,7 @@ export class BattleScene extends Phaser.Scene {
     this.fx.update(step || dt * 0.2);
     this.camera(dt);
     this.view.show(this.cameras.main);
-    this.back.update(dt, this.cameras.main, h.wind * 2.5, this.tanks.values(), this.tall() ? this.stage() : undefined);
+    this.back.update(dt, this.cameras.main, h.wind * 2.5, this.tall() ? this.stage() : undefined);
     const c = this.cameras.main, W = c.width / c.zoom, H = c.height / c.zoom;
     this.view.cull(this.cx - W / 2 - 40, this.cy - H / 2 - 40, this.cx + W / 2 + 40, this.cy + H / 2 + 40);
     this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), dt, h.wind * 2.5);

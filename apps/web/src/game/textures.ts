@@ -5,7 +5,7 @@ import { art, cloud, hasArt, LIQUID, paintSky, pixels, sheet, tankPart } from '.
 
 /** Picture pixels per world pixel. */
 export const TANK_SCALE = 5;
-export const PROP_SCALE = 3;
+export const PROP_SCALE = 6;
 export const SHELL_SCALE = 4;
 /** Big effect sheets (own textures): columns, cell, frames. */
 export const CLIPS = { boom: [5, 224, 224, 25], dirt: [5, 192, 192, 20], mush: [4, 320, 360, 16] } as const;
