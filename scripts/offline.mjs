@@ -1,9 +1,11 @@
-// Builds the game as one HTML file: practice, bots and same-screen play, no server needed.
+// Builds the game without a server: practice, bots and same-screen play. dist-offline/index.html plus its pictures in dist-offline/assets,
+// loaded as they are needed. Any static host serves the folder; `npx serve apps/web/dist-offline` for a look.
 import { execSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { packOf } from '../apps/web/src/game/packs.ts';
 const web = new URL('../apps/web/', import.meta.url).pathname, out = `${web}dist-offline/`;
 execSync('npx vite build', { cwd: web, stdio: 'inherit', env: { ...process.env, VITE_OFFLINE: '1' } });
-const file = (ext) => { const f = readdirSync(`${out}assets`).filter((n) => n.endsWith(ext)); if (f.length !== 1) throw new Error(`expected one ${ext}, got ${f}`); return readFileSync(`${out}assets/${f[0]}`, 'utf8'); };
+const file = (ext) => { const f = readdirSync(`${out}assets`).filter((n) => n.endsWith(ext)); if (f.length !== 1) throw new Error(`expected one ${ext}, got ${f}`); const t = readFileSync(`${out}assets/${f[0]}`, 'utf8'); unlinkSync(`${out}assets/${f[0]}`); return t; };
 const js = file('.js').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 const page = `<!DOCTYPE html>
 <html lang="vi"><head><meta charset="UTF-8">
@@ -14,5 +16,9 @@ const page = `<!DOCTYPE html>
 <style>${file('.css')}</style></head>
 <body><div id="root"></div><script type="module">${js}</script></body></html>
 `;
-writeFileSync(`${out}tank-legends.html`, page);
-console.log(`${out}tank-legends.html`, (page.length / 1e6).toFixed(2), 'MB');
+writeFileSync(`${out}index.html`, page);
+const packs = {};
+for (const f of readdirSync(`${out}assets`)) { const n = f.replace(/-[\w-]{8}\.webp$/, ''), g = packOf(n); if (!g) continue; (packs[g] ??= {})[n] = readFileSync(`${out}assets/${f}`, 'base64'); unlinkSync(`${out}assets/${f}`); }
+for (const [g, all] of Object.entries(packs)) writeFileSync(`${out}assets/pack-${g}.json`, JSON.stringify(all));
+const pics = readdirSync(`${out}assets`);
+console.log(`${out}index.html`, (page.length / 1e6).toFixed(2), 'MB,', pics.length, 'files', (pics.reduce((n, f) => n + statSync(`${out}assets/${f}`).size, 0) / 1e6).toFixed(2), 'MB');

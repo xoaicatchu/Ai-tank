@@ -1,13 +1,22 @@
 import { hexNum, THEMES } from '@tl/assets';
+import { packOf } from './packs';
 import type { MapId, TankTypeId } from '@tl/shared';
 
 /** Rendered pictures made by the scripts in /art. The menus and tanks come first; scenery is fetched for one map at a time. */
 const urls = Object.fromEntries(Object.entries(import.meta.glob('../art/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>).map(([p, u]) => [p.slice(p.lastIndexOf('/') + 1, -5), u]));
 const images = new Map<string, HTMLImageElement>(), loading = new Map<string, Promise<void>>();
+/** The offline page carries its pictures in a few packs (scripts/offline.mjs), each fetched when something in it is first asked for. */
+const packs = new Map<string, Promise<Record<string, string>>>();
+async function source(n: string) {
+  if (!import.meta.env.VITE_OFFLINE) return urls[n];
+  const g = packOf(n); if (!g) return urls[n];
+  let p = packs.get(g); if (!p) packs.set(g, (p = fetch(`assets/pack-${g}.json`).then((r) => { if (!r.ok) throw new Error(`${r.status} ${g}`); return r.json(); }))); 
+  try { return `data:image/webp;base64,${(await p)[n]}`; } catch (e) { packs.delete(g); throw e; }
+}
 function fetchArt(n: string) {
   let p = loading.get(n);
   if (!p) loading.set(n, (p = (async () => {
-    for (let go = 0; ; go++) try { const i = new Image(); i.src = urls[n]; await i.decode(); images.set(n, i); return; } catch (e) { if (go === 2) { loading.delete(n); throw e; } await new Promise((r) => setTimeout(r, 400 * (go + 1))); }
+    for (let go = 0; ; go++) try { const i = new Image(); i.src = await source(n); await i.decode(); images.set(n, i); return; } catch (e) { if (go === 2) { loading.delete(n); throw e; } await new Promise((r) => setTimeout(r, 400 * (go + 1))); }
   })()));
   return p;
 }
@@ -18,10 +27,10 @@ export const loadArt = (type: TankTypeId, onProgress: (part: number) => void) =>
 const tankRe = (type: TankTypeId) => new RegExp(`^tank-${type}-`);
 export const loadTank = (type: TankTypeId) => loadAll(names(tankRe(type)));
 export const tankReady = (type: TankTypeId) => names(tankRe(type)).every(hasArt);
-/** Fetches, without decoding, what every battle needs while the player looks at the menu. The one-file page has it all inside. */
+/** Fetches, without decoding, what every battle needs while the player looks at the menu. */
 export async function warmUp() {
-  if (import.meta.env.VITE_OFFLINE || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  for (const n of names(/^(tank|fx|shell|gear)-/)) if (!loading.has(n)) try { await (await fetch(urls[n])).blob(); } catch { return; }
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  for (const n of names(/^(tank|fx|shell|gear)-/)) if (!loading.has(n)) try { if (import.meta.env.VITE_OFFLINE) await source(n); else await (await fetch(urls[n])).blob(); } catch { return; }
 }
 /** Any other pictures by name, for example the large portrait of one tank. */
 export const loadNamed = (...list: string[]) => loadAll(there(list));

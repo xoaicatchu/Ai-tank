@@ -20,5 +20,7 @@ export default defineConfig({
       runtimeCaching: [{ urlPattern: /\/assets\/.+\.webp$/, handler: 'CacheFirst', options: { cacheName: 'art', expiration: { maxEntries: 400 }, cacheableResponse: { statuses: [200] } } }] },
   })],
   server: { host: true, port: 5173, proxy: { '/api': api, '/socket.io': { target: api, ws: true } } },
-  build: offline ? { target: 'es2022', outDir: 'dist-offline', assetsInlineLimit: 1e8, cssCodeSplit: false, chunkSizeWarningLimit: 4000, rollupOptions: { output: { inlineDynamicImports: true } } } : { target: 'es2022', chunkSizeWarningLimit: 1600, rollupOptions: { output: { manualChunks: { phaser: ['phaser'], react: ['react', 'react-dom'] } } } },
+  // offline page: script and style stand in the page, pictures are its own files beside it, named from the page
+  experimental: offline ? { renderBuiltUrl: (file) => file } : {},
+  build: offline ? { target: 'es2022', outDir: 'dist-offline', assetsInlineLimit: (f: string) => /\.woff2$|icon-[^/]*\.webp$/.test(f), cssCodeSplit: false, chunkSizeWarningLimit: 4000, rollupOptions: { output: { inlineDynamicImports: true } } } : { target: 'es2022', chunkSizeWarningLimit: 1600, rollupOptions: { output: { manualChunks: { phaser: ['phaser'], react: ['react', 'react-dom'] } } } },
 });
