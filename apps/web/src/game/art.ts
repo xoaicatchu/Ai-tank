@@ -149,7 +149,7 @@ export function paintMap(c: CanvasRenderingContext2D, map: MapId, w: number, h: 
   const r = rnd(9);
   if (clouds3.every(hasArt)) { c.save(); for (let i = 0; i < th.cloud.count; i++) { const im = cloud(i % 3, map), s = (h * (0.16 + r() * 0.2)) / im.height; c.globalAlpha = th.cloud.alpha * 0.9; c.drawImage(im, r() * w * 1.1 - w * 0.1, h * (0.02 + r() * 0.28), im.width * s, im.height * s); } c.restore(); }
   RANGES.forEach((q, i) => {
-    const im = art(`land-${map}-${i + 1}`), H = h * q.hgt, W = (im.width / im.height) * H; for (let x = -((off * (i + 1) * W) % W); x < w; x += W) c.drawImage(im, x, y1 - H, W + 1, H);
+    const im = art(`land-${map}-${i + 1}`), H = h * q.hgt, W = (im.width / im.height) * H; for (let x = -((off * (i + 1) * W) % W); x < w; x += W) c.drawImage(im, x, h * (q.base + 0.06) - H, W + 1, H);
   });
 }
 const clouds = new Map<string, HTMLCanvasElement>();
