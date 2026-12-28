@@ -145,7 +145,7 @@ def boom():
 
 
 def dirt():
-    W, H, N = 384, 448, 16; c = W / 2; base = H - 10; g = np.random.default_rng(14); J = 13
+    W, H, N = 384, 448, 16; c = W / 2; base = H - 28; g = np.random.default_rng(14); J = 13
     an = np.linspace(-1, 1, J) * .86 + g.uniform(-.07, .07, J); ln = (1 - np.abs(an) ** 1.5 * .45) * np.where(np.arange(J) % 2, g.uniform(.5, .74, J), g.uniform(.82, 1.05, J)); wd = g.uniform(.8, 1.3, J)
     clods = [(g.uniform(-1.05, 1.05), g.uniform(.45, 1.12), g.uniform(3, 11), g.integers(999)) for _ in range(46)]
     for f in range(N):
@@ -157,7 +157,7 @@ def dirt():
                 if y < base + 4: P.lump(x, min(y, base - r * .3), r, 30 * (1 - abs(an[j])) - 90 * q - (j % 2) * 26, -9, j * 20 + k, 7, 2.3 - .9 * fall, .8, A - np.pi / 2 + .5 * fall * np.sign(A), [an[j] * .9 - .1, .55 - q * .9, .4], sm(.52 - .3 * q, 1.04 - .34 * q, t))
         for s in (-1, 1):  # heaps and dust at the foot, uneven on purpose
             for k in range(5): P.lump(c + s * (14 + (18 + 33 * k) * (.3 + .85 * up)), base - 8 - 9 * ((k * 3 + (s > 0)) % 3), (36 - 5 * k) * (.4 + .6 * up) * [.8, 1.15, .95][(k + (s > 0)) % 3], 64 - k, -9, 300 + k * 2 + s, 9, 1.25, .85, 0, [s * k * .18, .1, .5], sm(.6 + .04 * (4 - k), 1.03, t))
-        a = P.paint(SOIL, None, .035); a[int((base + 3) * SS):, :, 3] = 0
+        a = P.paint(SOIL, None, .035)
         for A, v, s, sd in clods:
             x = c + np.sin(A) * v * 215 * (t ** .7); y = base - np.cos(A) * v * 1080 * t + 1080 * t * t * .92
             if y < base - 4 and 12 < x < W - 12 and y > 14:
@@ -179,7 +179,7 @@ def smoke():
 
 
 def mush():
-    W, H, N = 480, 540, 20; c = W / 2; base = H - 16
+    W, H, N = 480, 540, 20; c = W / 2; base = H - 34
     for f in range(N):
         t = (f + .4) / N; e = 1 - (1 - t) ** 2.3; top = 66 + 290 * e; R = 52 + 104 * e; cy = base - top; im, d = layer(W, H); heat = 1.2 - 1.42 * sm(0, .74, t); gone = sm(.74, 1.03, t)
         P = Pic(W, H, c, cy, R * 1.05, 91, 1, 1 - .75 * sm(.2, .5, t)); g = np.random.default_rng(3)
@@ -192,7 +192,7 @@ def mush():
                 P.lump(c + x * R * (1 + .05 * np.sin(roll + k)), cy + y * R + 6 * np.sin(k * 1.7 + roll * 3), r, zc + np.sin(a) * 26, heat + g.uniform(-.13, .13) + (.16 if y > .1 else -.04), 700 + ring * 40 + k, 10, gone=die)
         for s in (-1, 1):  # dust collar at the foot
             for k in range(6): P.lump(c + s * (16 + 34 * k * (.25 + .85 * e)), base - 12 - 5 * (k % 2), (38 - 4 * k) * (.5 + .6 * e) * g.uniform(.75, 1.2), 70 - k * 3, heat - .55, 900 + k * 2 + s, 8, 1.3, .85, 0, [s * k * .13, .05, .5], sm(.68 + .03 * (5 - k), 1.02, t))
-        a = P.paint(SMOKE, FIRE, .04, 1.5, (c, cy + R * .25)); a[int((base + 6) * SS):, :, 3] = 0
+        a = P.paint(SMOKE, FIRE, .04, 1.5, (c, cy + R * .25))
         if f < 3: star(d, c, cy, 28, R * .9, R * 2.1, 9, [rgbt(FIRE[k]) for k in (3, 5)], [1, .8])
         save('mush', f, over(arr(im), a))
 
@@ -244,9 +244,9 @@ def flame():
         return (p(0, 0) * (1 - fx) + p(0, 1) * fx) * (1 - fy) + (p(1, 0) * (1 - fx) + p(1, 1) * fx) * fy
     for f in range(N):
         t = f / N; a, b, c = loop(62, 1, t, 3), loop(30, 2, t, 6), loop(15, 5, t, 10); uu = u + (a * .42 + b * .16) * np.clip(v, 0, 1) ** .8
-        foot = np.clip(v * 9, 0, 1) ** .5; q = np.full_like(v, -9.)
+        foot = np.clip((v - .01 - .09 * u * u) * 22, 0, 1) ** .5; q = np.full_like(v, -9.)
         for x0, hh, ww in [(0, .97, .5), (-.4, .62, .34), (.42, .7, .33), (-.68, .36, .22), (.7, .4, .22)]:  # one tall tongue and four lower ones
-            k = np.clip(1 - v / (hh * (1 + .1 * np.sin(TAU * (t + x0)))), 0, 1); q = np.maximum(q, (1 - np.abs(uu - x0 * (1 - v * .4)) / (ww * k ** .75 * (.55 + .45 * foot) + 1e-3)) * .85 + .1 * k + b * .2 * (v + .15) + c * .1 - .06 - (1 - foot) * .55 - 9 * (k <= 0))
+            k = np.clip(1 - v / (hh * (1 + .1 * np.sin(TAU * (t + x0)))), 0, 1); q = np.maximum(q, (1 - np.abs(uu - x0 * (1 - v * .4)) / (ww * k ** .75 * (.55 + .45 * foot) + 1e-3)) * .85 + .1 * k + b * .2 * (v + .15) + c * .1 - .06 - (1 - foot) * 1.25 - 9 * (k <= 0))
         on = (q > 0) & (v > 0); i = np.clip(np.floor(q * 7.4), 0, 5).astype(int); i = np.clip(i, 0, 5 if f >= 0 else 0); rim = on & ~erode(on, 1.2 * SS)
         # small leftovers in the lowest strip would show as a straight cut
         save('flame', f, np.dstack([FIRE[np.where(rim, 1, np.maximum(i, 1))], on * 255.]))

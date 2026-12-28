@@ -76,7 +76,9 @@ export class Particles {
       if (p.pop) { const k = Math.min(1, p.age / 0.2), e = k - 1; s = p.s0 + (p.s1 - p.s0) * (1 + 2.7 * e * e * e + 1.7 * e * e); a = p.a0 + (p.a1 - p.a0) * Math.max(0, (t - 0.72) / 0.28); }
       // puffs fall apart in their own pictures, everything else stays solid for half its life: no grey veil over the field
       else { s = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) * (1 - t)); a = p.a0 + (p.a1 - p.a0) * (q?.hold ? Math.max(0, t * 5 - 4) : Math.max(0, t * 2 - 1)); }
-      if (p.fadeIn) a *= Math.min(1, p.age / p.fadeIn);
+      // flames grow and shrink, they never turn to glass
+      if (q?.loop) { s *= Math.min(1, 0.25 + p.age * 5, 0.15 + (1 - t) * 3.4); a = p.a0; }
+      else if (p.fadeIn) a *= Math.min(1, p.age / p.fadeIn);
       p.img.setPosition(p.x, p.y).setScale(s, s * p.sy).setAlpha(a).setRotation(p.face ? Math.atan2(p.vy, p.vx) : p.rot).setTint(lerpColor(p.c0, p.c1, Math.min(1, t * p.cp))).setVisible(true);
     }
     this.active = n;

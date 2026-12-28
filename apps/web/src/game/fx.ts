@@ -116,7 +116,7 @@ export class Fx {
     this.many(k, (i) => { const t = R(-2.75, -0.39), v = R(1.6, 6) * Math.sqrt(r) * 8.5, big = Math.random() ** 2.2; return { frame: `${kind}-${(Math.random() * 8) | 0}`, x: x + R(-r, r) * 0.4, y: y - 4, vx: Math.cos(t) * v, vy: Math.sin(t) * v, g: 560, life: R(1.1, 2.4), s0: 0.05 + big * 0.24 * Math.min(1.5, Math.sqrt(r / 40)), s1: 0.05 + big * 0.18, a0: 1, a1: 0.5, rot: R(0, 6), vr: R(-11, 11), c0: kind === 'metal' ? 0xffffff : shade(i % 3 ? c : this.soilDark, 0.12), bounce: true }; });
   }
   private dust(x: number, y: number, r: number, k: number, a0 = 0.5, c = this.soilLight) {
-    this.many(k * 0.6, (i) => { const s = i % 2 ? 1 : -1; return { frame: i % 4 < 2 ? 'fx-smoke1' : 'fx-smoke2', x: x + s * R(0, r * 0.4), y: y + R(-6, 4), vx: s * R(0.7, 2.6) * r, vy: -R(4, 34), drag: 2.2, wind: 2, life: R(0.5, 1.15), s0: r / 190, s1: (r / 105) * R(0.7, 1.25), sy: 0.8, a0: Math.max(0.65, a0), a1: 0, rot: R(-0.6, 0.6), vr: s * R(0.1, 0.7), c0: shade(c, R(-0.05, 0.15)), c1: c }; });
+    this.many(k * 0.6, (i) => { const s = i % 2 ? 1 : -1; return { frame: i % 4 < 2 ? 'fx-smoke1' : 'fx-smoke2', x: x + s * R(0, r * 0.4), y: y + R(-6, 4), vx: s * R(0.7, 2.6) * r, vy: -R(4, 34), drag: 2.2, wind: 2, life: R(0.5, 1.15), s0: r / 190, s1: (r / 105) * R(0.7, 1.25), sy: 0.8, a0: Math.max(0.65, a0), z: 10.7, a1: 0, rot: R(-0.6, 0.6), vr: s * R(0.1, 0.7), c0: shade(c, R(-0.05, 0.15)), c1: c }; });
   }
   private comet(x: number, y: number, k: number, kind: CometKind, v0: number, v1: number, g = 420, s = 1, spread = 1.15) {
     if (!this.rich) return;
@@ -205,7 +205,7 @@ export class Fx {
       case 'EMP':
         // no smoke, no earth: a ball of current that jumps outwards
         this.flash(x, y, r * 1.5, 0x2a6cff, 0.5, 0.8); this.flash(x, y, r * 0.5, 0xffffff, 0.12); this.star(x, y, r * 0.8, 0x8fc8ff);
-        this.zap(x, y, 190, 0x6fc4ff, 0.75); this.zap(x, y, 125, 0xbfe4ff, 0.45, 0.06); this.zap(x, y, 230, 0x4a62ff, 0.95, 0.14);
+        this.zap(x, y, 190, 0x6fc4ff, 0.75); this.zap(x, y, 125, 0xbfe4ff, 0.45, 0.06); this.zap(x, y, 175, 0x9db4ff, 0.5, 0.14);
         for (let i = 0, m = this.rich ? 12 : 6; i < m; i++) { const t = (i / m) * TAU + R(-0.2, 0.2), d = R(80, 180); this.bolt(x, y, x + Math.cos(t) * d, y + Math.sin(t) * d * 0.8, 2.6, i % 3 ? 0x8fd2ff : 0x7a7dff, R(0.25, 0.6)); }
         this.nova('volt', x, y, r * 1.5, 0.5); this.nova('volt', x, y, r * 2, 0.6, 0.1, 10.9); this.ring(x, y, r * 1.4, 0x4a9dff, 0.5, 1); this.sparks(x, y, r * 0.6, 34, 0xffffff, 0x4f7bff); this.embers(x, y, r * 0.9, 16, 0xd6efff, 0x3f6bff); break;
       case 'BLACK_HOLE':
@@ -254,7 +254,7 @@ export class Fx {
   private nuke(x: number, y: number, r: number) {
     this.hitStop(0.07); this.kick = 1;
     // a second sun, then the cloud
-    this.flash(x, y, r * 2.8, 0xffe6bd, 0.3, 0.7, 'fx-glow', 1.15); this.flash(x, y, r * 2.8, 0xff9a3a, 2.4, 0.42, 'fx-glow', 1.15, { hold: 0.1 }); this.star(x, y, r * 1.9, 0xffe9c0, 0.26);
+    this.flash(x, y, r * 2.8, 0xffe6bd, 0.3, 0.7, 'fx-glow', 1.15); this.flash(x, y, r * 2.8, 0xff9a3a, 2.4, 0.42, 'fx-glow', 1.15, { hold: 0.1 }); this.star(x, y, r * 1.5, 0xffb52e, 0.2);
     this.ring(x, y, r * 2.4, 0xffffff, 0.7, 1); this.ring(x, y + 20, r * 4.2, 0xffe0b0, 1.5, 0.75, 0.2, 0.05); this.ring(x, y, r * 3.6, 0xffc890, 1.5, 0.5, 1, 0.12);
     this.clip('mush', x, y + 34, r * 2.1, 3.6, { foot: true, pace: 0.78, grow: 0.08, z: 11.4 });
     this.dirt(x, y + 40, r * 1.15, 1.9, this.soilLight, 10.6, 0.5, 0);
@@ -336,7 +336,7 @@ export class Fx {
     if (kind === 'snow') add(46, () => ({ frame: 'fx-flake', x: x(), y: v.top - 10, vx: R(-14, 14) + wind * 7, vy: R(60, 130), wind: 4, life: v.height / 85, s0: R(0.14, 0.4), s1: 0.24, a0: 1, a1: 0.8, rot: R(0, 1), vr: R(-1, 1) }));
     if (kind === 'ash') { add(18, () => ({ frame: 'fx-flake', x: x(), y: v.top - 10, vx: wind * 7, vy: R(30, 70), wind: 4, life: v.height / 45, s0: R(0.1, 0.3), s1: 0.12, a0: 0.8, a1: 0.4, c0: 0x57504f })); if (this.map === 'VOLCANO_ISLAND') add(16, () => ({ frame: 'fx-core', x: x(), y: v.bottom, vx: R(-20, 20), vy: -R(50, 150), wind: 5, life: R(2, 5), s0: 0.055, s1: 0.02, rot: R(0, 6), vr: R(-3, 3), c0: 0xffd27a, c1: 0xff3c00, add: true })); }
     if (kind === 'sand') { const s = Math.sign(wind) || 1; add(24, () => ({ frame: 'fx-spark', x: s > 0 ? v.left - 40 : v.right + 40, y: R(v.top + v.height * 0.25, v.bottom), vx: s * R(260, 560) + wind * 14, vy: R(-14, 26), life: v.width / 380, s0: R(0.4, 0.9), s1: 0.5, a0: 0.45, a1: 0.2, face: true, c0: 0xf8dba2 })); }
-    if (kind === 'pollen') { add(5, () => ({ frame: 'fx-leaf', x: x(), y: v.top + R(0, v.height * 0.4), vx: R(-14, 14) + wind * 9, vy: R(16, 44), wind: 5, life: R(4, 8), s0: 0.75, s1: 0.75, a0: 0.95, a1: 0, rot: R(0, 6), vr: R(-3, 3), c0: Math.random() < 0.5 ? 0x9bc53d : 0xe9c46a })); add(4, () => ({ frame: 'fx-core', x: x(), y: R(v.top, v.bottom), vx: R(-10, 10), vy: R(-12, 4), wind: 2, life: R(3, 6), s0: 0.05, s1: 0.05, a0: 0.7, a1: 0, fadeIn: 1, c0: 0xfffbd1 })); }
+    if (kind === 'pollen') { add(5, () => ({ frame: 'fx-leaf', x: x(), y: v.top + R(0, v.height * 0.4), vx: R(-14, 14) + wind * 9, vy: R(16, 44), wind: 5, life: R(4, 8), s0: 0.75, s1: 0.75, a0: 0.95, a1: 0, rot: R(0, 6), vr: R(-3, 3), c0: Math.random() < 0.5 ? 0x9bc53d : 0xe9c46a })); }
     if (kind === 'dust') add(3, () => ({ frame: 'fx-core', x: x(), y: R(v.top, v.bottom), vx: R(-6, 6), vy: R(-6, 6), life: R(4, 8), s0: 0.04, s1: 0.04, a0: 0.6, a1: 0, fadeIn: 1.5, c0: 0xdfe6ff }));
   }
 
@@ -385,7 +385,7 @@ export class Fx {
     }
     this.holes = this.holes.filter((h) => {
       h.age += dt; const k = Math.min(1, h.age * 2.6) * Math.min(1, Math.max(0, (h.until - h.age) * 5)), s = (h.r / 128) * k, e = 1 + Math.sin(h.age * 23) * 0.02;
-      h.back.setScale(s * 0.17).setAlpha(0.9); h.far.setScale(s * 0.52).setRotation(-h.age * 2.2); h.swirl.setScale(s * 0.34).setRotation(-h.age * 5.5); h.core.setScale(s * 0.3 * e).setRotation(-0.22);
+      h.back.setScale(s * 0.17).setAlpha(0.9); h.far.setScale(s * 0.4).setRotation(-h.age * 2.2).setAlpha(0.7); h.swirl.setScale(s * 0.28).setRotation(-h.age * 5.5); h.core.setScale(s * 0.3 * e).setRotation(-0.22);
       // light is torn into threads, earth is lifted out of the ground
       this.many(dt * 120, () => { const t = R(0, TAU), d = R(0.5, 1.05) * h.r; return { frame: 'fx-spark', x: h.x + Math.cos(t) * d, y: h.y + Math.sin(t) * d, vx: (-Math.cos(t) - Math.sin(t) * 0.8) * d * 1.6, vy: (-Math.sin(t) + Math.cos(t) * 0.8) * d * 1.6, life: 0.55, s0: R(0.3, 0.8), s1: 0.1, sy: 0.7, face: true, c0: 0xf2ddff, c1: 0x7b2cbf, add: true }; });
       this.many(dt * 34, () => { const q = R(-0.8, 0.8) * h.r, l = Math.max(60, Math.abs(q)); return { frame: `earth-${(Math.random() * 8) | 0}`, x: h.x + q, y: h.y + R(20, 60), vx: -q * 1.3, vy: -R(20, 90) - l * 0.2, life: R(0.5, 0.8), s0: R(0.05, 0.14), s1: 0.01, a0: 1, a1: 0.4, rot: R(0, 6), vr: R(-9, 9), c0: shade(this.soil, 0.1) }; });
