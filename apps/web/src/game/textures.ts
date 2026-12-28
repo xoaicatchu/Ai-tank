@@ -7,7 +7,7 @@ import { art, cloud, hasArt, LIQUID, paintSky, pixels, sheet, tankPart } from '.
 /** Picture pixels per world pixel. */
 export const TANK_SCALE = 5;
 export const PROP_SCALE = 6;
-export const SHELL_SCALE = 4;
+export const SHELL_SCALE = 5;
 /** Big effect sheets (own textures): columns, cell, frames. */
 export const CLIPS = { boom: [4, 448, 448, 16], dirt: [4, 384, 448, 16], mush: [5, 480, 540, 20], void: [4, 320, 320, 12], teal: [4, 320, 320, 12], volt: [4, 320, 320, 12], frost: [4, 320, 320, 12] } as const;
 export type ClipName = keyof typeof CLIPS;
@@ -40,12 +40,11 @@ export function buildAtlas(scene: Phaser.Scene) {
     if (w.behavior.type === 'cluster') visuals.add(w.behavior.child.visual);
     for (const i of w.impact) if ('child' in i) visuals.add(i.child.visual);
   }
-  const S = SHELL_SCALE;
   const cut = (key: string, im: CanvasImageSource, sx: number, sy: number, w: number, h: number) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(im, sx, sy, w, h, 0, 0, w, h); } });
   const defs = [
     ...FX_TEXTURES.filter((t) => !FX_SHAPES.some((q) => q.key === t.key)), ...FX_SHAPES,
-    ...[...visuals].map((v) => ({ key: `shell-${v}`, w: 40 * S, h: 26 * S, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`shell-${v}`), 0, 0, 40 * S, 26 * S); } })),
-    ...([['crate', 96, 96], ['chute', 160, 130], ['plane', 480, 150]] as const).map(([key, w, h]) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`gear-${key}`), 0, 0, w, h); } })),
+    ...[...visuals].map((v) => { const im = art(`shell-${v}`), { width: w, height: h } = im; return { key: `shell-${v}`, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(im, 0, 0); } }; }), // in their own size: every resampling costs sharpness
+    ...([['crate', 96, 96], ['chute', 240, 195], ['plane', 720, 225]] as const).map(([key, w, h]) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`gear-${key}`), 0, 0, w, h); } })),
     ...STRIPS.flatMap(([key, pic, cols, w, h, n, from]) => Array.from({ length: n }, (_, i) => cut(`${key}-${i}`, art(pic), ((i + from) % cols) * w, Math.floor((i + from) / cols) * h, w, h))),
     ...STILLS.map((key, i) => cut(key, art('fx-stills'), (i % 3) * 512, Math.floor(i / 3) * 512, 512, 512)),
   ].sort((a, b) => b.h - a.h);

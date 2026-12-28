@@ -60,7 +60,7 @@ Battle frame rate must not fall: no full-screen filters every frame, no big new 
 |---|---|---|
 | `tank-<TYPE>-hull/turret/barrel-a/b`, `tank-<TYPE>-track-0..3` | as in `art/pack_tanks.py`, 5 px per game px; a = black paint, b = mid grey paint | 01 |
 | `hero-<TYPE>-a/b` | 3/4 view, transparent, 900 px wide, for menus | 01 |
-| `shell-*`, `gear-crate/chute/plane`, `icon-*` | shells 160x104, icons 128x128 transparent | 02 |
+| `shell-*`, `gear-crate/chute/plane`, `icon-*` | shells 200x130 (`shell-fly` 320x208), icons 256x256 transparent, the drawing fills the round button | 02 |
 | `boom*`, `smoke*`, `fx-*` sheets | owner decides | 03 |
 | `sky-<MAP>` | 1920x1080 opaque: sky + farthest range | 04 05 06 |
 | `land-<MAP>-1/2/3` | 2048 wide, transparent top, tiles seamlessly left-right; 1 far, 2 middle, 3 near with landmarks | 04 05 06 |

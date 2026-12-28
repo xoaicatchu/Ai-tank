@@ -241,7 +241,7 @@ export class BattleScene extends Phaser.Scene {
       case 'tank:land': st!.x = e.x; st!.y = e.y; st!.tilt = e.tilt; T!.flying = false; T!.jump(e.x, e.y, e.tilt); this.fx.land(e.x, e.y, 0.8); this.shake(4); S?.sfx('crate', this.place(e.x)); if (h.self === e.tankId) this.adopt2(); this.focus(e.x, e.y - 60, 1.2); break;
       case 'projectile:spawn': {
         const main = !this.shells.some((s) => s.main);
-        this.shells.push({ id: e.id, owner: e.owner, visual: e.visual, path: e.path, dt: e.dt, t: late, img: this.add.image(e.path[0], e.path[1], 'fx', `shell-${e.visual}`).setScale((e.visual === 'fly' ? 2.7 : 1.25) / SHELL_SCALE).setDepth(e.visual === 'fly' ? 4 : 8), end: e.end, main });
+        this.shells.push({ id: e.id, owner: e.owner, visual: e.visual, path: e.path, dt: e.dt, t: late, img: this.add.image(e.path[0], e.path[1], 'fx', `shell-${e.visual}`).setScale((e.visual === 'fly' ? 2.7 * 0.625 : 1.6) / SHELL_SCALE).setDepth(e.visual === 'fly' ? 4 : 8), end: e.end, main });
         if (e.visual === 'fly') this.tanks.get(e.owner)!.flying = true;
         if (main) S?.loop('whistle', 'whistle').set(0.3, 0.02);
         this.mode = this.mode === 'free' ? 'free' : 'shell'; break;
@@ -290,7 +290,7 @@ export class BattleScene extends Phaser.Scene {
       case 'zone:add': this.zones.push(e.zone); S?.sfx('burn', this.place(e.zone.points[0].x)); break;
       case 'fx:arcs': this.fx.arcs(e.x, e.y, e.targets); break;
       case 'fx:blackhole': this.fx.hole(e.x, e.y - 30, e.radius, e.duration); this.focus(e.x, e.y - 60, e.duration + 0.5); S?.loop('hole', 'hole').set(1, 0.8); this.time.delayedCall(e.duration * 1000, () => S?.loop('hole', 'hole').stop()); break;
-      case 'fx:plane': this.planes.push({ img: this.add.image(e.x0, e.y, 'fx', 'plane').setScale(e.kind === 'cargo' ? 0.42 : 0.5).setFlipX(e.x1 < e.x0).setDepth(9), x0: e.x0, x1: e.x1, dur: e.duration, t: late, kind: e.kind }); S?.sfx('plane', { gain: 0.8 }); if (e.kind === 'cargo') useApp.getState().say(tr('supply')); break;
+      case 'fx:plane': this.planes.push({ img: this.add.image(e.x0, e.y, 'fx', 'plane').setScale(e.kind === 'cargo' ? 0.28 : 0.333).setFlipX(e.x1 < e.x0).setDepth(9), x0: e.x0, x1: e.x1, dur: e.duration, t: late, kind: e.kind }); S?.sfx('plane', { gain: 0.8 }); if (e.kind === 'cargo') useApp.getState().say(tr('supply')); break;
       case 'fx:storm': this.fx.storm(e.x, e.y, e.duration); this.focus(e.x, e.y + 190, e.duration); break;
       case 'fx:strike': this.fx.strike(e.x, e.y0, e.y); S?.sfx('thunder', this.place(e.x)); break;
       case 'fx:portal': this.fx.portal(e.x, e.y, e.duration); S?.sfx('teleport', this.place(e.x)); break;
@@ -355,7 +355,7 @@ export class BattleScene extends Phaser.Scene {
   }
   private addCrate(id: number, path: number[], dt: number, y: number) {
     const falling = path.length > 2;
-    this.crates.set(id, { img: this.add.image(path[0], path[1] - 11, 'fx', 'crate').setScale(0.27).setDepth(4), chute: falling ? this.add.image(path[0], path[1] - 50, 'fx', 'chute').setScale(0.42).setDepth(4) : null, path, dt, t: 0, y });
+    this.crates.set(id, { img: this.add.image(path[0], path[1] - 11, 'fx', 'crate').setScale(0.27).setDepth(4), chute: falling ? this.add.image(path[0], path[1] - 50, 'fx', 'chute').setScale(0.28).setDepth(4) : null, path, dt, t: 0, y });
   }
   private updateCrates(dt: number) {
     const wind = useHud.getState().wind;

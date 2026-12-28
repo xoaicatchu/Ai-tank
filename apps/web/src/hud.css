@@ -229,3 +229,5 @@
 @media (orientation: landscape) { .touch .cap.back { position: static; } .touch .thumbs .force { left: calc(168px * var(--s) + var(--sl)); right: calc(196px * var(--s) + var(--sr)); } .touch .thumbs .stick, .touch .thumbs .fire, .touch .loaded { margin-bottom: -40px; } .touch .sup { margin-bottom: -40px; } .touch .tip { bottom: 60px; } }
 /* held sideways the items stand in the sky beside the settings key, clear of the tank on the right */
 @media (orientation: landscape) and (max-height: 699px) { .touch .sup:nth-child(n+3) { margin-bottom: 0; right: calc(62px + var(--sr) + (var(--d) + 9px) * var(--i, 0)); bottom: calc(100dvh - 104px - var(--st)); } .touch .support { height: 100%; } }
+/* the picture fills its round button: without a fixed track its percentage counts from a cell that is narrower than the button */
+.touch .sup, .loaded { grid-template: 100% / 100%; } .touch .sup .pic, .loaded .pic { width: 92%; height: 92%; }
