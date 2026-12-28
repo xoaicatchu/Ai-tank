@@ -2,6 +2,9 @@ import type { LText } from './constants';
 export type MapId = 'GREEN_VALLEY' | 'DESERT_WAR' | 'FROZEN_MOUNTAIN' | 'VOLCANO_ISLAND' | 'DESTROYED_CITY' | 'MOON_BASE';
 export type Hazard = 'water' | 'sand' | 'icewater' | 'lava' | 'toxic' | 'void';
 
+export type MapHero = 'gorge' | 'arch' | 'ridge' | 'volcano' | 'highway' | 'basin';
+export type MapFeature = 'knoll' | 'bowl' | 'terrace' | 'ledge' | 'arch' | 'cave' | 'mesa' | 'pillars' | 'ruins' | 'crag' | 'shelf' | 'channel' | 'building' | 'collapsed' | 'crater' | 'rille' | 'wall';
+
 export interface MapDefinition {
   id: MapId;
   name: LText;
@@ -13,39 +16,41 @@ export interface MapDefinition {
   hazard: Hazard;
   /** Height-field recipe: heights are fractions of the world height, measured from the bottom */
   shape: { base: number; amp: number; freq: number; octaves: number; gain: number; ridge: number };
-  features: ('mountain' | 'gap' | 'bridge' | 'ruins' | 'buildings' | 'caves' | 'islands' | 'volcano' | 'craters' | 'overhang')[];
+  /** What stands between the two middle tanks, and what fills the ground between the others (mirrored left and right) */
+  hero: MapHero;
+  features: MapFeature[];
 }
 
 export const MAPS: Record<MapId, MapDefinition> = {
   GREEN_VALLEY: {
     id: 'GREEN_VALLEY', gravity: 1, maxWind: 3, slideAngle: 46, hazard: 'water',
-    name: { vi: 'Thung lũng xanh', en: 'Green Valley' }, desc: { vi: 'Đồi cỏ, núi đá và dòng sông bên dưới.', en: 'Grassy hills, a stone ridge, a river below.' },
-    shape: { base: 0.36, amp: 0.13, freq: 3.2, octaves: 4, gain: 0.45, ridge: 0 }, features: ['mountain', 'caves', 'islands'],
+    name: { vi: 'Thung lũng xanh', en: 'Green Valley' }, desc: { vi: 'Đồi cỏ thoai thoải, cầu đá bắc qua khe sông.', en: 'Rolling hills and a stone bridge over the river gap.' },
+    shape: { base: 0.32, amp: 0.035, freq: 5, octaves: 3, gain: 0.4, ridge: 0 }, hero: 'gorge', features: ['ledge', 'bowl', 'knoll', 'arch', 'cave'],
   },
   DESERT_WAR: {
     id: 'DESERT_WAR', gravity: 1, maxWind: 5, slideAngle: 40, hazard: 'sand',
-    name: { vi: 'Sa mạc chiến tranh', en: 'Desert War' }, desc: { vi: 'Đồi cát thoải, tàn tích và bão cát.', en: 'Rolling dunes, ruins and sandstorms.' },
-    shape: { base: 0.34, amp: 0.12, freq: 4, octaves: 2, gain: 0.35, ridge: 0 }, features: ['ruins', 'overhang'],
+    name: { vi: 'Sa mạc chiến tranh', en: 'Desert War' }, desc: { vi: 'Cồn cát, vòm đá khổng lồ và cột đền cổ.', en: 'Dunes, a giant rock arch and temple columns.' },
+    shape: { base: 0.31, amp: 0.032, freq: 6, octaves: 2, gain: 0.3, ridge: 0 }, hero: 'arch', features: ['mesa', 'ruins', 'pillars', 'terrace'],
   },
   FROZEN_MOUNTAIN: {
     id: 'FROZEN_MOUNTAIN', gravity: 1, maxWind: 4, slideAngle: 30, hazard: 'icewater',
     name: { vi: 'Núi băng', en: 'Frozen Mountain' }, desc: { vi: 'Dốc trơn trượt dưới cực quang.', en: 'Slippery slopes under the aurora.' },
-    shape: { base: 0.36, amp: 0.2, freq: 3.6, octaves: 4, gain: 0.42, ridge: 0.6 }, features: ['mountain', 'caves'],
+    shape: { base: 0.32, amp: 0.04, freq: 6, octaves: 4, gain: 0.42, ridge: 0.6 }, hero: 'ridge', features: ['shelf', 'bowl', 'crag', 'cave'],
   },
   VOLCANO_ISLAND: {
     id: 'VOLCANO_ISLAND', gravity: 1, maxWind: 3.5, slideAngle: 44, hazard: 'lava',
-    name: { vi: 'Đảo núi lửa', en: 'Volcano Island' }, desc: { vi: 'Dung nham chờ sẵn dưới từng khe nứt.', en: 'Lava waits under every crack.' },
-    shape: { base: 0.33, amp: 0.11, freq: 4.4, octaves: 4, gain: 0.5, ridge: 0.3 }, features: ['volcano', 'gap', 'islands'],
+    name: { vi: 'Đảo núi lửa', en: 'Volcano Island' }, desc: { vi: 'Miệng núi lửa nằm giữa hai dòng dung nham.', en: 'A crater between two rivers of lava.' },
+    shape: { base: 0.32, amp: 0.035, freq: 7, octaves: 4, gain: 0.5, ridge: 0.3 }, hero: 'volcano', features: ['ledge', 'pillars', 'channel', 'terrace'],
   },
   DESTROYED_CITY: {
     id: 'DESTROYED_CITY', gravity: 1, maxWind: 2.5, slideAngle: 48, hazard: 'toxic',
-    name: { vi: 'Thành phố đổ nát', en: 'Destroyed City' }, desc: { vi: 'Cao ốc trơ khung, cây cầu có thể đánh sập.', en: 'Hollow towers and a bridge you can drop.' },
-    shape: { base: 0.32, amp: 0.05, freq: 3, octaves: 3, gain: 0.4, ridge: 0 }, features: ['bridge', 'buildings'],
+    name: { vi: 'Thành phố đổ nát', en: 'Destroyed City' }, desc: { vi: 'Phố đổ nát, cầu cao tốc có thể đánh sập.', en: 'Broken streets and a highway bridge you can drop.' },
+    shape: { base: 0.31, amp: 0.008, freq: 5, octaves: 3, gain: 0.4, ridge: 0 }, hero: 'highway', features: ['collapsed', 'building', 'terrace'],
   },
   MOON_BASE: {
     id: 'MOON_BASE', gravity: 0.5, maxWind: 0, slideAngle: 50, hazard: 'void',
     name: { vi: 'Căn cứ Mặt Trăng', en: 'Moon Base' }, desc: { vi: 'Trọng lực thấp, không có gió.', en: 'Low gravity and no wind.' },
-    shape: { base: 0.34, amp: 0.1, freq: 3.4, octaves: 3, gain: 0.4, ridge: 0 }, features: ['craters', 'overhang', 'islands'],
+    shape: { base: 0.32, amp: 0.028, freq: 5, octaves: 4, gain: 0.42, ridge: 0 }, hero: 'basin', features: ['crater', 'wall', 'rille', 'arch'],
   },
 };
 export const MAP_IDS = Object.keys(MAPS) as MapId[];

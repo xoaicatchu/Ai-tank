@@ -19,7 +19,9 @@ export const mapReady = (map: MapId) => lands(map).every(hasArt);
 /** The far scenery of one map, enough for its picture in a menu. */
 export const loadMap = (map: MapId) => loadAll(lands(map));
 /** Everything a battle on this map draws. */
-export const loadBattle = (map: MapId) => loadAll([...lands(map), ...Object.keys(urls).filter((n) => n.startsWith('fx-')), `cap-${map}`, 'tile-brick', 'tile-ice', `tile-${GROUND[map]}_soil`, `tile-${GROUND[map]}_rock`, ...Object.keys(urls).filter((n) => THEMES[map].props.includes(n.split('-')[1]) && n.startsWith('prop-'))]);
+export const loadBattle = (map: MapId) => loadAll([...lands(map), ...Object.keys(urls).filter((n) => n.startsWith('fx-')), `cap-${map}`, ...tilesOf(map), ...Object.keys(urls).filter((n) => THEMES[map].props.includes(n.split('-')[1]) && n.startsWith('prop-'))]);
+/** The ground pictures of a map: soil, rock, and only the walls and ice that really stand on it. */
+export const tilesOf = (map: MapId) => ['soil', 'rock'].map((k) => `tile-${GROUND[map]}_${k}`).concat(map === 'DESTROYED_CITY' ? ['tile-CITY_house', 'tile-CITY_span'] : map === 'FROZEN_MOUNTAIN' ? ['tile-ice'] : map === 'GREEN_VALLEY' || map === 'DESERT_WAR' ? ['tile-brick'] : []);
 export const GROUND: Record<MapId, string> = { GREEN_VALLEY: 'GREEN', DESERT_WAR: 'DESERT', FROZEN_MOUNTAIN: 'FROZEN', VOLCANO_ISLAND: 'VOLCANO', DESTROYED_CITY: 'CITY', MOON_BASE: 'MOON' };
 export const hasArt = (name: string) => images.has(name);
 export function art(name: string) { const i = images.get(name); if (!i) throw new Error(`missing picture ${name}`); return i; }
