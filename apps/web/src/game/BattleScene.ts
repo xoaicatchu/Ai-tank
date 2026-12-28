@@ -19,11 +19,12 @@ import { buildAtlas, SHELL_SCALE } from './textures';
 const CHARGE_SECONDS = 3.6;
 /** smallest zoom, in CSS px per world px, at which a tank is still about 36 px wide */
 const READABLE = 0.46;
+/** Pixels per CSS pixel. A phone has three: anything under two looks blurred, so slow devices lose effects, not sharpness. */
 export const QUALITY: Record<Exclude<Quality, 'auto'>, { density: number; max: number; dpr: number; distort: boolean; low: boolean }> = {
-  low: { density: 0.35, max: 260, dpr: 1, distort: false, low: true },
-  medium: { density: 0.65, max: 520, dpr: 1.5, distort: false, low: false },
-  high: { density: 1, max: 900, dpr: 2, distort: true, low: false },
-  ultra: { density: 1.5, max: 1500, dpr: 2.5, distort: true, low: false },
+  low: { density: 0.35, max: 260, dpr: 2, distort: false, low: true },
+  medium: { density: 0.65, max: 520, dpr: 3, distort: false, low: false },
+  high: { density: 1, max: 900, dpr: 3, distort: true, low: false },
+  ultra: { density: 1.5, max: 1500, dpr: 4, distort: true, low: false },
 };
 /** A browser without a graphics card paints every pixel on the processor. */
 const software = (gl?: WebGLRenderingContext) => { const x = gl?.getExtension('WEBGL_debug_renderer_info'); return !gl || (!!x && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)))); };
@@ -63,7 +64,7 @@ export class BattleScene extends Phaser.Scene {
     this.session = d.session;
     this.tanks.clear(); this.state.clear(); this.crates.clear(); this.keys.clear(); this.engines.clear();
     this.shells = []; this.zones = []; this.planes = []; this.queue = []; this.popups = []; this.pend = []; this.gaugeText = [];
-    this.lens = null; this.coarse = false; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
+    this.lens = null; this.coarse = false; this.calm = 0; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
   }
 
   create() {
@@ -83,7 +84,8 @@ export class BattleScene extends Phaser.Scene {
     music('battle');
     sound()?.loop('wind', 'wind');
     this.scale.on('resize', this.fit, this);
-    this.fit(); if ((this.registry.get('dpr') as number) > q.dpr) resizeBattle(q.dpr);
+    this.soft = p.quality === 'auto' && software((this.renderer as Phaser.Renderer.WebGL.WebGLRenderer).gl);
+    this.fit(); if (this.soft) resizeBattle(1); else if ((this.registry.get('dpr') as number) > q.dpr) resizeBattle(q.dpr);
     this.events.once('destroy', () => this.cleanup());
     this.events.once('shutdown', () => { this.scale.off('resize', this.fit, this); this.view.destroy(); });
   }
@@ -181,17 +183,18 @@ export class BattleScene extends Phaser.Scene {
     const left = Math.max(0, (h.endsAt - this.session.now()) / 1000); useHud.setState({ left });
     const s = Math.ceil(left); if (s <= 5 && s > 0 && s !== this.tickSec && h.myTurn) sound()?.sfx('tick'); this.tickSec = s;
   }
-  private coarse = false;
+  private coarse = false; private soft = false; private calm = 0;
   private autoTune(dt: number) {
     this.fpsT += dt; this.fpsN++;
     if (this.fpsT < (this.quality === 'low' ? 3 : 1.5)) return;
     const fps = this.fpsN / this.fpsT; this.stats.fps = Math.round(fps); this.fpsT = this.fpsN = 0;
-    if (usePrefs.getState().quality !== 'auto' || fps >= 42) return;
+    if (usePrefs.getState().quality !== 'auto' || fps >= 42) { this.calm = 0; return; }
+    if (++this.calm < 3) return; // the first seconds of a battle, or one big blast, are not a slow device
     if (this.quality !== 'low' && fps < 34) {
       // a clear miss goes straight to the bottom instead of stuttering through every step
       this.quality = fps < 24 || this.quality === 'medium' ? 'low' : 'medium'; const q = QUALITY[this.quality];
-      this.fx.tune(q.density, q.max); if (q.low) this.back.lite(); resizeBattle(q.dpr);
-    } else if (this.quality === 'low' && fps < 26 && !this.coarse) { this.coarse = true; resizeBattle(0.75); } // fewer pixels, the text of the panels stays sharp
+      this.fx.tune(q.density, q.max); if (q.low) this.back.lite();
+    } else if (this.quality === 'low' && fps < 26 && this.soft && !this.coarse) { this.coarse = true; resizeBattle(0.75); } // fewer pixels, the text of the panels stays sharp
     else this.fx.o.density = Math.max(0.25, this.fx.o.density * 0.75);
   }
   private updateLens() {
@@ -390,7 +393,7 @@ export class BattleScene extends Phaser.Scene {
   /** An upright screen: the battlefield is the window between the plates at the top and the controls at the bottom. In CSS px, read from the page now and then. */
   private win() {
     const now = performance.now();
-    if (now > this.winAt) { this.winAt = now + 500; const q = (s: string) => document.querySelector<HTMLElement>(s), a = q('.hud-tc'), b = q('.hud-bc'); this.winCss = { t: a ? a.offsetTop + a.offsetHeight : 110, b: b ? b.offsetTop + 6 : window.innerHeight * 0.62 }; }
+    if (now > this.winAt) { this.winAt = now + 500; const q = (s: string) => document.querySelector<HTMLElement>(s), a = q('.hud-tc'), b = q('.hud-bc'); this.winCss = { t: a ? a.offsetTop + a.offsetHeight : 110, b: b ? b.offsetTop + (b.classList.contains('thumbs') ? 70 : 6) : window.innerHeight * 0.62 }; }
     return this.winCss;
   }
   /** Where the ground line should run in that window, in canvas px. It sinks a little while the controls are away. */
@@ -421,7 +424,7 @@ export class BattleScene extends Phaser.Scene {
     else if (this.mode === 'free') { if (this.point.until === Infinity) { x = this.point.x; y = this.point.y; } speed = 8; }
     else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { [x, y, z] = this.frame(t, base); if (!this.tall()) z *= this.userZoom; } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; if (this.tall()) y -= (this.line(false) - H / 2) / z; } speed = 3.4; }
     // the controls have stepped aside while something flies, so keep the ground low there too
-    const tall = this.tall(), panel = (this.small() ? 0.21 : 0.08) * H, aimed = this.mode === 'shell' || this.mode === 'point' || (tall && this.mode === 'free' && this.point.until === Infinity), lift = !aimed ? 0 : tall ? this.line(false) - H / 2 : 0.09 * H;
+    const tall = this.tall(), panel = (this.small() ? 0.29 : 0.08) * H, aimed = this.mode === 'shell' || this.mode === 'point' || (tall && this.mode === 'free' && this.point.until === Infinity), lift = !aimed ? 0 : tall ? this.line(false) - H / 2 : 0.09 * H;
     const minZ = Math.max(this.scale.width / (this.terrain.width + 260), base * 0.42); z = clamp(z, minZ, base * 2.4);
     const e = 1 - Math.exp(-dt * speed);
     this.zoom += (z - this.zoom) * (1 - Math.exp(-dt * 3));
