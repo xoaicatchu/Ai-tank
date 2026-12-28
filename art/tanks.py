@@ -2,6 +2,7 @@
 
   python tanks.py OUT battle [TYPE,...]     hull, turret, barrel (black and grey paint) and four track frames
   python tanks.py OUT hero [TYPE,...]       3/4 front view with a baked soft shadow
+  python tanks.py OUT all [TYPE,...]        both of the above (about 12 minutes on 4 cores)
   python tanks.py OUT look [TYPE,...] [battle|hero|both] [size]   quick painted preview
 
 Other scripts: `import tanks; tanks.build('TITAN')` puts the whole tank at the origin of the current scene, facing +x (1 unit = 10 game px)."""
@@ -82,7 +83,7 @@ def burnt(name):
 
 
 BANDS = {
-    'RANGER': [(1, 0, .35, -1.02, .10, CREAM, 1.80, 3.2), (1, 0, .35, -.74, .045, CREAM, 1.80, 3.2)],
+    'RANGER': [(1, 0, 0, -1.52, .09, CREAM, 1.95, 3.2)],
     'FALCON': [(0, 1, 0, -.42, .13, (.80, .78, .72), 1.3, 3.2), (0, 1, 0, -.18, .05, (.80, .78, .72), 1.3, 3.2)],
     'THUNDER': [(1, 0, -.6, .55, .16, YELLOW, .5, 1.36), (1, 0, -.6, .24, .06, YELLOW, .5, 1.36)],
     'TITAN': [], 'PHANTOM': [], 'INFERNO': []}
@@ -389,7 +390,7 @@ def ranger(k, part, phase=0):
 
 # ------------------------------------------------------------------ TITAN: a moving fortress
 def titan(k, part, phase=0):
-    if part == 'track': track(k, phase, [-2.55, -1.72, -.89, -.06, .77, 1.60, 2.43], .39, (3.12, .92, .36), (-3.18, .92, .36), w=.98, y=1.32, spokes=6, style='spoke', pitch=.46); return
+    if part == 'track': track(k, phase, [-2.55, -1.72, -.89, -.06, .77, 1.60, 2.43], .39, (3.04, .92, .34), (-3.14, .92, .36), w=.98, y=1.32, spokes=6, style='spoke', pitch=.46); return
     if part == 'hull':
         clad(k, [ring(.5, -2.9, 2.7, .84, .05, .05), ring(1.05, -3.3, 3.35, .84, .05, .05), ring(1.4, -3.4, 3.5, .84, .05, .05)], k.paint2)
         h = clad(k, [ring(1.40, -3.55, 3.42, 1.86, .16, .22), ring(1.62, -3.60, 3.56, 1.90, .16, .24), ring(1.98, -3.42, 2.05, 1.74, .14, .12)], k.paint, t=.11, cuts={(0, 'near'): 5, (1, 'near'): 4, (1, 'front'): 3, 'far': 2}, top=3, bolts=('front',), gap=.03)
@@ -400,13 +401,16 @@ def titan(k, part, phase=0):
             for x, z in ((a + .17, 1.42), (a + 1.21, 1.42), (a + .22, .92), (a + 1.16, .92)): bolt(k, Matrix.Translation((x, -2.19, z)) @ Matrix.Rotation(R(90), 4, 'X'), .062)
         for a in (-1.55, 1.35): slab([(a + .42, -2.185, .82), (a + .96, -2.185, .82), (a + .96, -2.185, 1.02), (a + .42, -2.185, 1.02)], .006, k.haz)
         # ram blade
-        for s in (-1, 1): slab([(3.62, s * .06, .62), (3.38, s * 1.95, .62), (3.30, s * 1.95, 1.52), (3.66, s * .06, 1.52)][::-1 if s < 0 else 1], .14, k.paint, .02, .05); slab([(3.70, s * .10, .66), (3.48, s * 1.88, .66), (3.44, s * 1.88, .84), (3.72, s * .10, .84)][::-1 if s < 0 else 1], .10, k.haz, 0, .02)
-        for i in range(7): y = -1.68 + i * .56; b = box(3.72 - abs(y) * .125, y, .62, .34, .22, .26, k.steel, .05); b.rotation_euler = (0, R(-20), 0)
+        def blade():
+            for s in (-1, 1): slab([(3.62, s * .06, .62), (3.38, s * 1.95, .62), (3.30, s * 1.95, 1.52), (3.66, s * .06, 1.52)][::-1 if s < 0 else 1], .14, k.paint, .02, .05); slab([(3.70, s * .10, .66), (3.48, s * 1.88, .66), (3.44, s * 1.88, .84), (3.72, s * .10, .84)][::-1 if s < 0 else 1], .10, k.haz, 0, .02)
+            for i in range(7): y = -1.68 + i * .56; b = box(3.72 - abs(y) * .125, y, .62, .34, .22, .26, k.steel, .05); b.rotation_euler = (0, R(-20), 0)
+            hook(k, 3.66, -.6, 1.30); hook(k, 3.66, .6, 1.30)
+        inside(blade, Matrix.Translation((.30, 0, 0)))
         for y in (-1.45, 1.45): lamp(k, 3.22, y, 1.92); box(3.0, y * .98, 1.78, .5, .4, .2, k.paint2, .04)
         for i in range(3): put(box(0, 0, 0, .74, .86, .13, k.paint, .04), h[1, 'front'].at(.19 + i * .31, .50, .05, 90)); [bolt(k, h[1, 'front'].at(.19 + i * .31 + du, v, .12), .045) for du in (-.09, .09) for v in (.27, .73)]
         louvres(k, -3.25, -2.25, -1.25, 1.25, 2.12, 6); [exhaust(k, -3.25, y, 2.30, .19) for y in (-1.52, -1.10)]; crate(k, .1, -1.70, 2.09, .85, .30, .30); crate(k, -.95, -1.70, 2.09, .80, .30, .24, k.canvas2)
         n = h[1, 'near']; spares(k, n.at(.60, .5), 5, .25); vent(k, n.at(.08, .5), .5, .2, 6); vent(k, n.at(.22, .5), .5, .2, 6); handle(k, n.at(.40, .5), .34)
-        cable(k, bend((1.0, -1.78, 2.14), (2.9, -1.80, 1.80), .05), .05); hook(k, 3.66, -.6, 1.30); hook(k, 3.66, .6, 1.30)
+        cable(k, bend((1.0, -1.78, 2.14), (2.9, -1.80, 1.80), .05), .05)
     if part == 'turret':
         cyl((0, 0, 1.98), (0, 0, 2.14), 1.42, k.core, bevel=.02)
         t = clad(k, [ring(2.10, -1.85, 1.35, 1.36, .4, .45), ring(2.34, -2.25, 1.62, 1.58, .5, .5), ring(3.02, -2.12, 1.32, 1.44, .45, .45), ring(3.24, -1.80, .95, 1.14, .35, .4)], k.paint, t=.11, gap=.03, cuts={(1, 'near'): 2}, top=2, bolts=('nose_n',))
@@ -584,8 +588,8 @@ def sun(az, el, e, col, size):
     o.rotation_euler = V(math.sin(a) * math.cos(h), -math.cos(a) * math.cos(h), math.sin(h)).to_track_quat('Z', 'Y').to_euler()
 
 
-def lights(yaw, soft=3):
-    hdri('park', .50, yaw + 90); sun(yaw - 34, 48, 5.8, (1, .90, .76), soft); sun(yaw + 152, 32, 4.2, (.62, .80, 1), 6); sun(yaw + 58, 20, .8, (.86, .90, 1), 14)
+def lights(yaw, soft=3, rim=130):  # at 150 the rim light mirrors off sloped roofs in the side view
+    hdri('park', .50, yaw + 90); sun(yaw - 34, 48, 5.8, (1, .90, .76), soft); sun(yaw + rim, 32, 4.0, (.80, .90, 1), 6); sun(yaw + 58, 20, .8, (.86, .90, 1), 14)
 
 
 def ground(catch=False):
@@ -613,15 +617,15 @@ def hero_camera(ppu=1.0):
 
 def main():
     OUT, mode = sys.argv[1], sys.argv[2]; names = sys.argv[3].split(',') if len(sys.argv) > 3 else list(DESIGN)
-    for name in names:
+    for name, mode in [(n, m) for n in names for m in (('battle', 'hero') if mode == 'all' else (mode,))]:
         if mode == 'look':
             what = sys.argv[4] if len(sys.argv) > 4 else 'hero'; size = float(sys.argv[5]) if len(sys.argv) > 5 else .5
             for w in ('hero', 'battle') if what == 'both' else (what,):
-                scene(16); hero = w == 'hero'; make(name, lin(COLORS[name]), raise_=9 if hero else 20); ground(hero); lights(HERO_YAW if hero else YAW, 9 if hero else 3); hero_camera(size) if hero else frame('hull', 50 * size); shot(f'{OUT}/look-{w}-{name}.png')
+                scene(16); hero = w == 'hero'; make(name, lin(COLORS[name]), raise_=9 if hero else 20); ground(hero); lights(*((HERO_YAW, 9, 152) if hero else (YAW,))); hero_camera(size) if hero else frame('hull', 50 * size); shot(f'{OUT}/look-{w}-{name}.png')
             continue
         # Painted parts are rendered with black and with mid grey paint. The difference is what the player's colour multiplies.
         for tag, paint in (('a', (0, 0, 0)), ('b', (.5, .5, .5))):
-            if mode == 'hero': scene(40, -1); make(name, paint, raise_=9); ground(True); lights(HERO_YAW, 9); hero_camera(); shot(f'{OUT}/hero-{name}-{tag}.png'); continue
+            if mode == 'hero': scene(40, -1); make(name, paint, raise_=9); ground(True); lights(HERO_YAW, 9, 152); hero_camera(); shot(f'{OUT}/hero-{name}-{tag}.png'); continue
             scene(40, -1); p = make(name, paint, ('track', 'hull', 'turret')); ground(); lights(YAW)
             def show(vis, hold=()):
                 for q, obs in p.items():

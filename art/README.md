@@ -5,7 +5,8 @@ Game chỉ dùng hình 2D phẳng: 3 tông màu và viền mực (`flat.py`). Bl
 ```bash
 python -m venv .venv && .venv/bin/pip install bpy numpy pillow
 P=.venv/bin/python
-$P art/tanks.py out/tanks                                       # từng lớp của 6 xe
+$P art/tanks.py out/tanks all                                   # 6 xe: từng lớp cho trận đấu và ảnh lớn cho menu
+$P art/pack_tanks.py out/tanks apps/web/src/art
 for g in props shells gear; do $P art/props.py out/props $g; done
 $P art/ground.py out/ground                                     # mặt đất, lớp cỏ và tuyết, mây, vụ nổ
 $P art/land.py out/land GREEN_VALLEY,DESERT_WAR,FROZEN_MOUNTAIN,VOLCANO_ISLAND,DESTROYED_CITY,MOON_BASE
