@@ -2,6 +2,19 @@
 
 Ngày chạy: 28/12/2026. Mọi con số dưới đây lấy từ lượt chạy thật trên máy cloud Linux 4 nhân, không GPU, Chromium dựng hình bằng phần mềm (SwiftShader). Lúc chạy, máy còn làm nhiều việc khác (tải trung bình 15 đến 25) nên thời gian dài hơn bình thường.
 
+## Bản 2D nét, nút kiểu Liên Quân (28/12, 19h30 giờ Việt Nam)
+
+| Nhóm | Kết quả |
+|---|---|
+| `npx vitest run` | 121/121 đạt |
+| `pnpm -r typecheck` | web và các gói sạch; `apps/server` cần `prisma generate` trước khi kiểm |
+| `playwright test pvp` | 2/2 đạt: cầm ngang 4 phát bắn, cầm dọc 5 phát bắn |
+| `playwright test weapons` | 3/3 đạt |
+| `playwright test screens` | 5/6 ở lượt đầu; máy 640x360 xoay ngang có hàng vật phẩm chạm cụm đồng hồ, đã hạ hàng xuống 12 px, chạy lại riêng cỡ đó đạt |
+| `playwright test leak` | đạt, heap 9,9 → 10,4 → 10,8 MB |
+
+Ảnh soi ở 1179x2556 và 2556x1179 (3 điểm ảnh cho mỗi px CSS), dựng bằng phần mềm. Chưa đo tốc độ khung hình trên iPhone thật; vẽ lại một hố nổ mất 11 đến 26 ms khi CPU bị làm chậm 4 lần, chậm hơn bản trước.
+
 ## Bản "Steel & Storm"
 
 | Nhóm | Lệnh | Kết quả |

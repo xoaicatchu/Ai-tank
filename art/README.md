@@ -38,7 +38,7 @@ $P art/scene_volcano.py $R/c plume,sky,1,2,3,fore && $P art/scene_moon.py $R/c b
 $P art/heroes.py $R/hero && $P art/cards.py $R/hero $R/menu && $P art/menu.py $R/menu && $P art/hangar_paint.py $R/menu $R/menu && $P art/logo.py $R/menu && $P art/pack_09.py $R/menu $R/hero $D
 
 # luôn chạy cuối, đúng thứ tự: thu nhỏ ảnh lớn, rồi ghép ảnh nhỏ của từng bản đồ
-$P art/shrink.py $D && $P art/pack_08.py maps $D
+$P art/pack_08.py maps $D   # not shrink.py: it cuts pixels, and the player wants them sharp
 ```
 
 Đa số script nhận thêm `[tỷ lệ] [số mẫu]` ở cuối để xem thử nhanh, ví dụ `scene_ice.py $R/a 1 0.3 8`; thứ tự từng script ghi ở đầu file. `kit.py` là phần dùng chung. `land.py` là bản phông nền cũ, không còn dùng.
