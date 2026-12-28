@@ -1,8 +1,7 @@
 """The painter's part of shells and icons: flames, clouds, bolts and bursts in clean steps of colour, and the finish that gives a render its
 planes of light, drawn edges and contour. Coordinates 0..1, y down."""
 import numpy as np
-FIRE = ((0, (120, 14, 4)), (.10, (190, 28, 4)), (.28, (244, 84, 6)), (.52, (255, 150, 18)), (.78, (255, 216, 72)), (1, (255, 250, 214)))
-BLUE = ((0, (0, 40, 190)), (.4, (20, 120, 255)), (.75, (110, 215, 255)), (1, (240, 252, 255))); DUST = ((0, (70, 44, 26)), (.5, (150, 104, 64)), (1, (214, 172, 122)))
+DUST = ((0, (70, 44, 26)), (.5, (150, 104, 64)), (1, (214, 172, 122)))
 
 
 PAD = .20  # room around the frame, so that no flame is cut off
@@ -18,7 +17,7 @@ def bands(t, k=4, soft=.10):
     """Smooth values to k flat planes with a narrow edge between them, the way a painter lays colour down."""
     f = np.clip(t, 0, 1) * k; i = np.floor(f); return np.clip((i + step(.5 - soft * 1.5, .5 + soft * 1.5, f - i)) / k, 0, 1)
 def main(i):
-    """Keeps the largest connected piece: loose scraps of flame read as dirt at 42 px."""
+    """Keeps the largest connected piece: loose scraps read as dirt at 42 px."""
     m = i > 0; q = np.where(m, np.arange(i.size).reshape(i.shape) + 1, 0)
     while True:
         o = q
@@ -29,8 +28,8 @@ def main(i):
                 r = np.moveaxis(r, 0, ax); q = np.flip(r, ax) if back else r
         if (q == o).all(): break
     n = np.bincount(q.ravel()); n[0] = 0; return np.where(m & (q != n.argmax()), -1, i) if m.any() else i
-def flame(b, tip, w, seed=1, pal=FIRE, ragged=1.0, lick=1.5):
-    """A tongue of fire from b to tip, w wide."""
+def flame(b, tip, w, seed=1, pal=DUST, ragged=1.0, lick=1.5):
+    """A ragged plume (dust) from b to tip, w wide."""
     def go(n):
         X, Y = grid(n); d = np.subtract(tip, b); L = np.hypot(*d); d = d / L; s = ((X - b[0]) * d[0] + (Y - b[1]) * d[1]) / L; q = (-(X - b[0]) * d[1] + (Y - b[1]) * d[0]) / w; q = q + (fbm(s * 2.2 + 9, q * .6 + 5, seed, 2) - .5) * 1.0 * np.clip(s, 0, 1) * ragged
         m = fbm(s * 1.1 - 3 + 9, q * lick + 20, seed + 7, 2); W = np.sqrt(np.clip(s * 5 + .30, 0, 1)) * np.clip(1.02 - s, 0, 1) ** .55; i = W - np.abs(q) - (m - .36) * 2.2 * np.clip(s + .12, 0, 1) * ragged; i = np.where(s < -.12, -1, i) - np.clip(-s, 0, 1) * 4 - np.clip(s - .62, 0, 1) * 2.2
@@ -70,17 +69,6 @@ def zap(p, q, w=.05, seed=0, col=(236, 250, 255), edge=(24, 104, 255)):
     """A forked bolt as a drawn shape: thick at p, a point at q."""
     d = np.subtract(q, p); m = np.array([-d[1], d[0]]) / np.hypot(*d); g = 1 if seed % 2 else -1; at = lambda t, o: tuple(np.array(p) + d * t + m * o * w * g)
     return poly([at(0, -.7), at(.42, -1.5), at(.38, -.35), at(.75, -1.0), at(.70, -.1), at(1, 0), at(.58, 1.0), at(.62, .30), at(.24, 1.0), at(.28, .25), at(0, .8)], col, edge, .014)
-def halo(c, r, col, a=.5, p=1.6):
-    def go(n): X, Y = grid(n); k = np.clip(1 - np.hypot(X - c[0], Y - c[1]) / r, 0, 1) ** p * a; return tint(k, k, ((0, col), (1, col)))
-    return go
-def sparks(c, r0, r1, k, col, seed=2, size=.010, arc=(0, 360), tail=2.2):
-    """Few and large, so that they are still sparks when the icon is small."""
-    k = max(3, round(k * .45)); size = size * 1.7
-    def go(n):
-        X, Y = grid(n); g = np.random.default_rng(seed); out = np.zeros((n, n))
-        for _ in range(k): a = np.radians(g.uniform(*arc)); r = g.uniform(r0, r1); s = size * g.uniform(.6, 1.2); u, v = X - c[0] - r * np.cos(a), Y - c[1] - r * np.sin(a); l, t = (u * np.cos(a) + v * np.sin(a)) / tail, -u * np.sin(a) + v * np.cos(a); out = np.maximum(out, np.clip((1.2 - np.hypot(l, t) / s) * 4, 0, 1))
-        return tint(out, out, ((0, col), (.6, col), (1, (255, 250, 215))))
-    return go
 def star(x, y, s, col=(190, 235, 255)):
     def go(n): X, Y = grid(n); u, v = np.abs(X - x) / s, np.abs(Y - y) / s; k = np.clip(1 - (np.sqrt(u) + np.sqrt(v)), 0, 1); k = np.clip(k * 5, 0, 1); return tint(k, k, ((0, col), (1, (255, 255, 255))))
     return go
@@ -95,25 +83,27 @@ def ellipse(c, rx, ry, w, col, a=1):
     def go(n): X, Y = grid(n); d = np.abs(np.hypot((X - c[0]) / rx, (Y - c[1]) / ry) - 1) * ry; k = np.clip((1.2 - d / w) * 4, 0, 1) * a; return tint(k, k, ((0, col), (1, (170, 255, 215))))
     return go
 def hop(x0, x1, y, h, n=90): return [(x0 + (x1 - x0) * t, y - 4 * h * t * (1 - t)) for t in np.linspace(0, 1, n)]
-def tongues(b, ang, L, w, seed):
-    """An exhaust of three clear tongues, the middle one longest. ang in degrees, y down."""
-    p = lambda a, l: (b[0] + np.cos(np.radians(ang + a)) * l, b[1] + np.sin(np.radians(ang + a)) * l); return [flame(b, p(-24, L * .80), w * .62, seed, ragged=.35), flame(b, p(24, L * .80), w * .62, seed + 4, ragged=.35), flame(b, p(0, L * 1.12), w * .80, seed + 9, ragged=.35)]
-def cup(fx):
-    """Rounds a wall of fire off at the bottom."""
-    def go(n): X, Y = grid(n); return (fx(n) * step(.0, .012, .985 - 1.5 * (X - .5) ** 2 - Y)[..., None]).astype(np.float32)
-    go.__qualname__ = 'flame-cup'; return go
-
-
-SHADE = ((0, (30, 6, 70)), (.6, (96, 34, 200)), (1, (180, 120, 255)))
+HOT = ((206, 40, 6), (255, 118, 12), (255, 200, 50), (255, 246, 190)); COLD = ((16, 60, 214), (34, 138, 255), (120, 214, 255), (240, 252, 255))
+def fire(*tongues, cols=HOT, edge=(96, 12, 4)):
+    """Drawn fire: tongues (root, tip, width, bend) that swing to a point, laid over each other plane by plane, so that they melt into one flame."""
+    def shape(b, tip, w, bend, z):
+        d = np.subtract(tip, b); m = np.array([-d[1], d[0]]) / np.hypot(*d); t = np.linspace(0, 1, 40); q = w * z ** 1.15 * np.minimum(1, (t * 5 + .18)) ** .5 * (1 - t) ** .72 * (1 + .25 * np.sin(t * 5)); c = np.array(b) + np.outer(t * (.35 + .65 * z), d) + np.outer(bend * np.sin(t * 4.4) * t, m)
+        return [tuple(v) for v in np.concatenate([c + q[:, None] * m, (c - q[:, None] * m)[::-1]])]
+    fs = [poly(shape(*g, 1), edge, edge, .010) for g in tongues] + [poly(shape(*g, z), col) for z, col in zip((1, .76, .52, .30), cols) for g in tongues]
+    def go(n):
+        o = 0
+        for f in fs: t = f(n); o = t + o * (1 - t[..., 3:4])
+        return o
+    return go
 STORM = ((0, (30, 38, 74)), (.35, (62, 78, 128)), (.65, (112, 136, 188)), (1, (206, 222, 246))); TOXIC = ((0, (22, 66, 6)), (.35, (58, 134, 10)), (.65, (126, 206, 26)), (1, (222, 255, 120)))
-ASH = ((0, (84, 26, 14)), (.30, (158, 58, 20)), (.55, (226, 112, 34)), (.8, (252, 180, 84)), (1, (255, 236, 186))); EMBER = ((0, (190, 36, 4)), (.35, (246, 96, 8)), (.7, (255, 176, 34)), (1, (255, 244, 170)))
+ASH = ((0, (58, 18, 16)), (.30, (116, 42, 26)), (.55, (186, 80, 34)), (.8, (238, 144, 64)), (1, (255, 214, 142))); EMBER = ((0, (206, 40, 4)), (.35, (250, 104, 8)), (.7, (255, 190, 36)), (1, (255, 248, 170)))
 CAP = [(.50, .20, .20, .10), (.27, .30, .17, .04), (.73, .30, .17, .04), (.14, .40, .12, 0), (.86, .40, .12, 0), (.37, .40, .13, .12), (.63, .40, .13, .12), (.50, .43, .13, .14)]; STEM = [(.50, .56, .10, 0), (.49, .66, .105, .01), (.51, .76, .12, .0)]; FOOT = [(.50, .90, .13, .06), (.33, .91, .11, .04), (.67, .91, .11, .04), (.19, .93, .08, 0), (.81, .93, .08, 0)]
 FX = {  # name: (behind, in front)
-    'icon-w-STANDARD': ([*tongues((.37, .63), 135, .40, .15, 3)], []),
-    'icon-w-HEAVY': ([*tongues((.39, .61), 135, .46, .21, 5)], []),
-    'icon-w-TRIPLE': ([flame((.22, .57), (.03, .92), .08, 3), flame((.27, .68), (.05, .97), .09, 9), flame((.34, .75), (.10, .97), .08, 5)], []),
+    'icon-w-STANDARD': ([fire(((.38, .62), (.10, .66), .09, -.03), ((.38, .62), (.34, .92), .09, .03), ((.40, .60), (.05, .97), .115, .03))], []),
+    'icon-w-HEAVY': ([fire(((.38, .60), (.04, .62), .12, -.04), ((.42, .64), (.38, .98), .12, .04), ((.41, .60), (.02, 1.0), .16, .04))], []),
+    'icon-w-TRIPLE': ([fire(((.24, .55), (.02, .80), .055, .02), ((.29, .67), (.03, .99), .065, .02), ((.36, .76), (.18, 1.02), .055, -.02))], []),
     'icon-w-CLUSTER_BOMB': ([burst((.52, .48), .26, .47, 9, 4)], []),
-    'icon-w-NAPALM': ([cup(flame((.42, .92), (.30, .0), .32, 14)), cup(flame((.62, .92), (.76, .06), .29, 21)), cup(flame((.27, .86), (.06, .30), .17, 4)), cup(flame((.76, .86), (.95, .32), .16, 6))], [cup(flame((.34, .97), (.24, .64), .15, 31)), cup(flame((.56, 1.0), (.58, .72), .19, 33)), cup(flame((.74, .95), (.82, .64), .12, 35))]),
+    'icon-w-NAPALM': ([fire(((.30, .86), (.12, .22), .15, .05), ((.70, .86), (.95, .28), .15, -.05), ((.40, .88), (.36, -.03), .17, .06), ((.62, .88), (.74, .02), .16, -.06), ((.50, .84), (.02, .62), .12, .05), ((.52, .84), (1.02, .60), .12, -.05))], [fire(((.34, .97), (.22, .66), .10, .03), ((.70, .97), (.84, .64), .10, -.03), ((.53, .99), (.54, .70), .13, .03))]),
     'icon-w-ICE': ([], [star(.84, .16, .13), star(.14, .28, .09)]),
     'icon-w-EMP': ([zap((.5 + .20 * np.cos(np.radians(a)), .5 - .20 * np.sin(np.radians(a))), (.5 + r * np.cos(np.radians(a)), .5 - r * np.sin(np.radians(a))), .055, i) for i, (a, r) in enumerate(((8, .54), (78, .50), (128, .56), (188, .54), (258, .50), (308, .56)))], []),
     'icon-w-DRILL': ([flame((.72, .80), (1.04, .34), .15, 8, DUST), flame((.60, .82), (.06, .70), .15, 8, DUST)], []),
@@ -123,11 +113,11 @@ FX = {  # name: (behind, in front)
     'icon-w-AIR_STRIKE': ([], []),
     'icon-w-LIGHTNING': ([lumps([(.50, .23, .20, .10), (.28, .31, .17, .04), (.73, .31, .17, .04), (.14, .39, .11, 0), (.87, .39, .11, 0), (.38, .39, .13, .10), (.62, .40, .13, .10)], STORM, 7, .016, 9)], []),
     'icon-w-POISON': ([lumps([(.60, .20, .19, .05), (.36, .27, .15, .02), (.80, .36, .15, .06), (.92, .54, .09, .02), (.20, .44, .13, .05), (.10, .60, .08, 0), (.24, .66, .13, .02), (.40, .82, .15, .05), (.22, .84, .09, .03), (.64, .80, .16, .03), (.83, .70, .12, .05), (.46, .10, .08, .06), (.78, .17, .07, .06)], TOXIC, 5, .024, 9)], []),
-    'icon-w-METEOR': ([flame((.70, .70), (.0, .0), .33, 17), flame((.60, .78), (.02, .32), .14, 5), flame((.78, .60), (.38, .02), .14, 8)], []),
+    'icon-w-METEOR': ([fire(((.52, .74), (.0, .44), .14, -.04), ((.76, .52), (.46, .0), .14, .04), ((.62, .62), (.02, .02), .25, .05), ((.56, .68), (.01, .24), .15, -.03), ((.70, .56), (.26, .01), .15, .03))], []),
     'icon-i-REPAIR': ([], []), 'icon-i-SHIELD': ([], [star(.70, .22, .11)]), 'icon-i-DOUBLE': ([], []), 'icon-i-FUEL': ([], []), 'icon-i-AMMO': ([], []),
-    'icon-s-OVERDRIVE': ([flame((.46, .5), (.0, .5), .40, 13)], []),
-    'icon-s-FLAME_LINE': ([], [flame((.42, .58), (1.0, .02), .33, 12)]),
-    'icon-fly': ([flame((.34, .62), (.0, .90), .08, 3, BLUE, .6), flame((.42, .66), (.08, .98), .08, 7, BLUE, .6)], [])}
+    'icon-s-OVERDRIVE': ([fire(((.50, .34), (.04, .22), .10, .03), ((.50, .68), (.04, .80), .10, -.03), ((.56, .5), (-.06, .52), .20, .04))], []),
+    'icon-s-FLAME_LINE': ([], [fire(((.44, .57), (.70, .04), .11, -.04), ((.47, .60), (1.02, .40), .11, .04), ((.43, .58), (1.02, .02), .20, .05))]),
+    'icon-fly': ([fire(((.36, .62), (.02, .90), .055, .02), ((.44, .66), (.10, .99), .055, -.02), cols=COLD, edge=(8, 24, 110))], [])}
 
 
 def apply(n, im, over):
