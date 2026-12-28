@@ -447,7 +447,9 @@ def view(src, name, out, w=1366, h=768, shift=(0, 0, 0), alt=0, ground=True):
 
 
 if __name__ == '__main__':
-    if sys.argv[1] == 'view': view(sys.argv[2], sys.argv[3], sys.argv[4], ground='bare' not in sys.argv)
+    if sys.argv[1] == 'maps':  # python pack_04.py maps ART_DIR: the two map cards, composed from the finished layers
+        for n, sh in (('GREEN_VALLEY', (.0, -.04, .30)), ('FROZEN_MOUNTAIN', (.1, .02, .85))): view(sys.argv[2], n, f'/tmp/map-{n}.png', 960, 540, sh, ground=False); Image.open(f'/tmp/map-{n}.png').save(f'{sys.argv[2]}/map-{n}.webp', quality=88, method=6)
+    elif sys.argv[1] == 'view': view(sys.argv[2], sys.argv[3], sys.argv[4], ground='bare' not in sys.argv)
     else:
         Q = {'sky': 82, 'land': 72, 'fore': 45}
         for n in [f'{a}-{m}{b}' for m in ('GREEN_VALLEY', 'FROZEN_MOUNTAIN') for a, b in (('sky', ''), ('land', '-1'), ('land', '-2'), ('land', '-3'), ('fore', ''))]:

@@ -221,7 +221,7 @@ def paint1(out, dest):
     from paint_04 import View, mountain, pal, lay, store, crisp, hexc, aa, spruce, stand, forest, close
     mid = lambda Y: 6 + 10 * np.sin(Y / 24 - .4)
     def up(X, Y): d = np.abs(wrapx(X - mid(Y))); v = np.maximum(ss(6, 18, d), .8 * ss(48, 66, Y)); return v * (.03 + .28 * bump1(X, Y, -31, 34, 10, 18) + .22 * bump1(X, Y, -48, 24, 10, 16) + .34 * bump1(X, Y, 38, 36, 9, 18, 1.6) + .12 * bump1(X, Y, 24, 60, 9, 14) + .16 * bump1(X, Y, -12, 58, 9, 12) + .11 * bump1(X, Y, 8, 76, 9, 10) + .03 * ss(20, 70, Y))
-    x, y, h, A = mountains(up, 100, -20, 27, res=(1408, 1000), talus=1.8, k=.055, soft=.05, band=2.0, hard=.5, drops=50000); h = h * 21.5 / h.max(); X, Y = np.meshgrid(x, y); h = h + 1.2 * fbm(X, Y, 0, 9, 5) + 2 * ss(-20, 0, Y)
+    x, y, h, A = mountains(up, 100, -20, 27, res=(1408, 1000), talus=1.8, k=.055, soft=.05, band=2.0, hard=.5, drops=50000); h = h * 21.5 / h.max(); X, Y = np.meshgrid(x, y); h = h * .88 + 1.2 * fbm(X, Y, 0, 9, 5) + 2 * ss(-20, 0, Y)
     d = np.abs(wrapx(X - mid(Y))); ice = ss(9, 7.5, d + 3 * fbm(X, Y, 0, 12, 4)) * ss(8, 9, Y) * (Y < 66); a, b = worley(X + 1.2 * fbm(X, Y, 0, 30, 3), Y * 1.25, 0, 26, 5); h = h + ice * ((.5 - a) * .8 - .8 * ss(.12, .02, b - a) + 1.2)
     v = View(x, y, h, H_['1'], int(6144 * K), int(2040 * K), form=8); m = mountain(v, pal('#1f3564', '#2b4577', '#45639a', '#7f86b2', '#b79fb4'), pal('#4570b0', '#5a84c0', '#8fb0dc', '#b9c6e6'), line=-4, seed=31, band=.10); i = v.take(ice); crk = v.take(ss(.14, .04, b - a)); m = lay(m, mix2('#4aa3cf', '#8fd2ea', aa(v.L, .45)), aa(i, .5) * np.clip(aa(crk, .45) + .25 * aa(-v.L, -.45), 0, 1)); m = lay(m, hexc('#24406f'), v.ridge(1.0, 5) * .5); m = lay(m, hexc('#6f98cc'), ss(20, 90, v.Y) * .35)
     im = rgba(m, v); rng = np.random.default_rng(7); T = ss(.0, .10, v.noise(13, 4, .55, seed=77) + .03) * ss(13, 10, v.Z + 2 * v.noise(9, 3, seed=8)) * ss(1.8, 1.2, v.slope) * (i < .2); forest(im, v, T, 1300, 72 * K, stand(spruce, [int(q * K) for q in (26, 38, 52, 70, 90)], 5, 3, snow=1), pals('far', ('#a9c2e8', '#6b93cb')), rng, far=.5); close(im, '#5a86bf', v); store(f'{out}/land-{NAME}-1.png', crisp(im), dest and f'{dest}/land-{NAME}-1.webp')
@@ -245,7 +245,7 @@ def paint2(out, dest):
     if K == 1:
         o = landmark(f'{out}/wall/{NAME}-2.npz', 1.7, (.98, 1., 1.), part=(.535, .99, .10, .425), keep=lambda X, Y, Z: (Y < 30) * (X > 4.9 + .25 * np.sin(Z * 2)) * 1., planes=14, air=('#5a86bf', .12), foot=.13); paste(im, o, .52 * 3072, 118)
         f = f'{out}/ship/{NAME}-2.npz'
-        o = landmark(f, 1.9, (1.05, 1., 1.), part=(.23, .49, 0, .46), keep=lambda X, Y, Z: (Y < 7) * (np.abs(X - SX) < 12.4) * ss(11.6, 12.1, Z) * 1., air=('#4a74b2', .30), foot=.10); paste(im, o, .235 * 3072, 24); row(im, {k: a for k, a in sp.items() if k < 80}, .24, .47, 452, 60, pals('mid'), rng)
+        o = landmark(f, 1.9, (1.05, 1., 1.), part=(.23, .49, 0, .46), keep=lambda X, Y, Z: (Y < 7) * (np.abs(X - SX) < 12.4) * ss(11.6, 12.1, Z) * 1., air=('#4a74b2', .30), foot=.10); paste(im, o, .235 * 3072, 24); row(im, {k: a for k, a in sp.items() if k < 80}, .24, .47, 452, 60, pals('mid'), rng); row(im, sp, .945, 1.0, 420, 40, pals('mid'), rng); row(im, sp, .950, .995, 330, 40, pals('mid'), rng); row(im, sp, .945, .995, 450, 45, pals('mid'), rng)
     forest(im, v, T * (1 - back), 200, 118 * K, sp, pals('mid'), rng, far=.2); close(im, '#4673b2', v); store(f'{out}/land-{NAME}-2.png', crisp(im), dest and f'{dest}/land-{NAME}-2.webp')
 
 

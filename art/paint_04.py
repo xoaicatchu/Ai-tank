@@ -150,15 +150,17 @@ def cloud(c, cx, cy, w, h, cols, seed, lobes=7, peak=.5, flat=.16, sun=(-.62, -.
         u = (i + .5 + r.uniform(-.25, .25)) / lobes; e = math.exp(-((u - peak) / .23) ** 2); top = h * (.20 + .74 * e) * r.uniform(.86, 1.05); R = h * (.13 + .13 * e) * r.uniform(.85, 1.15); x = m + w * (.07 + .86 * u); y = base - R * .55; S.append((x, y, 0, R, 0))
         while y - R > base - top: q = R * r.uniform(.78, .95); y -= R * .62; x += r.uniform(-.55, .55) * R; R = q; S.append((x, y, r.uniform(-.2, .3) * R, R, 0))
     big = list(S); lev = S
-    for lv, (q, n) in enumerate(((.54, 12), (.44, 7))):
+    for lv, (q, n) in enumerate(((.62, 7), (.40, 9))):
         N = []
         for x, y, z, R, _ in lev:
             for _ in range(n):
                 e = r.uniform(math.pi * .92, math.pi * 2.08) if r.random() < .8 else r.uniform(0, 6.28); g = r.uniform(.35, 1.0); N.append((x + math.cos(e) * R * g, y + math.sin(e) * R * g, z + R * math.sqrt(max(0, 1 - g * g)) * .9, R * q * r.uniform(.6, 1.2), lv + 1))
         S = S + N; lev = [a for a in N if a[3] > h * .05]
-    X, Y = np.meshgrid(np.arange(A), np.arange(B)); nz = f32(fbm(X * 40. / h, Y * 40. / h, seed * 3., 26, 4, .5, 0, seed)) * 1.5; s4 = f32([a[:4] for a in S]); zb = np.full((B, A), -1e9, np.float32); nx, ny, idm = (np.zeros((B, A), np.float32) for _ in range(3)); C.balls(p(s4), len(S), p(nz), A, B, p(zb), p(nx), p(ny), p(idm)); m_ = zb > -1e8
-    zf = np.where(m_, zb, 0); wt = box(m_.astype(np.float32), int(h * .045) + 1, False); sm = box(zf, int(h * .045) + 1, False) / np.maximum(wt, .05); gy, gx = np.gradient(sm); fx, fy = -gx, -gy; k = 1 / np.sqrt(1 + fx * fx + fy * fy); fx *= k; fy *= k
-    L = (nx * sun[0] + ny * sun[1]) * .36 + (fx * sun[0] + fy * sun[1]) * .72 + .12 + nz * .05; up = (base - Y) / h; L = L + (up - .30) * .62; L = box(L, max(1, int(h * .005)), False)
+    X, Y = np.meshgrid(np.arange(A), np.arange(B)); nz = f32(fbm(X * 40. / h, Y * 40. / h, seed * 3., 26, 4, .5, 0, seed)) * 1.5; s4 = f32([a[:4] for a in S]); zb = np.full((B, A), -1e9, np.float32); nx, ny, idm = (np.zeros((B, A), np.float32) for _ in range(3)); C.balls(p(s4), len(S), p(nz), A, B, p(zb), p(nx), p(ny), p(idm))
+    # the smallest balls only shape the rim; light is painted on the larger ones, so each billow keeps one clear lit side
+    m_ = zb > -1e8; z2 = np.full((B, A), -1e9, np.float32); s2 = f32([(x, y, z, R * 1.04) for x, y, z, R, l in S if l < 2]); C.balls(p(s2), len(s2), p(nz * .6), A, B, p(z2), p(nx), p(ny), p(idm)); zb = np.where(z2 > -1e8, z2, zb)
+    zf = np.where(m_, zb, 0); wt = box(m_.astype(np.float32), int(h * .075) + 1, False); sm = box(zf, int(h * .075) + 1, False) / np.maximum(wt, .05); gy, gx = np.gradient(sm); fx, fy = -gx, -gy; k = 1 / np.sqrt(1 + fx * fx + fy * fy); fx *= k; fy *= k
+    L = (nx * sun[0] + ny * sun[1] + .75 * np.sqrt(np.clip(1 - nx * nx - ny * ny, 0, 1))) * .62 + (fx * sun[0] + fy * sun[1]) * .46 - .16 + nz * .08; up = (base - Y) / h; L = L + (up - .30) * .62; L = box(L, max(1, int(h * .009)), False)
     q = np.broadcast_to(cols[1], (B, A, 3)).copy(); q = lay(q, cols[0], aa(-L, .10)); q = lay(q, mix(cols[1], cols[2], .55), aa(L, .16)); q = lay(q, cols[2], aa(L, .38)); q = lay(q, cols[3], aa(L, .66))
     q = lay(q, cols[0], np.clip(1 - up / .16, 0, 1) * .55); fl = nz * h * .010 + 0 * X; cover = m_ * np.clip(base - h * .02 + (fl * 2.2 + h * .03 * fbm(X * 7. / h, 0 * Y, seed * 5., 20, 3, .5, 0, seed)) - Y + .5, 0, 1); i0, j0, i1, j1 = max(0, X0), max(0, Y0), min(c.shape[1], X0 + A), min(c.shape[0], Y0 + B)
     if i1 > i0 and j1 > j0: c[j0:j1, i0:i1] = lay(c[j0:j1, i0:i1], q[j0 - Y0:j1 - Y0, i0 - X0:i1 - X0], cover[j0 - Y0:j1 - Y0, i0 - X0:i1 - X0])

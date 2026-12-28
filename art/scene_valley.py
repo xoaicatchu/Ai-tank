@@ -149,7 +149,7 @@ def paint_sky(out, dest):
     from paint_04 import View, mountain, pal, ramp, cloud, streaks, down, lay, store, crisp, hexc, aa
     w, h = int(5120 * K), int(3200 * K); c = ramp(h, w, [(0, '#1a5cb8'), (.16, '#2f7fd2'), (.34, '#6fb2e8'), (.50, '#b9dcf2'), (.62, '#f6e9cf'), (1, '#cfe3e0')]); x, y = np.meshgrid(np.arange(w, dtype=np.float32) / h, np.arange(h, dtype=np.float32) / h); d = np.hypot(x - .16, y - .10); c = np.clip(c + (np.exp(-d / .07)[..., None] * [.55, .45, .25] + np.exp(-d / .42)[..., None] * [.20, .15, .05]), 0, 1).astype(np.float32)
     streaks(c, .02, .40, hexc('#ffffff'), .60, 5); H = h
-    white = pal('#8fb3d9', '#c3d9ee', '#f4f7f8', '#fffdf4'); low = pal('#a9c8e4', '#cfe0ee', '#f3f1e8', '#fffaf0')
+    white = pal('#a3c2e4', '#c9dcf0', '#f4f7f8', '#fffdf4'); low = pal('#a9c8e4', '#cfe0ee', '#f3f1e8', '#fffaf0')
     for cx, cy, a, b, s in ((.10, .505, .30, .055, 3), (.42, .515, .34, .060, 4), (.80, .50, .30, .055, 5), (1.12, .515, .36, .06, 6), (1.47, .505, .34, .06, 7)): cloud(c, cx * H, cy * H, a * H, b * H, low, s, 9, .45)
     for cx, cy, a, b, s, n, pk in ((.475, .375, .40, .175, 21, 7, .56), (.12, .43, .24, .075, 12, 6, .42), (1.16, .37, .60, .26, 23, 8, .52), (.80, .24, .20, .055, 14, 6, .5), (1.50, .28, .22, .07, 15, 6, .4)): cloud(c, cx * H, cy * H, a * H, b * H, white, s, n, pk)
     def up(X, Y): return .04 + .30 * bump1(X, Y, -36, 40, 8, 13, 1.5) + .16 * bump1(X, Y, -49, 44, 9, 14) + .60 * bump1(X, Y, -14, 44, 7, 11, 1.4) + .20 * bump1(X, Y, 0, 48, 9, 12) + .34 * bump1(X, Y, 28, 42, 9, 14, 1.5) + .16 * bump1(X, Y, 42, 40, 9, 16)
