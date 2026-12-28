@@ -48,7 +48,7 @@ def create(): cv = base(DUSK_, (300, 470), warm, 55, ('#5c3a4a', '#e29a60')); ta
 def join(): cv = base(DAY, (1200, 240), white, 66, None, ('#4a4630', '#b0a45c')); tank(cv, 'THUNDER', '#2f7fd6', 1080, 560, 700); tank(cv, 'INFERNO', '#c43a26', 330, 570, 700); tank(cv, 'RANGER', '#6f9a38', 700, 710, 960); return cv
 def poster(tall):
     """The start screen: our tank breaks over a crest and fires. Upright: sky for the logo on top, dark earth for the buttons below."""
-    W, H = (1290, 2796) if tall else (2560, 1440); hor = 1560 if tall else 900; U = 1.0; sun = (W * (.22 if tall else .36), hor - 60); cv = sky(W, H, hor, sun); q = 1 if tall else 1.15
+    W, H = (1290, 2796) if tall else (2560, 1440); hor = 1490 if tall else 900; U = 1.0; sun = (W * (.22 if tall else .36), hor - 60); cv = sky(W, H, hor, sun); q = 1 if tall else 1.15
     for x, y, w, h, sd, t in ([(.10, .34, 1250, 330, 1, storm), (.98, .27, 1300, 330, 2, storm), (.30, .60, 1000, 270, 3, storm), (1.0, .66, 1000, 290, 14, warm), (.02, .80, 1000, 260, 5, warm), (.62, .90, 900, 150, 6, warm)] if tall else [(.06, .42, 1300, 330, 1, storm), (.90, .38, 1500, 360, 2, storm), (.50, .34, 1100, 240, 3, storm), (.98, .74, 1300, 330, 14, warm), (.10, .82, 1300, 300, 5, warm), (.52, .88, 1200, 200, 6, warm)]): cumulus(cv, x * W, y * hor, w, h, sun, t, sd, 230)
     ranges(cv, hor + 10, 31, 150, rgb('#b9745a'), rgb('#eaa86c')); ranges(cv, hor + 14, 47, 90, rgb('#84505a'), rgb('#c87e5c'), 2.6); skyline(cv, hor + 10, 12, 250, rgb('#5a3848'), rgb('#e0935c'), sun)
     sm = (rgb('#2c2028'), rgb('#664440'), rgb('#e0935a'))
@@ -59,7 +59,10 @@ def poster(tall):
     else: tank(cv, 'INFERNO', '#c43a26', 900, hor + 90, 560, False, .10, 0, fire); tank(cv, 'THUNDER', '#2f7fd6', 2330, hor + 60, 470, True, .12, 0, fire); cx, foot, w, tilt = 1640, hor + 330, 1420, 6
     line = hills(W, foot - 46, 24, 21, .10); line = np.minimum(line, line + 0) + np.clip((np.arange(W) - (cx + w * .40)) * .16, 0, 400); earth(cv, line.astype('f4'), dark * .92, lit, 17); x, y, a, b = tank(cv, 'RANGER', '#7aa83a', cx, foot, w, False, 0, tilt, fire)
     tx, ty = x + a * .842, y + b * .272; up = math.radians(9 + tilt)
-    for d, r in ((.55, .36), (.95, .60), (1.5, .52), (2.0, .34)): blast(cv, tx + math.cos(up) * d * 150, ty - math.sin(up) * d * 150, 170 * r, 30 + int(d * 10), up=0, streaks=12 if r == .6 else 0, smoke=FIRE[0])
+    # the shot: one long tongue of flame, all dark shells first, then the bright ones over them
+    rq = np.random.default_rng(12); cv.glow(tx + 150, ty - 40, 560, rgb('#ff8a2c'), .6); blast(cv, tx + math.cos(up) * 170, ty - math.sin(up) * 170, 60, 41, up=0, streaks=18, smoke=FIRE[0])
+    for tone, wide, far in ((FIRE[0], 1.0, 1.0), (FIRE[1], .78, .92), (FIRE[2], .52, .78), (FIRE[3], .28, .58)):
+        for i in range(64): d = rq.random() * far; o = rq.normal(0, .42) * wide * (34 + 210 * d * (1.25 - d)); r = (15 + 62 * d ** .6 * (1.15 - d)) * (.55 + .45 * wide) * rq.uniform(.7, 1.1); X, Y = tx + 6 + math.cos(up) * d * 400 + math.sin(up) * o, ty - math.sin(up) * d * 400 + math.cos(up) * o; cv.lump(X, Y, r, (-.35, -.45, .82), tone, None, 1, int(rq.integers(1e6)), .34, .3)
     rubble(cv, 0, W, foot - 30, H, 190 if tall else 120, 9, 74, dark, lit, 5); sparks(cv, 120, 5, (0, hor * .55, W, H), 3.4)
     yy, xx = np.mgrid[0:H, 0:W]; v = np.clip(((xx / W - .5) * 1.6) ** 2 + ((yy / H - .52) * 1.5) ** 2 - .4, 0, 1)[..., None]; cv.c = cv.c * (1 - v * .4); return cv
 

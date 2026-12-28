@@ -4,7 +4,7 @@ import { ReplaySession, type LocalSession, type Session } from '../game/session'
 import { errText, useT } from '../i18n';
 import { useApp, useHud } from '../store';
 import { Btn, Icon, ShellPic, TankPic } from './bits';
-import { HeroPic } from './Stage';
+import { HeroPic, KeyArt } from './Stage';
 
 export function Result({ session, play, again }: { session: Session; play: (s: Session) => void; again?: () => void }) {
   const { result: r, mine, team, eloDelta, config } = useHud(), app = useApp(), { t, l } = useT();
@@ -13,7 +13,7 @@ export function Result({ session, play, again }: { session: Session; play: (s: S
   const xp = r.players.find((p) => mine.includes(p.id))?.xp, online = session.kind === 'online';
   const watch = async () => { try { play(new ReplaySession(session.kind === 'local' ? structuredClone((session as LocalSession).replay()) : session.kind === 'replay' ? (session as ReplaySession).data : await fetchReplay(session.matchId))); } catch (e) { app.say(errText((e as Error).message)); } };
   const star = r.players.find((p) => mine.includes(p.id) && (single || p.won)) ?? r.players.find((p) => p.mvp) ?? r.players[0], paint = useHud.getState().tanks.find((k) => k.id === star?.id)?.paint ?? '#7a8594', mood = r.winner === null ? 'even' : won || !single ? 'win' : 'loss';
-  return <div className={`result ${mood}`}><i className="rays" aria-hidden />
+  return <div className={`result ${mood}`}><KeyArt className="res-art" /><i className="rays" aria-hidden />
     <header><i aria-hidden /><h2 className="res-head">{head}</h2><i aria-hidden /></header>{xp !== undefined && <p className="res-xp num">+{xp} {t('xp')}</p>}
     <div className="res-body">{star && <div className="res-star"><HeroPic type={star.type} paint={paint} /><b>{star.name}</b></div>}
     <div data-scroll className="res-table panel cut"><table className="num"><thead><tr>{[t('player'), t('damage'), t('shots'), t('hits'), t('accuracy'), t('kills'), t('favorite'), ...(config?.ranked ? [t('elo')] : [])].map((c, i) => <th key={i}>{c}</th>)}</tr></thead>

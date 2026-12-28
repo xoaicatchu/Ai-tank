@@ -5,10 +5,11 @@ import sys, os
 import numpy as np
 from PIL import Image, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLAN = {'home': ('key-home', (2560, 1440), 88), 'home-tall': ('key-home-tall', (1290, 2796), 88), 'ui-hangar': ('ui-hangar', None, 88), 'ui-logo': ('ui-logo', (1200, 581), 92)} | {n: (f'ui-mode-{n}', (720, 405), 88) for n in ('ranked', 'solo', 'local', 'practice', 'create', 'join')}
+PLAN = {'home': ('key-home', (2560, 1440), 88), 'home-tall': ('key-home-tall', (1290, 2796), 88), 'ui-hangar': ('ui-hangar', None, 88), 'ui-logo': ('ui-logo', None, 92)} | {n: (f'ui-mode-{n}', (720, 405), 88) for n in ('ranked', 'solo', 'local', 'practice', 'create', 'join')}
 
 def clean_hero(im):
     """The baked shadow has to run out before the picture ends (shadow = black and not solid); sky light on oily steel turns violet around the wheels: neutral; then edge definition."""
+    if im.width < 1400: im = im.resize((1400, round(1400 * im.height / im.width)), Image.LANCZOS)
     a = np.asarray(im).astype('f4'); h, w = a.shape[:2]; y, x = np.mgrid[0:h, 0:w]; al = a[..., 3] / 255; dark = np.clip(1 - a[..., :3].max(2) / 26, 0, 1) * np.clip((.985 - al) / .03, 0, 1)
     d = np.hypot((x / w - .5) / .5, (y / h - .72) / .27); fade = np.clip((1 - d) / .38, 0, 1); fade = fade * fade * (3 - 2 * fade); soft = np.clip((al - .10) / .80, 0, 1) * .92; a[..., 3] = 255 * (al * (1 - dark) + soft * fade * dark)
     low = a[int(h * .52):]; low[..., 1] = np.maximum(low[..., 1], np.minimum(low[..., 0], low[..., 2]) * .97); im = Image.fromarray(a.round().astype('u1'), 'RGBA'); k = w / 1400

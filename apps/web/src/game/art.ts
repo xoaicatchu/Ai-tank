@@ -31,6 +31,9 @@ const clouds3 = ['cloud-0', 'cloud-1', 'cloud-2'];
 const small = (map: MapId) => (`map-${map}` in urls ? [`map-${map}`] : [...lands(map), ...clouds3]);
 export const mapReady = (map: MapId) => small(map).every(hasArt);
 export const loadMap = (map: MapId) => loadAll(small(map));
+/** The full scenery of a map, for a large picture of it in the menus. */
+export const sceneReady = (map: MapId) => lands(map).every(hasArt);
+export const loadScene = (map: MapId) => loadAll(lands(map));
 /** The liquid at the bottom of each map. */
 export const LIQUID: Record<MapId, string> = { GREEN_VALLEY: 'water', DESERT_WAR: 'quicksand', FROZEN_MOUNTAIN: 'icewater', VOLCANO_ISLAND: 'lava', DESTROYED_CITY: 'toxic', MOON_BASE: 'void' };
 /** Everything a battle on this map with these tanks draws. */
