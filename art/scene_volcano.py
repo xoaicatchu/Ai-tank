@@ -1,9 +1,12 @@
 """VOLCANO_ISLAND: erupting volcano at dusk. Usage: python scene_volcano.py OUT PART[,PART] [scale] [samples]
-Parts: plume (numpy only), sky, 1, 2, 3, fore. `sky` needs `plume` first. Then pack_06.py makes the webp files."""
+Parts: plume (numpy only), sky, 1, 2, 3. `sky` needs `plume` first. These are the under-drawing (v-*.npy); `picture` below paints
+the finished layers from it, run by pack_06.py."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from pack_06 import *
-if __name__ != '__main__' or set(sys.argv[2].split(',')) - {'plume', 'back', 'skypost', '1post', '2post', '3post', 'forepost'}: from kit import *
+try: import bpy
+except ImportError: bpy = None  # plain Python: only the painting is needed
+if bpy: from kit import *
 
 NAME = 'VOLCANO_ISLAND'
 CRATER = (1330, 338)  # tip of the ideal cone in the 1920 x 1080 sky picture
@@ -383,6 +386,99 @@ def layerpost(part, sc):
         x0, y0 = int(r.uniform(3, w - 3)), int(h * r.uniform(.05, .75)); k = r.uniform(.4, 1); em[y0, x0] += k; em[y0, x0 + 1] += k * .6 * (sc > .6)
     em = em * smooth(blur(np.maximum(a[..., :1] - 1, 0), 60 * sc, True), .002, .05); g = g + (em * 2 + blur(em, 2.0 * sc, True) * 5) * np.array([1, .30, .05], np.float32); a[..., :3] = a[..., :3]
     a[..., :3] += em * 5 * np.array([1, .30, .05], np.float32); Image.fromarray(out8(a, 1.0, g)).save(f'{OUT}/land-{NAME}-{part}.png')
+
+
+# ---------------------------------------------------------------- the finished 2D picture
+SEA = 516  # row of the horizon in layer 1
+CONE = (1590, 1.02)  # where the crater stands in layer 1 (the middle: that is what an upright phone shows), and its size
+FALL = 2900  # column of the lava fall
+
+
+def hot_paint(raw, a, wide=2.2, top=1.0):
+    """Lava as drawn: a dark red rim, orange, a yellow core, with hard passages, instead of glowing blobs. raw: the picture before grading."""
+    k = np.maximum(smooth(raw[..., 0] - raw[..., 2] * 1.1, .36, .60) * smooth(raw[..., 0], .66, .86), smooth(lum(raw), .80, .90)) * raw[..., 3]; k = blur(k[..., None], wide, True)[..., 0]; crust = blur((raw[..., 1] * raw[..., 3])[..., None], .8, True)[..., 0]
+    q = steps(np.clip(k * .62 + smooth(crust, .35, .95) * .42 * k, 0, 1) * top, 5, .16); c = ramp(q, (0, '#4a100c'), (.2, '#a3200d'), (.4, '#ea4a0e'), (.6, '#ff7f18'), (.8, '#ffb734'), (1, '#ffe98c')); m = smooth(k, .16, .30)[..., None]; o = a.copy(); o[..., :3] = a[..., :3] * (1 - m) + c * m; return o
+
+
+def grade(a, shade, mid, light, k=.6, sat=1.15, gain=1.0):
+    """Light and shade get their own colour: cool in the dark, warm in the sun."""
+    l = np.clip(lum(a) * gain, 0, 1); c = ramp(l, (0, shade[0]), (.28, shade[1]), (.55, mid), (.85, light), (1, '#fff2d8')); g = l[..., None]; o = a.copy(); s = g + (a[..., :3] * gain - g) * sat; o[..., :3] = np.clip(s * (1 - k) + c * k, 0, 1); return o
+
+
+def dusk_sky(w, h):
+    """Clean dusk: deep violet to gold in broad bands, long torn clouds lit from below, some first stars. The heaped clouds stand low and far."""
+    r = np.random.default_rng(14); Y, X = np.mgrid[0:h, 0:w].astype(np.float32); y = Y / h; u = X / w; t = y + fbm(u * 3, y * 7, 0, octv=4, seed=2) * .018 + (u - .62) ** 2 * -.10
+    c = ramp(np.clip(t, 0, 1), (0, '#1d1a3e'), (.14, '#34265a'), (.27, '#63346a'), (.38, '#a5455f'), (.47, '#e2694a'), (.54, '#fa9a4c'), (.60, '#ffc766'), (1, '#f0a050'))
+    st = np.zeros((h, w), np.float32)
+    for _ in range(170):
+        a, b, m = r.integers(2, w - 2), int(h * .24 * r.random() ** 1.3), r.uniform(.3, 1) ** 2; st[b, a] += m
+        if m > .5: st[b - 1, a] += m * .5; st[b + 1, a] += m * .5; st[b, a - 1] += m * .5; st[b, a + 1] += m * .5
+    c = c + st[..., None] * np.array([.9, .85, 1])
+    for s, lo, hi, dark, lit, k in ((3, .10, .34, '#4a2f66', '#c2667c', .85), (9, .24, .47, '#8c3f62', '#ff9f70', .9), (21, .40, .57, '#c9584c', '#ffd68c', .9)):  # torn sheets with a lit lower lip, flatter towards the horizon
+        q = 1 / (.16 + (.62 - y).clip(.02, 1)); U = u * 2.1 * q ** .45 + s; V = y * 11 * q ** .55; wx = fbm(U * 1.3, V * .7, s, octv=4, seed=s) * .8
+        f = lambda d: fbm(U * .9 + wx * .5, (V + d) * .8 + wx, s + .5, octv=6, gain=.5, seed=s + 1); n = f(0); m = fbm(U * .6, V * .22, s, octv=3, seed=s + 2); e = smooth(y, lo, lo + .05) * smooth(-y, -hi, -hi + .06); v = n + m * .8 - .30 + e * .28
+        al = smooth(v, .0, .022) * k * e; g = steps(np.clip((n - f(.16)) * 3.0 + .42 + v * -.5, 0, 1), 4, .25); c = c * (1 - al[..., None]) + (rgb(dark) * (1 - g[..., None]) + rgb(lit) * g[..., None]) * al[..., None]
+    c = np.concatenate([np.clip(c, 0, 1), np.ones((h, w, 1), np.float32)], -1)
+    for x0, y0, n, R0, seed in ((250, 860, 9, 60, 1), (1000, 880, 7, 44, 2), (1700, 876, 10, 52, 3), (2390, 850, 8, 74, 4), (120, 420, 6, 66, 5), (860, 470, 5, 48, 6), (2250, 400, 7, 70, 7)):  # heaped banks
+        rr = np.random.default_rng(seed); S = [(520 + (i - n / 2) * R0 * rr.uniform(.9, 1.3), 330 - rr.uniform(0, 1) * R0 * (1.3 - abs(i - n / 2) / n * 2), 0, R0 * rr.uniform(.6, 1.15) * (1.15 - abs(i - n / 2) / n)) for i in range(n)]; far = y0 > 600
+        q = billows(heap(rr, S, (7, 6), flat=350), 1040, 420, seed, (-.75, .30 if not far else -.1, .55), ((0, '#54305f'), (.3, '#84406a'), (.55, '#c15f66'), (.78, '#f39a6c'), (1, '#ffdca0')) if far else ((0, '#2c2350'), (.35, '#4c2f66'), (.6, '#86446f'), (.82, '#d9716a'), (1, '#ffb67c')), rough=.8)
+        q[..., 3] *= .96; over(c, q, x0 - 520, y0 - 330, False)
+    return c[..., :3]
+
+
+def sea_paint(w, h, glows):
+    """Dusk water from the horizon down: flat dark strokes, thin sky-coloured lips, and broken light under every fire."""
+    Y, X = np.mgrid[0:h, 0:w].astype(np.float32); d = (Y - SEA) / (h - SEA); q = 1 / (d.clip(0) + .035); p = 24; c = ramp(np.clip(d * 1.6, 0, 1), (0, '#f0935a'), (.03, '#c06455'), (.10, '#7e4257'), (.35, '#472c4a'), (1, '#241c36'))
+    U = X / w * p; V = q * 2.4; n = fbm(U * 2, V * 3.2, 0, p * 2, 4, seed=31); n2 = fbm(U * 5, V * 6.5, 1, p * 5, 3, seed=33); lip = smooth(n + n2 * .5, .10, .14) * (.75 - .5 * d.clip(0, 1)); dark = smooth(-(n + n2 * .4), .10, .14)
+    c = c * (1 - .30 * dark[..., None]); c = c * (1 - lip[..., None] * .5) + ramp(np.clip(d * 2, 0, 1), (0, '#ffc27a'), (.3, '#c56a62'), (1, '#6a4468')) * lip[..., None] * .5
+    for x, wd, k in glows:
+        dx = np.abs((X - x + w / 2) % w - w / 2) / (wd * (.55 + d.clip(0) * 1.5)); g = np.clip(1.25 - dx + (n + n2) * 1.5, 0, 1.2) * np.exp(-d.clip(0) * 2.2) * k; g = steps(np.clip(g, 0, 1), 5, .2) * smooth(d, 0, .004); col = ramp(g, (0, '#7e2a20'), (.4, '#e8561c'), (.75, '#ff9f30'), (1, '#ffe08a')); m = np.clip(g * 1.5, 0, .95)[..., None]; c = c * (1 - m) + col * m
+    a = np.clip(Y - SEA + .5, 0, 1); return np.concatenate([np.clip(c, 0, 1), a[..., None]], -1).astype(np.float32)
+
+
+def eruption(o, cx, cy):
+    """Ash column: narrow and fiery at the vent, heaped above, blown to the right; thrown bombs with short trails."""
+    from PIL import Image, ImageDraw
+    r = np.random.default_rng(8); S = []; w, h = 900, 380; vx, vy = 330, h - 40
+    for t in np.linspace(0, 1, 15): S.append((vx + 12 * np.sin(t * 6) + 40 * t + 190 * t ** 3, vy + 4 - (vy - 172) * t ** .9, t * 30, 15 + 47 * t ** .9))
+    S += [(vx + 110 + 44 * i, 168 + 5 * i + r.uniform(-12, 12), 20 - 6 * i, 62 - 5 * i) for i in range(10)]
+    q = billows(heap(r, S, (11, 8), (.50, .44)), w, h, 5, (-.72, -.45, .50), ((0, '#241b36'), (.28, '#3b2a48'), (.5, '#61435a'), (.72, '#946570'), (.9, '#cf9280'), (1, '#f7c898')), (vx, vy + 10, 135, '#ff7a20', .95), .75)
+    over(o, q, cx - vx, cy - vy); im = Image.new('L', (w * 3, h * 3)); d = ImageDraw.Draw(im)
+    for _ in range(95):
+        a = r.normal() * .42; v = r.uniform(40, 118); t = r.uniform(.25, 1.7); g = 62; P = lambda t: ((vx + np.sin(a) * v * t) * 3, (vy - 4 - np.cos(a) * v * t + g * t * t / 2) * 3)
+        if P(t)[1] < (vy + 26) * 3: d.line([P(t), P(t + r.uniform(.05, .13))], fill=int(r.uniform(120, 255)), width=int(r.uniform(3, 9)))
+    k = np.asarray(im.resize((w, h), Image.BOX), np.float32) / 255; return over(o, np.concatenate([ramp(k, (0, '#ff5a14'), (.5, '#ff9a2c'), (1, '#ffe48a')), smooth(k, .05, .5)[..., None]], -1), cx - vx, cy - vy)
+
+
+def cut(a, pts, z):
+    """Keep only what lies below the line through pts (picture x, row): takes away the rendered sea behind the land."""
+    y = np.interp(np.arange(a.shape[1]) / z, *zip(*pts)); a[..., 3] *= np.clip((np.arange(a.shape[0]) / z)[:, None] - y[None], 0, 1); return a
+
+
+def calm(a, y0, y1, k):
+    """Quieter towards the foot, where the battle stands in front of it."""
+    t = smooth(np.arange(a.shape[0])[:, None, None], y0, y1) * k; m = blur(a[..., :3], 40, True); a[..., :3] = a[..., :3] * (1 - t) + (m * .8) * t; return a
+
+
+def under(o, x0, x1, y):
+    """Where land meets water: its dark mirror image, broken by the waves, and a thin line of surf."""
+    w = o.shape[1]; X = np.arange(x0, x1); Y = np.arange(110)[:, None]; n = fbm(X[None] / 60, Y / 5, 2, octv=4, seed=91); m = smooth(1.0 - Y / (55 + 50 * fbm(X[None] / 90, X[None] * 0, 1, octv=4, seed=92)) + n * 1.4, .25, .40) * smooth(np.minimum(X - x0, x1 - X)[None], 0, 60) * .55; f = smooth(fbm(X[None] / 26, Y * 0, 5, octv=4, seed=93) + .30 - np.abs(Y - 2) * .16, 0, .06)[:9]
+    i = X % w; t = o[y:y + 110][:, i]; t[..., :3] = t[..., :3] * (1 - m[..., None]) + rgb('#2b1c36') * m[..., None]; t[:9, :, :3] = t[:9, :, :3] * (1 - f[..., None] * .42) + rgb('#ffc49a') * f[..., None] * .42; o[y:y + 110, i] = t
+
+
+def picture(raw):
+    out = {'sky': dusk_sky(*SKY)}; w, h = LANDS['1']; cx, z = CONE
+    # layer 1: sea, the erupting volcano in the middle, the basalt cape with its lava fall where the picture closes
+    a = load(raw, 'v-mountain')[330:670, 560:1880]; a = cut(enlarge(a, round(a.shape[1] * z), round(a.shape[0] * z)), [(0, 324), (30, 321), (80, 317), (127, 320), (167, 317), (207, 317), (227, 299), (267, 293), (296, 285), (297, 0), (1199, 0), (1200, 275), (1240, 298), (1290, 310), (1318, 325)], z); vx, vy = cx - round((1330 - 560) * z), SEA + 26 - round(340 * z)
+    o = sea_paint(w, h, [(cx + 10, 84, .95), (FALL, 44, 1.0)]); side = smooth(np.arange(a.shape[1])[None] - (1330 - 560) * z + fbm(np.arange(a.shape[1])[None] / 40, np.arange(a.shape[0])[:, None] / 60, 4, octv=4, seed=77) * 190, -20, 60)[..., None] * smooth(-np.abs(np.arange(a.shape[1]) - 790 * z), -430 * z, -330 * z)[None, :, None]  # sunlit left flank, right flank in cool shade
+    lit = lambda q: np.concatenate([np.clip(q[..., :3] * ((1 - side) * np.array([1.18, 1.10, 1.0]) + side * np.array([.62, .62, .80])), 0, 1), q[..., 3:]], -1).astype(np.float32)
+    under(o, vx + 40, vx + a.shape[1] - 30, SEA + 26); under(o, FALL - 930, FALL + 330, SEA + 46); over(o, hot_paint(a, paint(lit(grade(a, ('#22183a', '#57303f'), '#a65f4c', '#f5b070', .55, 1.15, 1.10)), 3.0, .55, .45, 4)), vx, vy); eruption(o, cx + 2, vy + round(72 * z) + 6)
+    z = 1.2; b = np.roll(load(raw, 'v-1'), 90, 1)[60:387, 44:1104]; b = enlarge(b, round(b.shape[1] * z), round(b.shape[0] * z)); b = cut(b, [(0, 262), (22, 245), (34, 206), (37, 0), (1019, 0), (1021, 237), (1060, 265)], z); over(o, hot_paint(b, paint(grade(b, ('#1e1634', '#4c2c42'), '#9c5a4e', '#f0a870', .5, 1.15, 1.08), 2.8, .45, .5, 4)), FALL - round((740 + 90 - 44) * z), SEA + 46 - round(327 * z))
+    out['1'] = o
+    # layers 2 and 3: the lava field. The valley with the least in it lies in the middle, behind the battle
+    for k, z, shift, dy, gain, top, mid, lit in (('2', 1.5, -150, 60, 1.0, ('#1b142c', '#452b3e'), '#86505a', '#d99078'), ('3', 1.5, 124, 20, .95, ('#130f20', '#36232f'), '#6e4148', '#c07c68')):
+        w, h = LANDS[k]; a = np.roll(load(raw, f'v-{k}'), shift, 1); a = enlarge(a, round(2048 * z), round(a.shape[0] * z)); a = calm(hot_paint(a, paint(grade(a, top, mid, lit, .6, 1.0, gain), 3.4, .50, .55, 4), 2.2, .72), 420, 760, .38); q = np.zeros((h, w, 4), np.float32); n = min(h - dy, a.shape[0]); q[dy:dy + n] = a[:n]; q[dy + n:] = a[n - 1:n]; out[k] = q
+    return out
 
 
 if __name__ == '__main__':

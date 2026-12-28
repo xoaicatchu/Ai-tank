@@ -1,8 +1,10 @@
 """MOON_BASE: earthrise over a working base. Usage: python scene_moon.py OUT PART[,PART] [scale] [samples]
-Parts: back (numpy only: stars and Earth), sky, 1, 2, 3, fore; <part>post repeats only the last step. Then pack_06.py makes the webp files."""
+Parts: back (numpy only: stars and Earth), sky, 1, 2, 3, fore; <part>post repeats only the last step. These are the under-drawing (m-*.npy);
+`picture` paints the finished layers from it, run by pack_06.py."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scene_volcano as sv
 from scene_volcano import *
+from scene_volcano import calm, grade
 
 NAME = 'MOON_BASE'
 HORIZON = 612
@@ -13,24 +15,24 @@ PITCH = 11
 FAR, FARTOP = (.052, .070, .125), (.026, .036, .072)  # not air, but a cold veil that keeps the planes apart
 
 
-def back(sc):
+def back(sc, drawn=False):
     """Black sky, natural stars, a faint Milky Way and the Earth. Linear light."""
     w, h = round(1920 * sc), round(1080 * sc); r = np.random.default_rng(77); y, x = np.mgrid[0:h, 0:w].astype(np.float32) / sc; c = np.zeros((h, w, 3), np.float32) + np.array([.0016, .0020, .0040], np.float32) + (np.clip(y / 640, 0, 1) ** 3)[..., None] * np.array([.004, .006, .013], np.float32)
     u = (x * .88 + y * .47) / 300; v = (y - 40 - (1500 - x) * .30) / 150; v = v + fbm(u, v, 2, octv=4, seed=4) * 1.2; band = np.exp(-v * v * .9); n = fbm(u * 1.6, v * 1.3, 0, octv=7, gain=.6, seed=9); lane = np.clip(1 - np.clip(fbm(u * 1.4, v * 2.2, 5, octv=6, gain=.58, seed=15) + .24 - np.abs(v) * .30, 0, 1) * 4.2, .05, 1)
-    c += (band * (.45 + 1.4 * np.clip(n + .3, 0, 1)) * lane * (.75 + .7 * r.random((h, w)) ** 3))[..., None] * np.array([.0190, .0165, .0205], np.float32); dens = .25 + 2.2 * band * lane
+    c += (band * (.45 + 1.4 * np.clip(n + .3, 0, 1)) * lane * (.95 if drawn else .75 + .7 * r.random((h, w)) ** 3))[..., None] * np.array([.0190, .0165, .0205], np.float32); dens = .25 + 2.2 * band * lane
     pick = r.random((h, w)); N = 4600; q = dens / dens.sum(); idx = np.searchsorted(np.cumsum(q.ravel()), r.random(N)); st = np.zeros((h, w, 3), np.float32); mag = np.minimum(.030 * (1 - r.random(N)) ** -.95, 4.5); T = r.random(N)[:, None]
-    tint = np.where(T < .5, np.array([.80, .89, 1.0]), np.where(T < .85, np.array([1, .97, .92]), np.array([1, .80, .60]))); np.add.at(st.reshape(-1, 3), np.minimum(idx, w * h - 1), (tint * mag[:, None]).astype(np.float32)); c += blur(st, .55 * sc) * 1.15 + blur(np.maximum(st - 2.5, 0), 2.6 * sc) * 1.6
+    tint = np.where(T < .5, np.array([.80, .89, 1.0]), np.where(T < .85, np.array([1, .97, .92]), np.array([1, .80, .60]))); np.add.at(st.reshape(-1, 3), np.minimum(idx, w * h - 1), (tint * mag[:, None]).astype(np.float32)); c += 0 if drawn else blur(st, .55 * sc) * 1.15 + blur(np.maximum(st - 2.5, 0), 2.6 * sc) * 1.6
     # Earth: noise on a turned sphere
     ex, ey, R_ = EARTH; X, Y = (x - ex) / R_, (y - ey) / R_; k = X * X + Y * Y; Z = -np.sqrt(np.clip(1 - k, 0, 1)); al = np.clip((1 - np.sqrt(k)) * R_ * sc + .5, 0, 1)
     a, b = math.radians(23), math.radians(-16); X1 = X * math.cos(a) + Y * math.sin(a); Y1 = -X * math.sin(a) + Y * math.cos(a); Y2 = Y1 * math.cos(b) - Z * math.sin(b); Z2 = Y1 * math.sin(b) + Z * math.cos(b); P = (X1 * 1.55 + 4.2, Y2 * 1.55 + 1.3, Z2 * 1.55 + .4)
-    wx = fbm(*P, octv=4, seed=40) * .55; e = fbm(P[0] + wx, P[1] - wx, P[2], octv=9, gain=.55, seed=41); land = smooth(e, .018, .034); lat = np.abs(Y2); dry = fbm(P[0] * 2.4, P[1] * 2.4, P[2] * 2.4, octv=6, seed=42)
+    wx = fbm(*P, octv=4, seed=40) * .55; e = fbm(P[0] + wx, P[1] - wx, P[2], octv=5 if drawn else 9, gain=.48 if drawn else .55, seed=41); land = smooth(e, .018, .034); lat = np.abs(Y2); dry = fbm(P[0] * 2.4, P[1] * 2.4, P[2] * 2.4, octv=6, seed=42)
     sea = lerp((.0035, .016, .050), (.010, .060, .105), smooth(e, -.09, .02)); veg = lerp((.030, .062, .020), (.250, .165, .085), smooth(dry + .18 * np.exp(-((lat - .38) / .16) ** 2), -.02, .14)); veg = lerp(veg, (.10, .075, .05), smooth(fbm(P[0] * 7, P[1] * 7, P[2] * 7, octv=5, ridged=True, seed=43), .5, .8) * .5); ice = smooth(lat + dry * .3, .90, .97); s = lerp(lerp(sea, veg, land), (.62, .68, .74), ice)
-    Q = (X1 * 2.1 + 9, Y2 * 3.4, Z2 * 2.1); w1 = fbm(*Q, octv=4, seed=50); w2 = fbm(Q[0] + 5, Q[1], Q[2], octv=4, seed=51); cl = fbm(Q[0] * 1.3 + w1 * 3.2, Q[1] * 1.3 + w2 * 2.4, Q[2] * 1.3 + w1 * 1.5, octv=9, gain=.60, seed=52); cl = smooth(cl + .05 * np.cos(lat * 9), .02, .36) ** 1.1
+    Q = (X1 * 2.1 + 9, Y2 * 3.4, Z2 * 2.1); w1 = fbm(*Q, octv=4, seed=50); w2 = fbm(Q[0] + 5, Q[1], Q[2], octv=4, seed=51); cl = fbm(Q[0] * 1.3 + w1 * 3.2, Q[1] * 1.3 + w2 * 2.4, Q[2] * 1.3 + w1 * 1.5, octv=5 if drawn else 9, gain=.52 if drawn else .60, seed=52); cl = smooth(cl + .05 * np.cos(lat * 9), .02, .36) ** 1.1
     cy_x, cy_y = X + .22, Y - .30  # one big storm
     d = np.hypot(cy_x, cy_y * 1.25); t = np.arctan2(cy_y, cy_x) + 3.2 * np.exp(-d * 9); arm = smooth(np.sin(t * 2 - d * 20 + w1 * 9) * .45 + .5 + w2 * 1.8 + w1, .2, 1.0) * np.exp(-(d / .15) ** 2) * smooth(d, .008, .022) * .9; cl = np.maximum(cl * (1 - .6 * np.exp(-(d / .15) ** 2)), arm)
     L = SUNV; nl = X * L[0] + Y * L[1] + Z * L[2]; day = np.clip(nl, 0, 1) ** .85; shade = np.roll(cl, (round(2 * sc), round(3 * sc)), (0, 1)); s = s * (1 - .55 * np.clip(shade - cl, 0, 1))[..., None]; hl = np.clip(-(2 * nl * Z - L[2]), 0, 1) ** 46 * (1 - land) * (1 - cl)
-    f = 1 + Z; body = s * day[..., None] * 2.5 + (hl * .55)[..., None] * np.array([1, .86, .66]); body = lerp(body, np.array([.80, .83, .87])[None, None] * (day * 1.45)[..., None] + np.array([.55, .20, .08]) * (np.exp(-((nl - .04) / .06) ** 2) * .22)[..., None], cl * .95); air = np.array([.085, .24, .62]) * (np.clip(f, 0, 1) ** 2.2 * (np.clip(nl + .12, 0, 1)) * 2.4 + .05 * day)[..., None]
-    lights = smooth(fbm(P[0] * 16, P[1] * 16, P[2] * 16, octv=4, seed=60), .16, .34) * land * smooth(-nl, .02, .2) * smooth(fbm(P[0] * 3, P[1] * 3, P[2] * 3, octv=3, seed=61), .0, .2) * (1 - cl) * .10; body = body + air + lights[..., None] * np.array([1, .62, .25]) + np.array([.0012, .002, .005])
+    f = 1 + Z; body = s * day[..., None] * 2.5 + (hl * (0 if drawn else .55))[..., None] * np.array([1, .86, .66]); body = lerp(body, np.array([.80, .83, .87])[None, None] * (day * 1.45)[..., None] + np.array([.55, .20, .08]) * (np.exp(-((nl - .04) / .06) ** 2) * (.05 if drawn else .22))[..., None], cl * .95); air = np.array([.085, .24, .62]) * (np.clip(f, 0, 1) ** 2.2 * (np.clip(nl + .12, 0, 1)) * 2.4 + .05 * day)[..., None]
+    lights = (0 if drawn else 1) * smooth(fbm(P[0] * 16, P[1] * 16, P[2] * 16, octv=4, seed=60), .16, .34) * land * smooth(-nl, .02, .2) * smooth(fbm(P[0] * 3, P[1] * 3, P[2] * 3, octv=3, seed=61), .0, .2) * (1 - cl) * .10; body = body + air + lights[..., None] * np.array([1, .62, .25]) + np.array([.0012, .002, .005])
     c = c * (1 - al[..., None]) + body * al[..., None]; dd = np.sqrt(k); hal = (np.exp(-np.clip(dd - 1, 0, 9) * 42) * .55 + np.exp(-np.clip(dd - 1, 0, 9) * 7) * .045) * (dd > 1) * np.clip((X * L[0] + Y * L[1]) / np.maximum(dd, .01) * .75 + .32, 0, 1); return (c + hal[..., None] * np.array([.16, .42, 1.0])).astype(np.float32)
 
 
@@ -283,6 +285,45 @@ def layerpost(part, sc):
     if part == '1': f = a[round(560 * sc):round(570 * sc)].mean((0, 1)); a = a + f * (1 - a[..., 3:]) * (np.arange(a.shape[0]) > 500 * sc)[:, None, None]  # the field ends just above the lower edge
     a = settle(a, sc, *{'1': (330, 450), '2': (330, 460), '3': (300, 430)}[part])
     a, g = bloom(a, 1.6, .32, [s * sc for s in (1.5, 5, 14)]); Image.fromarray(out8(a, 1.0, g)).save(f'{OUT}/land-{NAME}-{part}.png')
+
+
+# ---------------------------------------------------------------- the finished 2D picture
+def star_field(c, seed=5, n=620):
+    """Stars drawn one by one: single bright points, some with four fine rays."""
+    r = np.random.default_rng(seed); h, w = c.shape[:2]
+    for _ in range(n):
+        x, y, m = r.integers(6, w - 6), int(h * .66 * r.random()), r.random() ** 3; t = np.array([[.78, .88, 1], [1, .97, .90], [1, .82, .62]][r.choice(3, p=[.55, .33, .12])]); c[y, x] += t * (.28 + .72 * m)
+        if m > .18: c[y:y + 2, x:x + 2] += t * m * .8
+        if m > .62:
+            for q in range(1, int(2 + m * 5)): f = (m * .75 * (1 - q / (3 + m * 5)))**1.3; c[y - q, x] += t * f; c[y + 1 + q, x] += t * f; c[y, x - q] += t * f; c[y, x + 1 + q] += t * f
+    return np.clip(c, 0, 1)
+
+
+def cold(a, gain, k=.62, light='#c3cde2'):
+    """Blue-grey rock under a hard sun; paint, windows and gold foil keep their own colour."""
+    g = grade(a, ('#080c1e', '#1d2645'), '#56648a', light, k, 1.15, gain); hi, lo = a[..., :3].max(-1), a[..., :3].min(-1); s = smooth((hi - lo) / np.maximum(hi, .05), .16, .38)[..., None] * smooth(hi, .10, .3)[..., None]; o = g.copy(); o[..., :3] = g[..., :3] * (1 - s) + np.clip(a[..., :3] * min(1.12, gain * 1.15), 0, 1) * s; return o
+
+
+def lamps(raw, a):
+    """Lit windows get a warm pane instead of clipped white; what glows red stays red."""
+    m = smooth(raw[..., :3].min(-1), .90, .96) * raw[..., 3]; warm = blur((raw[..., 0] - raw[..., 2])[..., None] * raw[..., 3:], 9, True); m = (m * smooth(warm[..., 0], .012, .05))[..., None]; a[..., :3] = a[..., :3] * (1 - m) + rgb('#ffe0a0') * m; return a
+
+
+def beacon(a, x, y, r=7):
+    """A small red signal lamp: glass, light spot, thin ring of light."""
+    Y, X = np.mgrid[-24:25, -24:25].astype(np.float32); d = np.hypot(X, Y); c = np.where((np.hypot(X + r * .3, Y + r * .35) < r * .38)[..., None], rgb('#ffe2d2'), np.where((d < r * .75)[..., None], rgb('#ff4a38'), rgb('#c4202a'))); al = np.maximum(np.clip(r - d + .5, 0, 1), .34 * np.clip(r * 2 - d + .5, 0, 1)); return over(a, np.concatenate([c, al[..., None]], -1).astype(np.float32)[max(0, 24 - y):], x - 24, max(0, y - 24))
+
+
+def picture(raw):
+    w, h = SKY; sc = h / 1080; x0 = round((1920 * sc - w) / 2); one = lambda c: np.concatenate([c, np.ones((*c.shape[:2], 1), np.float32)], -1).astype(np.float32); c = film(back(sc, True))[:h, x0:x0 + w]
+    p = paint(one(c), 2.6, .25, .45, 5, wrap=False, contour=0)[..., :3]; Y, X = np.mgrid[0:h, 0:w]; d = np.hypot(X - (EARTH[0] * sc - x0), Y - EARTH[1] * sc) / (EARTH[2] * sc); m0 = smooth(-d, -1.12, -1.04)[..., None]; c = c * m0 + blur(c, 5) * (1 - m0); st = star_field(np.zeros((h, w, 3), np.float32)) * (d > 1.02)[..., None]; m = smooth(-d, -1.0, -.985)[..., None]; sky = p * m + c * (1 - m) + st
+    a = load(raw, 'm-far'); a = enlarge(a, round(1920 * sc), h)[:, x0:x0 + w]; a = calm(paint(cold(a, .80), 3.4, .7, .6, 4, wrap=False), 960, 1060, .85); o = one(np.clip(sky, 0, 1)); over(o, a, wrap=False); out = {'sky': o[..., :3]}
+    for k, z, shift, dy, gain, r, cal in (('1', 1.5, 120, 101, .90, 1.6, (520, 760, .75)), ('2', 1.5, 0, 60, .74, 2.6, (420, 760, .6)), ('3', 1.5, 0, 20, .60, 2.6, (380, 720, .5))):
+        w, h = LANDS[k]; a = load(raw, f'm-{k}') if k != '1' or not os.path.exists(f'{raw}/r2/m-1.npy') else load(raw + '/r2', 'm-1'); a = a if a.shape[1] == w else enlarge(a, w, round(a.shape[0] * z)); a = np.roll(a, round(shift * z), 1)  # r2: layer 1 rendered again at full size
+        a = calm(lamps(a, paint(cold(a, gain), r, .55, .55, 4 if k != '1' else 2, contour=.40)), *cal)
+        for x, y in {'1': ((1656, 33), (486, 34)), '3': ((2302, 112),)}.get(k, ()): p0 = load(raw, f'm-{k}')[max(0, round(y / z) - 24):round(y / z) + 24, round(x / z) - shift - 24:round(x / z) - shift + 24]; j, i = np.unravel_index(np.argmax(p0[..., 0] * p0[..., 3]), p0.shape[:2]); beacon(a, round((round(x / z) - 24 + i + .5) * z), round((max(0, round(y / z) - 24) + j + .5) * z) + 1)
+        q = np.zeros((h, w, 4), np.float32); n = min(h - dy, a.shape[0] - 6); q[dy:dy + n] = a[:n]; q[dy + n:] = a[n - 1:n]; out[k] = q
+    return out
 
 
 if __name__ == '__main__':

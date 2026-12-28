@@ -47,8 +47,8 @@ export const THEMES: Record<MapId, SceneTheme> = {
     sky: [[0, '#1d0f22'], [0.35, '#4d1c2c'], [0.65, '#a83f22'], [1, '#f08a3c']], light: '#ffb066',
     terrain: { soil: '#5a3f3c', rock: '#2c1f20', burn: '#0d0808' },
     cloud: { light: '#a85a3e', shade: '#2b1720', alpha: 0.6, count: 0 }, hazard: { top: '#ff9a1f', deep: '#a31c02', glow: '#ffe28a', alpha: 1 },
-    air: 'embers', haze: [['#d9602c', 0.34], ['#a8431f', 0.32], ['#7a2d1c', 0.26]], sun: { x: 0.695, y: 0.32, r: 0.5, color: '#ff6a24', bloom: 0.24, rays: 0 },
-    lamps: [{ layer: 0, x: 0.695, y: 0.3, r: 0.1, color: '#ff5a14', kind: 'fire' }, { layer: 0, x: 0.705, y: 0.47, r: 0.2, color: '#ff4a10', kind: 'pulse' }], life: ['lightning'],
+    air: 'embers', haze: [['#d9602c', 0.34], ['#a8431f', 0.32], ['#7a2d1c', 0.26]], sun: { x: 0.62, y: 0.5, r: 0.5, color: '#ff6a24', bloom: 0.06, rays: 0 },
+    lamps: [{ layer: 1, x: 0.518, y: 0.248, r: 0.035, color: '#ff5a14', kind: 'fire' }], life: ['lightning'],
     groups: [['deadtree', 'lavarock', 'lavarock'], ['lavarock', 'lavarock'], ['deadtree', 'deadtree'], ['lavarock', 'deadtree'], ['trap', 'lavarock', 'banner'], ['crates', 'sandbag']],
   }),
   DESTROYED_CITY: theme({
@@ -62,7 +62,7 @@ export const THEMES: Record<MapId, SceneTheme> = {
     sky: [[0, '#02030a'], [0.6, '#070a1c'], [1, '#141a38']], light: '#e8f0ff',
     terrain: { soil: '#a3a3ad', rock: '#66666f', burn: '#26272e' },
     cloud: { light: '#ffffff', shade: '#8890b0', alpha: 0, count: 0 }, hazard: { top: '#1a2140', deep: '#02030a', glow: '#5f7bff', alpha: 0.96 },
-    air: 'dust', haze: [['#4a5fae', 0.16], ['#39488a', 0.14], ['#2a3360', 0.12]], sun: { x: 0.68, y: 0.285, r: 0.36, color: '#6fa4ff', bloom: 0.22, rays: 0 }, life: ['meteor'],
+    air: 'dust', haze: [['#4a5fae', 0.16], ['#39488a', 0.14], ['#2a3360', 0.12]], sun: { x: 0.707, y: 0.294, r: 0.36, color: '#6fa4ff', bloom: 0.05, rays: 0 }, life: ['meteor'],
     groups: [['dome', 'pod', 'moonrock'], ['moonrock', 'moonrock'], ['dish', 'pod'], ['moonrock', 'pod'], ['pod', 'moonrock', 'moonrock']],
   }),
 };
