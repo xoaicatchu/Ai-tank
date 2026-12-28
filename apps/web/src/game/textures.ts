@@ -5,7 +5,7 @@ import { art, cloud, hasArt, LIQUID, paintSky, pixels, sheet, tankPart } from '.
 
 /** Picture pixels per world pixel. */
 export const TANK_SCALE = 5;
-export const PROP_SCALE = 4;
+export const PROP_SCALE = 3;
 export const SHELL_SCALE = 4;
 export const BOOM_FRAMES = 16;
 
@@ -53,7 +53,7 @@ export function buildTank(scene: Phaser.Scene, type: TankTypeId, paint: string) 
 export const allTankTypes = TANK_IDS;
 
 /** Rendered pixels per world pixel of the liquid strip, and the height of the foreground as a share of the view. */
-export const LIQUID_PX = 2, FORE_H = 0.24;
+export const LIQUID_PX = 1.5, FORE_H = 0.28;
 export function buildScene(scene: Phaser.Scene, map: MapId, low: boolean) {
   add(scene, `bg-${map}-0`, () => { const w = low ? 960 : 1280, h = low ? 540 : 720; return hasArt(`sky-${map}`) ? (low ? sheet(w, h, (c) => c.drawImage(art(`sky-${map}`), 0, 0, w, h)) : art(`sky-${map}`)) : sheet(w, h, (c) => paintSky(c, map, w, h)); });
   for (const i of [1, 2, 3]) add(scene, `bg-${map}-${i}`, () => art(`land-${map}-${i}`));
@@ -64,7 +64,7 @@ export function buildScene(scene: Phaser.Scene, map: MapId, low: boolean) {
   // the brightest ripples on their own, so they can slide over the surface as moving highlights
   if (!low) add(scene, `sea-${map}-glint`, () => { const d = pixels(sea), a = d.data; for (let i = 0; i < a.length; i += 4) { const l = Math.max(a[i], a[i + 1], a[i + 2]) / 255, k = Math.max(0, (l - 0.5) * 2) ** 1.4; a[i + 3] = a[i + 3] * k; } return sheet(d.width, d.height, (c) => c.putImageData(d, 0, 0)); });
 }
-/** Picture pixels per world pixel that this screen can use. The files hold 4; showing four times too many makes thin leaves flicker. */
+/** Picture pixels per world pixel that this screen can use. Showing far more than that makes thin leaves flicker. */
 export const propScale = (scene: Phaser.Scene) => Math.min(PROP_SCALE, Math.ceil(2 / scene.scale.zoom - 0.01));
 export function buildProp(scene: Phaser.Scene, name: string, seed: number) {
   let n = 1; while (hasArt(`prop-${name}-${n}`)) n++;

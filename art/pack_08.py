@@ -33,7 +33,7 @@ LIQ = dict(water='GREEN_VALLEY', quicksand='DESERT_WAR', icewater='FROZEN_MOUNTA
 def theme(m): return re.search(m + r': theme\(\{(.*?)\n  \}\)', THEMES, re.S).group(1)
 def sea(f, kind):
     """The surface sinks into the deep colour, so the plain area under the strip joins without a seam."""
-    im = np.asarray(Image.open(f).convert('RGBA')).astype(float); H = im.shape[0]; hz = re.search(r"deep: '(#\w+)'.*?alpha: ([\d.]+)", theme(LIQ[kind])); deep = rgb(hz.group(1)); a0 = float(hz.group(2)); rows = np.where(im[..., 3].mean(1) > 128)[0][0]; t = np.clip((np.arange(H) - rows) / (H - 1 - rows), 0, 1); k = np.clip((t - .22) / .70, 0, 1) ** .9; k = (k * k * (3 - 2 * k))[:, None, None]
+    im = np.asarray(Image.open(f).convert('RGBA')).astype(float); H = im.shape[0]; hz = re.search(r"deep: '(#\w+)'.*?alpha: ([\d.]+)", theme(LIQ[kind])); deep = rgb(hz.group(1)); a0 = float(hz.group(2)); rows = np.where(im[..., 3].mean(1) > 128)[0][0]; low = np.arange(H) > H * .6; cover = im[..., 3:] / 255; im[..., :3] = np.where(low[:, None, None], im[..., :3] * cover + deep * (1 - cover), im[..., :3]); im[low, :, 3] = 255; t = np.clip((np.arange(H) - rows) / (H - 1 - rows), 0, 1); k = np.clip((t - .22) / .70, 0, 1) ** .9; k = (k * k * (3 - 2 * k))[:, None, None]
     c = im[..., :3] * (1 - k) + deep * k; al = im[..., 3] * np.clip(a0 + (1 - a0) * np.clip(t * 2.5, 0, 1), 0, 1)[:, None]; return Image.fromarray(np.dstack([c, al]).astype(np.uint8), 'RGBA')
 
 

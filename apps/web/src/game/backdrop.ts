@@ -13,6 +13,9 @@ interface Prop { img: Img; cloth: Phaser.GameObjects.Rope | null; x: number; y: 
 const SOFT: Record<string, number> = { tree: 1, pine: 0.8, bush: 1.5, deadtree: 0.5 };
 /** Tall props stay upright, the others lie on the slope. */
 const UPRIGHT = new Set(['tree', 'pine', 'cactus', 'deadtree', 'lamp', 'dome', 'dish', 'banner']);
+/** Stacked by hand, so only on nearly level ground. */
+const BUILT = new Set(['crates', 'sandbag', 'pod', 'dome', 'dish', 'trap']);
+const GLOW: Partial<Record<MapId, number>> = { VOLCANO_ISLAND: 0.32, DESTROYED_CITY: 0.12, MOON_BASE: 0.2 };
 const FLAG = { pole: 74, w: 42, h: 25, n: 9 };
 
 /** Everything behind, below and in front of the battlefield: sky, light, clouds, ranges, props, liquid, foreground. */
@@ -20,7 +23,7 @@ export class Backdrop {
   private layers: Img[][] = []; private fore: Img[] = []; private foreA = 1;
   private clouds: { img: Img; x: number; y: number; s: number; k: number }[] = [];
   private props: Prop[] = [];
-  private sea: { img: Img; back: boolean }[] = []; private glints: Img[] = []; private shine: Img | null = null; private deep!: Phaser.GameObjects.Rectangle; private bands: Phaser.GameObjects.Graphics | null = null;
+  private sea: { img: Img; back: boolean }[] = []; private glints: Img[] = []; private shine: Img | null = null; private lume: Img | null = null; private deep!: Phaser.GameObjects.Rectangle; private bands: Phaser.GameObjects.Graphics | null = null;
   private air: Air; private sky: Atmosphere;
   private t = 0;
   constructor(private scene: Phaser.Scene, private map: MapId, private terrain: Terrain, private hazardY: number, seed: number, low: boolean, private onPropLost: (x: number, y: number) => void) {
@@ -49,7 +52,7 @@ export class Backdrop {
         if (x < 30 || x > terrain.width - 30) return;
         const y = terrain.scanDown(x, 0), half = Math.min(26, w * 0.32); if (y > this.hazardY - 14 || terrain.get(x, y) === 3) return;
         const a = terrain.scanDown(x - half, y - 40), b = terrain.scanDown(x + half, y - 40), up = UPRIGHT.has(name), slope = Math.atan2(b - a, half * 2);
-        if (Math.abs(slope) > (up ? 0.75 : 0.6) || this.props.some((p) => Math.abs(p.x - x) < 13)) return;
+        if (Math.abs(slope) > (up ? 0.75 : BUILT.has(name) ? 0.3 : 0.6) || this.props.some((p) => Math.abs(p.x - x) < 13)) return;
         const back = i > 0 && !up ? 0 : i, s = name === 'banner' ? 1 : r.range(0.84, 1.1) * (up && i ? 0.86 : 1), lean = up ? 0 : slope * 0.85, foot = up ? Math.max(y, Math.min(Math.max(a, b), y + 9)) + 2 : y + 3;
         const img = scene.add.image(x, foot, buildProp(scene, name, r.int(0, 5))).setOrigin(0.5, 1).setScale(s / dense).setRotation(lean).setDepth(-1 - (up ? 0.2 : 0) - back * 0.01);
         // a little air between the viewer and the second row
@@ -65,6 +68,8 @@ export class Backdrop {
     if (!scene.textures.exists(key)) { this.bands = scene.add.graphics().setDepth(7); return; }
     for (let i = 0; i < 10; i++) { const back = i >= 5; this.sea.push({ img: scene.add.image(0, 0, key).setOrigin(0).setScale(1 / LIQUID_PX).setDepth(back ? -0.6 : 7).setTint(back ? 0xb9c4d0 : 0xffffff), back }); }
     this.deep = scene.add.rectangle(0, 0, 10, 10, hexNum(h.deep)).setOrigin(0).setDepth(7);
+    // lava, slime and the void light up the ground above them
+    if (GLOW[map]) this.lume = scene.add.image(0, 0, 'air-haze').setDepth(6.9).setBlendMode(Phaser.BlendModes.ADD).setTint(hexNum(h.glow === '#ffe28a' ? '#ff6a1c' : h.glow));
     if (low) return;
     for (let i = 0; i < 5; i++) this.glints.push(scene.add.image(0, 0, `${key}-glint`).setOrigin(0).setScale(1 / LIQUID_PX).setDepth(7.1).setBlendMode(Phaser.BlendModes.ADD));
     this.shine = scene.add.image(0, 0, 'air-glow').setDepth(7.2).setBlendMode(Phaser.BlendModes.ADD).setTint(hexNum(THEMES[map].sun.color));
@@ -141,6 +146,7 @@ export class Backdrop {
     run(this.sea.filter((s) => s.back).map((s) => s.img), -this.t * 5 * slow + 310, y - 9 + Math.sin(this.t * 0.9 + 2) * 1.2);
     run(this.glints, -this.t * 14 * slow + 120, y + 0.5); for (const g of this.glints) g.setAlpha(0.42 + 0.16 * Math.sin(this.t * 1.3));
     this.deep.setVisible(on).setPosition(x0, y + h - 0.5).setSize(x1 - x0, Math.max(1, bottom - y - h + 2));
+    this.lume?.setVisible(on || bottom > y - 150).setPosition((x0 + x1) / 2, y - 42).setScale((x1 - x0) / 4, 210 / 128).setAlpha(GLOW[this.map]! * (0.85 + 0.15 * Math.sin(this.t * 1.1) + 0.06 * Math.sin(this.t * 7.3)));
     if (this.shine) { const s = THEMES[this.map].sun; this.shine.setVisible(on).setPosition(x0 + 20 + ((s.x * W) / z), y + 34).setScale(420 / 128, 46 / 128).setAlpha(s.bloom * 0.7); }
   }
   /** Used only while the rendered strip of this map is missing. */
@@ -152,7 +158,7 @@ export class Backdrop {
 
   /** Dark, blurred things right in front of the lens. They stay in the lowest strip and sink away when the camera rises. */
   private foreground(place: (i: Img, x: number, y: number, s: number) => void, W: number, H: number, z: number, dx: number, alt: number, mx: number, my: number, dt: number, tanks: Iterable<{ x: number; y: number }>) {
-    const im = this.fore[0], s = (H * FORE_H) / im.height, w = im.width * s, top = H * (1 - FORE_H * 0.62) - Math.min(0, alt * 0.35); let free = 1;
+    const im = this.fore[0], s = (H * FORE_H) / im.height, w = im.width * s, top = H * (1 - FORE_H * 0.74) - Math.min(0, alt * 0.35); let free = 1;
     for (const t of tanks) { const x = W / 2 + (t.x - mx) * z, y = H / 2 + (t.y - my) * z; if (x > -60 && x < W + 60 && y > top - H * 0.02 && y < H * 1.05) free = 0; }
     this.foreA += (free - this.foreA) * Math.min(1, dt * 5);
     const x = ((((W / 2 - dx * 1.35 * z) % w) + w) % w) - w / 2;

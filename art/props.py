@@ -1,9 +1,10 @@
 """Scenery that stands on the ground, and the liquid strips. Usage: python props.py OUT NAMES|all|liquid [size share] [samples]
-NAMES is a comma list; 'tree' renders every variant, 'tree-1' one. 1 unit = 10 game px, 4 picture px per game px."""
+NAMES is a comma list; 'tree' renders every variant, 'tree-1' one. 1 unit = 10 game px, PX picture px per game px (PROP_SCALE in textures.ts)."""
 import sys, os; sys.path.insert(0, os.path.dirname(__file__))
 from kit import *
 import numpy as np
 
+PX, SEA_PX = 3, 1.5
 # game px of each picture (width, height) and the number of variants
 SIZES = dict(tree=(104, 112, 3), pine=(70, 116, 3), bush=(56, 32, 3), rock=(64, 40, 3), sandrock=(66, 44, 3), icerock=(62, 46, 3), lavarock=(62, 44, 3), moonrock=(64, 36, 3),
              cactus=(56, 72, 3), bones=(66, 40, 2), deadtree=(84, 92, 3), lamp=(52, 88, 2), wreck=(88, 40, 2), rubble=(80, 48, 3), dome=(112, 62, 2), dish=(66, 72, 1), pod=(62, 40, 3),
@@ -111,15 +112,15 @@ def grass(): return leafy('grass', (.03, .06, .01), (.10, .19, .025), (.27, .36,
 
 # ------------------------------------------------------------------ props
 def tree(v, rng):
-    b = bark(); g = [((.014, .040, .008), (.085, .200, .020), (.32, .43, .060)), ((.014, .045, .014), (.075, .190, .030), (.27, .40, .070)), ((.045, .032, .008), (.24, .19, .022), (.55, .38, .060))][v]; m = leafy('leaf', *g)
+    b = bark(); g = [((.014, .040, .008), (.095, .225, .020), (.40, .52, .065)), ((.014, .045, .014), (.080, .210, .034), (.33, .48, .085)), ((.045, .032, .008), (.24, .19, .022), (.55, .38, .060))][v]; m = leafy('leaf', *g)
     tips = []; lean = (.10, -.12, .06)[v]; x0 = -lean * 2; grow(rng, Vector((x0, 0, -.3)), Vector((lean, 0, 1)), (.42, .36, .40)[v], (2.3, 2.7, 2.0)[v], b, 3, tips, .85, .16, .10, (3, 4))
     for a in (-1, .1, 1.2): limb([(x0 + a * .15, 0, .6), (x0 + a * .55, -.1, .1), (x0 + a * .95, -.15, -.3)], [.22, .15, .05], b, 7)
     # masses of leaves with gaps between them: one round each branch end, a few more that close the outline
     q = np.array([t[:3] for t in tips if t[3] <= 1]); q = q[rng.permutation(len(q))]; W, T, cz = [(4.5, 3.0, 6.7), (3.9, 3.7, 6.6), (4.7, 2.6, 6.3)][v]; cl = []
-    for p in list(q[:22]) + [np.array((x0 * .2 + math.cos(a) * W * .72, rng.uniform(-1, .6), cz + math.sin(a) * T * .72)) for a in np.linspace(-.25, math.pi + .25, 11)]:
-        d = np.array(((p[0] - x0 * .2) / W, p[1] / 2.6, (p[2] - cz) / T)); r = np.linalg.norm(d); p = np.array((x0 * .2, 0, cz)) + d / max(1, r / .80) * (W, 2.6, T); s = rng.uniform(.80, 1.35)
-        if all(np.linalg.norm(p - np.array(o[:3])) > .75 for o in cl): cl.append((*p, s * 1.18, s, s * .80))
-    leaves(rng, cl, 17000, .27, m, 1.2, .25, (x0 * .2, .6, cz - 2.2)); leaves(rng, [(x, y + .25, z - .1, a * .74, b2 * .7, c * .7) for x, y, z, a, b2, c in cl], 4000, .34, leafy('in', (.008, .020, .005), (.018, .045, .008), (.03, .07, .01), .15), 1.1)
+    for p in list(q[:22]) + [np.array((x0 * .2 + math.cos(a) * W * .72, rng.uniform(-1, .6), cz + math.sin(a) * T * .72)) for a in np.linspace(-.25, math.pi + .25, 11)] + [np.array((x0 * .2 + rng.uniform(-.5, .5) * W, rng.uniform(-1.6, -.6), cz + rng.uniform(-.55, .5) * T)) for _ in range(11)] + [np.array((x0 * .2 + x * W, .8, cz + z * T)) for x, z in ((-.35, 0), (0, .35), (.4, .05), (0, -.2))]:
+        d = np.array(((p[0] - x0 * .2) / W, p[1] / 2.6, (p[2] - cz) / T)); q = math.atan2(d[2], d[0]); r = np.linalg.norm(d) / (1 + .20 * math.sin(q * 3 + v * 2.1) + .13 * math.sin(q * 5 + v)); p = np.array((x0 * .2, 0, cz)) + d / max(1, r / .84) * (W, 2.6, T); s = rng.uniform(.62, 1.30)
+        if p[1] > .7 or all(np.linalg.norm(p - np.array(o[:3])) > .75 for o in cl): cl.append((*p, s * 1.18, s, s * .80))
+    leaves(rng, cl, 21000, .27, m, 1.2, .25, (x0 * .2, .6, cz - 2.2)); leaves(rng, [(x, y + .25, z - .1, a * .74, b2 * .7, c * .7) for x, y, z, a, b2, c in cl], 4000, .34, leafy('in', (.008, .020, .005), (.018, .045, .008), (.03, .07, .01), .15), 1.1)
     gr = grass(); [tuft(rng, x, -.4, 14, .55, gr) for x in rng.uniform(-1.3, 1.3, 4)]
 def pine(v, rng):
     b = bark(); m = leafy('needle', (.006, .020, .015), (.026, .085, .056), (.095, .20, .125), .2); H = (10.4, 9.2, 11.0)[v]; W = (2.9, 3.1, 2.45)[v]; lean = (.15, -.2, .1)[v]
@@ -139,11 +140,11 @@ def pine(v, rng):
     raw('snow', np.concatenate(VV), np.concatenate(FF), sn); stone(3, 0, 0, .0, 1.5, .8, .28, sn, 3, .05, sub=5)
 def bush(v, rng):
     m = leafy('leaf', *[((.014, .040, .008), (.080, .185, .022), (.30, .41, .06)), ((.014, .045, .012), (.065, .165, .035), (.22, .36, .09)), ((.03, .045, .008), (.15, .20, .024), (.42, .44, .08))][v]); cl = []
-    for i in range(11): x = (i / 10 - .5) * 4.0 + rng.uniform(-.2, .2); h = (1 - (abs(x - (.6, -.7, 0)[v]) / 2.9) ** 1.6) * (2.3, 1.7, 2.5)[v]; s = rng.uniform(.42, .74); cl.append((x, rng.uniform(-.4, .4), max(.3, h * rng.uniform(.55, .95) - s * .4), s * 1.1, s, s * .85))
-    leaves(rng, cl, 5600, .25, m, 1.2, 0, (0, .5, -.5)); gr = grass(); [tuft(rng, x, -.75, 13, rng.uniform(.5, .9), gr) for x in rng.uniform(-2.3, 2.3, 6)]
+    for i in range(11): x = (i / 10 - .5) * 4.0 + rng.uniform(-.2, .2); h = (1 - (abs(x - (.6, -.7, 0)[v]) / 2.9) ** 1.6) * (2.3, 1.7, 2.5)[v]; s = rng.uniform(.42, .74); cl.append((x, rng.uniform(-.4, .4), max(.3, h * rng.uniform(.55, .95) - s * .4), s * 1.1, s, s * .85)); cl.append((x * .9, .5, h * .35, .75, .5, h * .42 + .1))
+    leaves(rng, cl, 8200, .25, m, 1.2, 0, (0, .5, -.5)); gr = grass(); [tuft(rng, x, -.75, 13, rng.uniform(.5, .9), gr) for x in rng.uniform(-2.3, 2.3, 6)]
     if v != 1:
         f = pbr('petal', *(((.55, .45, .30), (.85, .80, .66), (.95, .93, .85)) if v else ((.45, .06, .10), (.75, .14, .20), (.9, .35, .35))), 3, .6, .1, ao=0)
-        for i in range(16): c = cl[rng.integers(0, 11)]; d = unit(rng.normal(size=3) + (0, -1.2, .7)); ball(c[0] + d[0] * c[3], c[1] + d[1] * c[4], c[2] + d[2] * c[5], .085, f, (1, 1, .8))
+        for i in range(16): c = cl[rng.integers(0, 11) * 2]; d = unit(rng.normal(size=3) + (0, -1.2, .7)); ball(c[0] + d[0] * c[3], c[1] + d[1] * c[4], c[2] + d[2] * c[5], .085, f, (1, 1, .8))
 def rocks(v, rng, m, small=None, **k):
     small = small or m; o = [((-.5, .1, .95, 1.75, 1.15, 1.5), (1.55, -.15, .5, 1.05, .8, .85), (-2.15, -.35, .3, .65, .5, .5)), ((.5, .1, .65, 2.0, 1.1, 1.1), (-1.6, -.1, .55, 1.0, .8, .95), (2.45, -.4, .22, .45, .4, .36)), ((-.9, .1, 1.05, 1.15, .95, 1.75), (.75, .2, .7, 1.25, .95, 1.2), (2.05, -.35, .3, .7, .55, .5))][v]
     for i, a in enumerate(o): stone(v * 31 + i * 7 + 5, *a, m, rot=rng.uniform(-14, 14), **k)
@@ -151,19 +152,19 @@ def rocks(v, rng, m, small=None, **k):
 def rock(v, rng):
     rocks(v, rng, pbr('granite', (.085, .080, .078), (.215, .205, .195), (.40, .38, .35), .9, .88, .7, top=((.085, .135, .022), .66), edge=(.46, .44, .40), ao=.8, streak=.25)); g = grass(); [tuft(rng, x, -.8, 16, rng.uniform(.45, .85), g) for x in (-2.6, -1.3, .4, 1.4, 2.6)]
 def sandrock(v, rng):
-    rocks(v, rng, pbr('sandstone', (.20, .075, .028), (.42, .185, .070), (.62, .35, .16), .8, .9, .6, top=((.66, .43, .21), .74), edge=(.72, .47, .26), ao=.7), strata=.20, rough=.07, cuts=10)
+    rocks(v, rng, pbr('sandstone', (.20, .075, .028), (.42, .185, .070), (.62, .35, .16), .8, .9, .6, top=((.66, .43, .21), .74), edge=(.72, .47, .26), ao=.7), strata=.085, rough=.10, cuts=16, flat=.68)
 def icerock(v, rng):
     rocks(v, rng, pbr('slate', (.040, .055, .080), (.110, .145, .195), (.24, .31, .40), .9, .75, .7, top=((.86, .92, 1), .40), edge=(.42, .52, .62), ao=.7))
     m, k = new_mat('ice'); n = k('ShaderNodeTexNoise', {'Vector': (k('ShaderNodeNewGeometry'), 0), 'Scale': 1.6, 'Detail': 6.0}); fr = k('ShaderNodeLayerWeight', {'Blend': .35})
     finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': (k.mix(k.ramp(n, (.35, 0.0), (.7, 1.0)), (.10, .34, .55), (.46, .76, .92)), 2), 'Roughness': .16, 'Coat Weight': 1.0, 'Emission Color': (.10, .42, .75, 1), 'Emission Strength': k.math('MULTIPLY', (fr, 1), .35), 'Normal': k('ShaderNodeBump', {'Strength': .25, 'Distance': .1, 'Height': n})}))
     for i in range((5, 3, 7)[v]):
-        x = (1.9, -2.2, 1.9)[v] + rng.normal() * .35; h = rng.uniform(.9, 2.3) * (1.35 if v == 2 else 1); a = rng.normal() * .30 + (x - (1.9, -2.2, 1.9)[v]) * .5; w = h * .17; bm = bmesh.new(); top = Vector((x + a * h, rng.uniform(-.5, .1), h)); y = top.y; n = 6; ra = [bm.verts.new((x + w * math.cos(j / n * math.tau + i), y + w * math.sin(j / n * math.tau + i), -.2)) for j in range(n)]; rb = [bm.verts.new((x + a * h * .72 + w * 1.05 * math.cos(j / n * math.tau + i), y + w * 1.05 * math.sin(j / n * math.tau + i), h * .72 + .12 * math.cos(j))) for j in range(n)]; t = bm.verts.new(top)
+        x = (1.7, -1.9, 1.6)[v] + np.clip(rng.normal(), -1.2, 1.2) * .35; h = rng.uniform(.9, 2.3) * (1.35 if v == 2 else 1); a = np.clip(rng.normal(), -1, 1) * .18 + (x - (1.7, -1.9, 1.6)[v]) * .4; w = h * .17; bm = bmesh.new(); top = Vector((x + a * h, rng.uniform(-.5, .1), h)); y = top.y; n = 6; ra = [bm.verts.new((x + w * math.cos(j / n * math.tau + i), y + w * math.sin(j / n * math.tau + i), -.2)) for j in range(n)]; rb = [bm.verts.new((x + a * h * .72 + w * 1.05 * math.cos(j / n * math.tau + i), y + w * 1.05 * math.sin(j / n * math.tau + i), h * .72 + .12 * math.cos(j))) for j in range(n)]; t = bm.verts.new(top)
         for j in range(n): bm.faces.new((ra[j], ra[(j + 1) % n], rb[(j + 1) % n], rb[j])); bm.faces.new((rb[j], rb[(j + 1) % n], t))
         mesh('shard', bm, m, .025, 2)
-def lava_mat(glow=5.0):
+def lava_mat(glow=3.2):
     m, k = new_mat('basalt'); g = k('ShaderNodeNewGeometry'); P = (g, 0); n = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': 1.1, 'Detail': 9.0, 'Roughness': .65}); f = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': 6.0, 'Detail': 5.0})
     q = k('ShaderNodeVectorMath', {0: P, 1: k('ShaderNodeVectorMath', {0: (n, 1), 'Scale': .7}, operation='SCALE')}, operation='ADD'); vo = k('ShaderNodeTexVoronoi', {'Vector': q, 'Scale': 1.05}, feature='DISTANCE_TO_EDGE'); z = k('ShaderNodeSeparateXYZ', {0: P})
-    crack = k.math('MULTIPLY', k.ramp((vo, 0), (.0, 1.0), (.055, 0.0)), k('ShaderNodeMapRange', {0: k.math('ADD', (z, 2), k.math('MULTIPLY', k.math('SUBTRACT', n, .5), 2.6)), 1: 1.7, 2: .5, 3: 0.0, 4: 1.0}))
+    crack = k.math('MULTIPLY', k.ramp((vo, 0), (.0, 1.0), (.030, 0.0)), k('ShaderNodeMapRange', {0: k.math('ADD', (z, 2), k.math('MULTIPLY', k.math('SUBTRACT', n, .5), 2.6)), 1: 1.15, 2: .1, 3: 0.0, 4: 1.0}))
     c = k.mix(k.ramp(n, (.35, 0.0), (.65, 1.0)), (.016, .012, .013), (.070, .052, .050)); c = k.mix(k.ramp(f, (.52, 0.0), (.72, .8)), c, (.15, .115, .105)); h = k.ramp(crack, (0.0, (0, 0, 0)), (.35, (1, .07, .005)), (1.0, (1, .42, .07)))
     finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': (c, 2), 'Roughness': .72, 'Emission Color': h, 'Emission Strength': glow, 'Normal': k('ShaderNodeBump', {'Strength': .7, 'Distance': .1, 'Height': k.math('ADD', k.math('MULTIPLY', n, 1.2), k.math('MULTIPLY', k.ramp((vo, 0), (0.0, 0.0), (.09, 1.0)), .8))})})); return m
 def lavarock(v, rng):
@@ -199,7 +200,7 @@ def cactus(v, rng):
     if v == 1: body([(-.4, 0, -.3), (-.45, 0, 1.6), (-.35, 0, 3.6), (-.4, 0, 4.6)], .50, 12); body([(-.2, 0, 1.6), (.7, 0, 1.65), (1.15, 0, 2.2), (1.2, 0, 3.4)], .33, 9); b = body([(1.9, -.5, -.3), (1.9, -.5, .3), (1.9, -.5, .75)], .72, 15); [ball(b.x + math.cos(a) * .25, b.y + math.sin(a) * .25, b.z - .12, .12, fl) for a in range(6)]
     if v == 2:  # prickly pear
         def pad(p, a, s, d): o = ball(0, 0, 0, 1, m, (s * .70, s * .20, s)); o.data.attributes.new('rib', 'FLOAT', 'POINT').data.foreach_set('value', np.full(len(o.data.vertices), .7, np.float32)); q = Vector((math.sin(a), 0, math.cos(a))); o.location = p + q * s * .9; o.rotation_euler = (0, a, rng.uniform(-.5, .5)); e = p + q * s * 1.78; S = [(o.location + Vector((math.cos(t) * math.cos(a) * s * .68 * r, -.17 * s - .05, math.sin(t) * s * .95 * r))) for t, r in zip(rng.uniform(0, 7, 16), rng.uniform(.2, .95, 16))]; [tube([x, x + Vector((rng.normal() * .1, -.14, rng.normal() * .1))], .012, sp) for x in S]; return [pad(e - q * .1, a + x, s * rng.uniform(.68, .84), d - 1) for x in ((-.65, .6) if rng.random() < .75 else (.15,))] if d else ball(e.x, e.y - .05, e.z, .12, fl)
-        pad(Vector((-.9, 0, -.2)), -.18, 1.05, 2); pad(Vector((1.2, .2, -.2)), .28, .92, 2)
+        pad(Vector((-.75, 0, -.2)), -.05, 1.0, 2); pad(Vector((1.05, .2, -.2)), .10, .82, 1)
     pebbles(rng, 7, 1.3, pbr('s', (.25, .12, .05), (.45, .24, .1), (.6, .36, .18), 1, .9, .4))
 def bones(v, rng):
     m = pbr('bone', (.30, .22, .13), (.60, .50, .34), (.80, .72, .56), 1.7, .65, .35, edge=(.88, .82, .68), ao=.8, grime=((.34, .20, .09), .7)); dk = metal('hole', (.02, .014, .01), 1, 0)
@@ -210,19 +211,18 @@ def bones(v, rng):
         bpy.context.view_layer.update(); [setattr(o, 'matrix_world', M @ o.matrix_world) for o in bpy.data.objects if o not in n0]
     if v == 0:
         for i in range(8):
-            x = -2.7 + i * .52; h = 2.5 * math.sin((i + 1.6) / 9.2 * math.pi) ** .8; lean = .18 - i * .05
+            x = -2.7 + i * .52; h = 2.5 * max(.05, math.sin((i + 1.6) / 9.4 * math.pi)) ** .8; lean = .18 - i * .05
             for q in (-1, 1):
                 if (i, q) in ((2, -1), (6, -1)): continue
                 limb([(x + lean * t * 2 + .05 * t, q * h * .52 * math.sin(t * 2.75 + .12), h * (1.04 - 1.0 * (t ** 1.7)) + .15) for t in np.linspace(.02, 1.0 if q > 0 else rng.uniform(.75, 1.0), 9)], np.linspace(.105, .055, 9), m, 7)
             stone(i, x, 0, h + .22, .22, .2, .24, m, 6, .05, sub=3); limb([(x, 0, h + .3), (x - .10, 0, h + .72)], [.09, .04], m, 6)
-        limb([(-3.0 + i * .5, 0, 2.5 * math.sin((i * .97 + 1.0) / 9.2 * math.pi) ** .8 + .2) for i in range(10)], [.12] * 10, m, 7); skull(2.25, -.35, .62, .62, 16)
+        limb([(-3.0 + i * .5, 0, 2.5 * max(0, math.sin((i * .92 + 1.0) / 9.4 * math.pi)) ** .8 + .2) for i in range(10)], [.12] * 10, m, 7); skull(2.25, -.35, .62, .62, 16)
     else: skull(-.7, 0, 1.0, 1.25, 14); limb([(-2.9, -.5, .12), (-2.2, -.6, .22), (-1.3, -.7, .12)], [.15, .08, .16], m); limb([(2.3, -.5, .1), (2.8, -.6, .5), (2.9, -.6, 1.2)], [.12, .09, .03], m)
     pebbles(rng, 8, 2, pbr('s', (.25, .12, .05), (.45, .24, .1), (.6, .36, .18), 1, .9, .4))
 def deadtree(v, rng):
     m = pbr('char', (.016, .013, .012), (.050, .040, .036), (.135, .110, .098), 1.5, .85, .9, streak=.5, edge=(.20, .165, .145)); a = (.12, -.22, .05)[v]
-    tips = []; grow(rng, Vector((-a * 3, 0, -.3)), Vector((a, 0, 1)), (.40, .36, .44)[v], (2.7, 3.0, 2.2)[v], m, (4, 4, 3)[v], tips, .85, .10, .20, (2, 4))
+    tips = []; grow(rng, Vector((-a * 3, 0, -.3)), Vector((a, 0, 1)), (.40, .36, .44)[v], (2.7, 2.5, 2.4)[v], m, (4, 4, 4)[v], tips, .85, .10, .20, (2, 4))
     for i in range(5): q = i * 1.3; limb([(-a * 3, 0, .55), (-a * 3 + math.cos(q) * .5, math.sin(q) * .4 - .1, .12), (-a * 3 + math.cos(q) * 1.0, math.sin(q) * .7 - .1, -.25)], [.24, .14, .05], m, 7)
-    if v == 2: limb([(.2, 0, 4.2), (.35, 0, 5.0), (.2, 0, 5.6)], [.26, .2, .02], m)
 def lamp(v, rng):
     r = steel((.12, .14, .14)); c = concrete(); a = (.16, 0)[v]; box(-.6, 0, .18, 1.0, .9, .5, c, .06); cyl((-.6, 0, .4), (-.6 + a * .1, 0, 1.1), .20, r)
     P = [(-.6, 0, .9), (-.5 + a, 0, 3), (-.42 + a * 3, 0, 5.4), (-.2 + a * 5, 0, 7.2), (.5 + a * 6, 0, 8.1 - v * -.1), (1.5 + a * 5, 0, 8.15 - (1 - v) * .5)]; limb(P, [.13, .12, .11, .10, .085, .075], r, 12, rough=.01); e = P[-1]; hd = [box(e[0] + .45, 0, e[2], 1.25, .42, .20, r, .06, (0, (24, 3)[v], 0))]
@@ -257,6 +257,9 @@ def wreck(v, rng):
     [cyl((x1 - .05, y, 1.15), (x1 + .04, y, 1.15), .19, glass('gl', (.10, .09, .08)), bevel=.03) for y in (-.95, .95)]; box(x1 + .05, 0, .72, .16, 2.6, .24, st, .05); box(x0 - .05, 0, .75, .16, 2.6, .24, st, .05); [box(-1.7 + i * .55, -1.41, rng.uniform(.8, 1.3), .10, .06, .10, dk, .04) for i in range(4)]
     if v == 0: torus((3.35, -1.75, .16), (.15, .25, 1), .40, .19, ty)
     pebbles(rng, 8, 2.8, concrete(), (.06, .16), (-1.9, -1.5))
+def bricks():
+    m, k = new_mat('bricks'); g = k('ShaderNodeNewGeometry'); q = k('ShaderNodeSeparateXYZ', {0: (g, 0)}); P = k('ShaderNodeCombineXYZ', {0: (q, 0), 1: (q, 2)}); n = k('ShaderNodeTexNoise', {'Vector': (g, 0), 'Scale': 1.4, 'Detail': 7.0}); b = k('ShaderNodeTexBrick', {'Vector': P, 'Color1': (.34, .10, .05, 1), 'Color2': (.20, .058, .034, 1), 'Mortar': (.36, .32, .28, 1), 'Scale': 1.0, 'Mortar Size': .028, 'Brick Width': .56, 'Row Height': .25})
+    c = k.mix(k.math('MULTIPLY', k.ramp(n, (.42, 1.0), (.62, 0.0)), .7), b, (.055, .035, .03)); finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': (c, 2), 'Roughness': .9, 'Normal': k('ShaderNodeBump', {'Strength': .8, 'Distance': .05, 'Height': k.math('SUBTRACT', 1.0, (b, 1))})})); return m
 def rubble(v, rng):
     c = concrete(); r = rust(); br = pbr('brick', (.12, .035, .020), (.28, .085, .045), (.42, .17, .10), 1.6, .9, .5, edge=(.50, .28, .20)); bar = lambda p, d, l: limb([p, Vector(p) + Vector(d) * l * .5, Vector(p) + Vector(d) * l * .8 + Vector((d[0] * .2, 0, .02)), Vector(p) + Vector(d) * l + Vector((rng.normal() * .22, 0, -.12))], [.045] * 4, r, 6, rough=0)
     def slab(x, y, z, sx, sy, sz, rot, m=c):  # a broken plate with a chewed edge
@@ -266,8 +269,7 @@ def rubble(v, rng):
     if v == 0:
         slab(-1.1, .1, .95, 3.0, 1.6, .36, (4, -34, 5)); slab(1.0, .2, .8, 2.9, 1.5, .34, (-6, 27, -8)); slab(.1, -.5, .45, 1.7, .9, .4, (14, 8, 25)); slab(.2, .5, 1.9, .5, .5, 1.9, (4, -9, 10)); [bar((x, -.1, z), d, l) for x, z, d, l in ((.1, 2.7, (-.1, 0, 1), 1.0), (.35, 2.7, (.3, 0, .95), .8), (-2.2, 1.7, (-.75, 0, .6), .9), (-2.2, 1.6, (-.95, 0, .25), .8), (2.2, 1.5, (.8, 0, .5), .9))]
     if v == 1:
-        w = [(-3.0, 0), (-3.0, 4.1), (-2.3, 4.3), (-1.9, 3.6), (-1.3, 3.75), (-.9, 3.0), (-.2, 2.9), (.1, 2.1), (.9, 1.9), (1.2, 1.1), (2.0, .9), (2.3, 0)]; prism('wall', w, .0, .38, br, .04); prism('coat', [(-3.05, 0), (-3.05, 2.6), (-2.5, 2.9), (-2.0, 2.2), (-1.0, 2.3), (-.4, 1.3), (.6, 1.2), (1.1, .5), (1.6, .3), (1.8, 0)], -.10, .02, c, .03)
-        for z in np.arange(.18, 4, .21): box(-.6, -.004, z, 6.2, .012, .03, metal('mortar', (.30, .27, .24), .95, 0), 0) if z < .9 else None
+        w = [(-3.0, 0), (-3.0, 4.1), (-2.3, 4.3), (-1.9, 3.6), (-1.3, 3.75), (-.9, 3.0), (-.2, 2.9), (.1, 2.1), (.9, 1.9), (1.2, 1.1), (2.0, .9), (2.3, 0)]; prism('wall', w, .0, .38, bricks(), .04); prism('coat', [(-3.05, 0), (-3.05, 2.6), (-2.5, 2.9), (-2.0, 2.2), (-1.0, 2.3), (-.4, 1.3), (.6, 1.2), (1.1, .5), (1.6, .3), (1.8, 0)], -.10, .02, c, .03)
         box(-1.65, -.06, 1.55, 1.0, .25, 1.15, metal('hole', (.02, .02, .022), 1, 0), .01); box(-1.65, -.14, .93, 1.25, .28, .13, c, .02); [bar((x, .2, z), (.35, 0, .9), .9) for x, z in ((-1.1, 3.4), (.0, 2.5), (1.0, 1.5))]; slab(2.0, -.4, .35, 1.8, .9, .3, (10, 18, 12)); slab(-.4, -.8, .3, 1.2, .7, .35, (8, -12, -20))
     if v == 2:
         o = cyl((-1.6, 0, .2), (.9, .1, 3.2), .52, c, n=28, bevel=.06); [bar((.9 + .3 * math.cos(a), .1 + .3 * math.sin(a), 3.2), (.62 + .2 * math.cos(a), 0, .75), 1.0) for a in (0, 1.6, 3.1, 4.7)]; cyl((1.9, -.2, .42), (3.4, .2, .5), .52, c, n=28, bevel=.06); slab(-.2, .4, .6, 2.6, 1.4, .36, (3, 12, 6)); slab(-2.6, -.2, .4, 1.5, 1.0, .5, (12, -22, 12))
@@ -363,7 +365,7 @@ def plates(rng, X, Y, n, ay, warp):
 
 
 def liquid(kind):
-    rng = np.random.default_rng(LIQUIDS.index(kind) + 11); x = np.linspace(-SW / 2, SW / 2, 1537); t = np.linspace(0, 1, 230); y = -2 + 62 * t; X, Y = np.meshgrid(x, y); far = 1 + 1.7 * t[:, None]  # ripples get finer with distance
+    rng = np.random.default_rng(LIQUIDS.index(kind) + 11); x = np.linspace(-SW / 2, SW / 2, 1537); t = np.linspace(0, 1, 230); y = -8 + 46 * t; X, Y = np.meshgrid(x, y); far = 1 + 1.7 * t[:, None]  # ripples get finer with distance
     Yf = Y * (1 + .8 * t[:, None]); W1 = (flow(rng, X, Yf, 9, .10, 4) - .5, flow(rng, X, Yf, 9, .10, 4) - .5); hot = np.zeros_like(X); tone = np.zeros_like(X)
     if kind in ('water', 'icewater', 'toxic', 'void'):
         U = X + W1[0] * 9; r = flow(rng, U, Yf, 17, .20, 6, .52, True); H = (r ** 2.2 * 1.05 + flow(rng, X, Yf, 7, .07, 3) * .9) / far ** .5
@@ -372,27 +374,27 @@ def liquid(kind):
         if kind == 'icewater':
             e, i = plates(rng, X, Yf, 26, .26, (W1[0] * 1.1, W1[1] * 1.1)); k = np.clip((e - .13) * 14, 0, 1) * (i > .42); tone = k; H = H * .45 * (1 - k) + k * (.42 + (flow(rng, X, Yf, 40, .5, 4) - .5) * .28 + (i - .7) * .4)
     if kind == 'quicksand': U = X + W1[0] * 10; q = Yf * .26 + W1[1] * 3.2 + flow(rng, X, Yf, 5, .05, 3) * 3; k = q - np.floor(q); H = np.where(k < .72, k / .72, (1 - k) / .28) ** 1.3 * .75 / far ** .4 + flow(rng, X, Yf, 6, .06, 4) * 1.6 + flow(rng, X, Yf, 90, 1.2, 3) * .10; tone = k
-    if kind == 'lava': e, i = plates(rng, X, Yf, 19, .19, (W1[0] * 2.0, W1[1] * 2.0)); e2, _ = plates(rng, X, Yf, 52, .55, (W1[0] * 3, W1[1] * 3)); k = np.clip((e - .07) * 5, 0, 1); cr = np.clip(1 - e2 * 9, 0, 1) * .42; hot = np.clip(1 - k + cr * k * (i > .35) + (i > .86) * .75, 0, 1); H = k * (.38 + i * .3) * (i <= .86) + flow(rng, X, Yf, 60, .8, 4) * .30 * k + flow(rng, X, Yf, 7, .08, 3) * .8; tone = i
-    H[0] -= 0; C = {'water': ((.010, .060, .085), (.035, .20, .235)), 'icewater': ((.006, .055, .10), (.03, .20, .29)), 'toxic': ((.030, .050, .008), (.15, .22, .025)), 'void': ((.004, .006, .020), (.012, .022, .07)), 'quicksand': ((.30, .155, .055), (.58, .36, .155)), 'lava': ((.012, .009, .009), (.075, .050, .045))}[kind]
+    if kind == 'lava': e, i = plates(rng, X, Yf, 19, .19, (W1[0] * 2.0, W1[1] * 2.0)); e2, _ = plates(rng, X, Yf, 52, .55, (W1[0] * 3, W1[1] * 3)); k = np.clip((e - .03) * 6.5, 0, 1); cr = np.clip(1 - e2 * 9, 0, 1) * .42; hot = np.clip((1 - k) * .92 + cr * k * (i > .5) + (i > .9) * .6, 0, 1); H = k * (.38 + i * .3) * (i <= .86) + flow(rng, X, Yf, 60, .8, 4) * .30 * k + flow(rng, X, Yf, 7, .08, 3) * .8; tone = i
+    C = {'water': ((.010, .060, .085), (.035, .20, .235)), 'icewater': ((.006, .055, .10), (.03, .20, .29)), 'toxic': ((.018, .040, .006), (.16, .27, .022)), 'void': ((.004, .006, .020), (.012, .022, .07)), 'quicksand': ((.30, .155, .055), (.58, .36, .155)), 'lava': ((.012, .009, .009), (.075, .050, .045))}[kind]
     m, k = new_mat(kind); g = k('ShaderNodeNewGeometry'); A = k('ShaderNodeAttribute', attribute_name='tone'); B = k('ShaderNodeAttribute', attribute_name='hot'); h = k('ShaderNodeAttribute', attribute_name='h'); n = k('ShaderNodeTexNoise', {'Vector': (g, 0), 'Scale': 1.3, 'Detail': 6.0}); c = k.mix(k.ramp((h, 2), (.25, 0.0), (.85, 1.0)), *C); rough = .10; kw = {}
     if kind == 'icewater': c = k.mix((A, 2), c, k.mix(k.ramp(n, (.35, 0.0), (.6, 1.0)), (.55, .74, .88), (.90, .95, 1))); rough = k('ShaderNodeMapRange', {0: (A, 2), 3: .08, 4: .65})
-    if kind == 'toxic': c = k.mix((A, 2), c, k.mix(k.ramp(n, (.4, 0.0), (.6, 1.0)), (.20, .24, .05), (.50, .55, .20))); rough = k('ShaderNodeMapRange', {0: (A, 2), 3: .12, 4: .7}); kw = {'Emission Color': (.35, .55, .04, 1), 'Emission Strength': k.math('MULTIPLY', (h, 2), .10)}
+    if kind == 'toxic': c = k.mix((A, 2), c, k.mix(k.ramp(n, (.4, 0.0), (.6, 1.0)), (.24, .30, .05), (.62, .68, .26))); rough = k('ShaderNodeMapRange', {0: (A, 2), 3: .12, 4: .7}); kw = {'Emission Color': (.35, .55, .04, 1), 'Emission Strength': k.math('MULTIPLY', (h, 2), .10)}
     if kind == 'void': kw = {'Emission Color': (.10, .28, 1, 1), 'Emission Strength': k.math('MULTIPLY', (B, 2), 1.5)}; rough = .16
     if kind == 'quicksand': rough = .85; kw = {'Normal': k('ShaderNodeBump', {'Strength': .3, 'Distance': .1, 'Height': n})}
     if kind == 'lava': c = k.mix(k.ramp(n, (.4, 0.0), (.65, 1.0)), *C); rough = .7; kw = {'Emission Color': k.ramp(k.math('MULTIPLY', (B, 2), k('ShaderNodeMapRange', {0: n, 1: .3, 2: .7, 3: .75, 4: 1.1})), (.0, (0, 0, 0)), (.30, (.75, .03, .0)), (.65, (1, .16, .012)), (1.0, (1, .50, .10))), 'Emission Strength': 1.9}
     finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': (c, 2), 'Roughness': rough, 'Specular IOR Level': .6, **kw})); V = np.stack([X, Y, H * 1.15], -1).reshape(-1, 3); ny, nx = X.shape; i = np.arange(ny * nx).reshape(ny, nx); F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); o = raw('sea', V, F, m, dict(tone=tone, hot=hot, h=(H - H.min()) / np.ptp(H)))
     for d in (-1, 1): link(bpy.data.objects.new('sea', o.data)).location.x = d * SW
     sky = {'water': ((.75, .86, .95), (.20, .45, .85)), 'icewater': ((.45, .72, .95), (.05, .14, .42)), 'toxic': ((.95, .72, .45), (.30, .33, .38)), 'void': ((.12, .18, .45), (.01, .012, .03)), 'quicksand': ((1, .80, .52), (.45, .55, .75)), 'lava': ((.55, .16, .07), (.10, .035, .05))}[kind]
-    light(dict(water=4.2, icewater=3.0, toxic=3.0, void=2.4, quicksand=4.4, lava=1.6)[kind], 1); w = bpy.context.scene.world.node_tree; q = Nodes(w); r = [a for a in w.nodes if a.bl_idname == 'ShaderNodeValToRGB'][0]; e = r.color_ramp.elements; e[2].color = (*sky[0], 1); e[2].position = .505; e[3].color = (*sky[1], 1); e[3].position = .75
+    light(dict(water=4.2, icewater=3.0, toxic=3.0, void=2.4, quicksand=4.4, lava=1.6)[kind], 1); w = bpy.context.scene.world.node_tree; q = Nodes(w); r = [a for a in w.nodes if a.bl_idname == 'ShaderNodeValToRGB'][0]; e = r.color_ramp.elements; e[0].color = e[1].color = (*[a * .55 for a in sky[0]], 1); e[2].color = (*sky[0], 1); e[2].position = .505; e[3].color = (*sky[1], 1); e[3].position = .75
 
 
-def frame(w, h, share, pitch=8): camera(0, h / 20 - .12, w / 10, h / 10, 40 * share, 0, pitch)
+def frame(w, h, share, pitch=8): camera(0, h / 20 - .12, w / 10, h / 10, 10 * PX * share, 0, pitch)
 if __name__ == '__main__':
     OUT, WHAT = sys.argv[1], sys.argv[2]; SHARE = float(sys.argv[3]) if len(sys.argv) > 3 else 1; SAMPLES = int(sys.argv[4]) if len(sys.argv) > 4 else 40; os.makedirs(OUT, exist_ok=True)
     want = [a for a in WHAT.split(',')]
     for name, (w, h, n) in SIZES.items():
         for v in range(n):
             if not ('all' in want or name in want or f'{name}-{v}' in want): continue
-            reset(SAMPLES); random.seed(v * 7 + 3); light(*((5.4, .40, (1, .96, .90)) if name in ('dome', 'dish', 'pod', 'moonrock') else (4.6, .85))); rng = np.random.default_rng(v * 13 + sum(map(ord, name))); globals()[name](v, rng); frame(w, h, SHARE); shot(f'{OUT}/prop-{name}-{v}.png'); print('done', name, v, flush=True)
+            reset(SAMPLES); random.seed(v * 7 + 3); light(*((5.4, .40, (1, .96, .90)) if name in ('dome', 'dish', 'pod', 'moonrock') else (4.6, .85))); rng = np.random.default_rng(v * 13 + sum(map(ord, name))); globals()[name](v, rng); frame(w, h, SHARE); os.environ.get('DRY') or shot(f'{OUT}/prop-{name}-{v}.png'); print('done', name, v, flush=True)
     for name in LIQUIDS:
-        if 'liquid' in want or name in want: reset(SAMPLES); liquid(name); camera(0, 4.6, SW, 12.8, 20 * SHARE, 0, 14); shot(f'{OUT}/prop-{name}-0.png'); print('done', name, flush=True)
+        if 'liquid' in want or name in want: reset(SAMPLES); liquid(name); camera(0, 4.6, SW, 12.8, 10 * SEA_PX * SHARE, 0, 14); os.environ.get('DRY') or shot(f'{OUT}/prop-{name}-0.png'); print('done', name, flush=True)

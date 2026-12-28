@@ -14,7 +14,7 @@ function fetchArt(n: string) {
 async function loadAll(names: string[], onProgress?: (part: number) => void) { let done = 0; await Promise.all(names.map((n) => fetchArt(n).then(() => onProgress?.(++done / names.length)))); }
 const names = (re: RegExp) => Object.keys(urls).filter((n) => re.test(n)), there = (list: string[]) => list.filter((n) => n in urls);
 /** What the first screen needs. Scenery, large portraits and explosions follow when something asks for them. */
-export const loadArt = (onProgress: (part: number) => void) => loadAll(names(/^(tank|shell|gear|icon|key)-/), onProgress);
+export const loadArt = (onProgress: (part: number) => void) => loadAll(names(/^(tank|shell|gear|icon)-/), onProgress);
 /** Any other pictures by name, for example the large portrait of one tank. */
 export const loadNamed = (...list: string[]) => loadAll(there(list));
 const lands = (map: MapId) => there([`sky-${map}`, ...[1, 2, 3].map((i) => `land-${map}-${i}`)]);
