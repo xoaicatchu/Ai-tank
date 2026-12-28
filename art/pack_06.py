@@ -1,6 +1,7 @@
 """Shared tools of scene_volcano.py and scene_moon.py: seamless noise, erosion, cloud light, colour grade, composite and webp files.
-Usage: python pack_06.py RAW DEST          raw renders (npy, linear light) -> webp
-       python pack_06.py RAW DEST look     also puts the layers together like the game does (RAW/look-<MAP>.png)
+Usage: python pack_06.py RAW DEST [MAP] [look]   raw renders (npy, linear light) -> painted, crisp webp; look: also RAW/r2/look-<MAP>.png
+The renders are only the under-drawing. `paint` turns them into a 2D picture at final size: flat, clean-edged patches of colour,
+clear light and shade planes, hard silhouettes with a darker contour. Clouds, sea, stars and lava light are drawn here directly.
 The heavy loops are small C functions, built with the system compiler on first use."""
 import ctypes, hashlib, os, subprocess, sys, tempfile
 import numpy as np
@@ -70,6 +71,33 @@ void cloud(int nx,int ny,int nz,F s,F*g,F*P,int w,int h,F*out){
     F a=1-expf(-d*P[3]*P[23]);F up=P[26]>0?0:0;(void)up;F hh=y/h;for(int e=0;e<3;e++){F col=P[7+e]*li*pw+(P[10+e]*(1-hh)+P[13+e]*hh)*am+P[20+e]*gl;for(int f=0;f<(int)P[25];f++){const F*Q=P+28+f*7;F r=(Q[0]-x)*(Q[0]-x)+(Q[1]-y)*(Q[1]-y)+(Q[2]-z)*(Q[2]-z);col+=Q[4+e]*Q[3]*Q[3]/(r+Q[3]*Q[3]*.3f)*expf(-sqrtf(r)/Q[3]*.9f);}c[e]+=tr*a*col;}tr*=1-a;}z+=P[23];}
   F*o=out+((long)j*w+i)*4;o[0]=c[0];o[1]=c[1];o[2]=c[2];o[3]=1-tr;}
  free(T);}
+/* ---- painter's finish. a: h*w*4 floats 0..1, straight alpha; wx: repeats in x */
+static inline int cl(int v,int n){return v<0?0:v>=n?n-1:v;}
+/* every pixel takes the mean of the calmest of eight wedges around it: grain goes, edges stay hard */
+void wedge(int h,int w,const F*a,F*o,F r,F q,int wx){int R=(int)ceilf(r);
+#pragma omp parallel for schedule(dynamic,8)
+ for(int y=0;y<h;y++)for(int x=0;x<w;x++){F S[8][5];F V[8];memset(S,0,sizeof S);memset(V,0,sizeof V);const F*c=a+((long)y*w+x)*4;o[((long)y*w+x)*4+3]=c[3];if(c[3]<=0){for(int k=0;k<3;k++)o[((long)y*w+x)*4+k]=c[k];continue;}
+  for(int j=-R;j<=R;j++)for(int i=-R;i<=R;i++){F d=i*i+j*j;if(d>r*r+.3f)continue;const F*p=a+((long)cl(y+j,h)*w+(wx?wr(x+i,w):cl(x+i,w)))*4;F g=expf(-d/(r*r)*1.4f)*(p[3]+1e-4f),l=p[0]*.3f+p[1]*.55f+p[2]*.15f;
+   int s=d<.5f?-1:((int)floorf((atan2f(j,i)+3.1416f)/.7854f))&7;for(int e=(s<0?0:s);e<=(s<0?7:s);e++){S[e][0]+=p[0]*g;S[e][1]+=p[1]*g;S[e][2]+=p[2]*g;S[e][3]+=g;S[e][4]+=l*g;V[e]+=l*l*g;}}
+  F t=0,m[3]={0,0,0};for(int e=0;e<8;e++){F g=S[e][3];if(g<1e-5f)continue;F v=V[e]/g-(S[e][4]/g)*(S[e][4]/g);if(v<0)v=0;F k=1/(1+powf(v*2200,q));k+=1e-9f;for(int b=0;b<3;b++)m[b]+=S[e][b]/g*k;t+=k;}
+  for(int b=0;b<3;b++)o[((long)y*w+x)*4+b]=m[b]/t;}}
+/* shock filter: pushes every soft ramp towards a step, so enlarged edges become drawn edges */
+void shock(int h,int w,F*a,int n,F amt,int wx){F*t=malloc((long)h*w*16);F*L=malloc((long)h*w*4);for(int it=0;it<n;it++){
+#pragma omp parallel for
+ for(long i=0;i<(long)h*w;i++)L[i]=a[i*4]*.3f+a[i*4+1]*.55f+a[i*4+2]*.15f;
+ memcpy(t,a,(long)h*w*16);
+#pragma omp parallel for schedule(static)
+ for(int y=1;y<h-1;y++)for(int x=0;x<w;x++){int l=wx?wr(x-1,w):cl(x-1,w),r=wx?wr(x+1,w):cl(x+1,w);long q=(long)y*w;const F*u=L+q-w,*m=L+q,*d=L+q+w;
+  F lap=(u[l]+u[r]+d[l]+d[r])*.0625f*2+(u[x]+d[x]+m[l]+m[r])*.125f-m[x]*1.f;F s=lap*40;if(s>1)s=1;if(s<-1)s=-1;s*=amt;
+  long N[4]={q+l,q+r,q-w+x,q+w+x};for(int k=0;k<4;k++){F c=t[(q+x)*4+k],A=t[N[0]*4+k]-c,B=t[N[1]*4+k]-c,C=t[N[2]*4+k]-c,D=t[N[3]*4+k]-c;
+   F hi=fmaxf(fmaxf(A,B),fmaxf(fmaxf(C,D),0)),lo=fminf(fminf(A,B),fminf(fminf(C,D),0));a[(q+x)*4+k]=c+(s>0?s*lo:-s*hi);}}}
+ free(t);free(L);}
+/* billows: spheres x,y,z,r + parent centre x,y,r. The nearest one wins; o = small normal(3), big normal(3), height, depth inside */
+void billow(int h,int w,int n,const F*p,F*o,const F*wxp,const F*wyp){
+#pragma omp parallel for schedule(dynamic,8)
+ for(int y=0;y<h;y++){F*q=o+(long)y*w*8;for(int x=0;x<w;x++){q[x*8+6]=-1e9f;q[x*8+7]=-1e9f;}for(int k=0;k<n;k++){const F*s=p+k*7;if(fabsf(y-s[1])>s[3]+26)continue;int a=fmaxf(0,s[0]-s[3]-26),b=fminf(w-1,s[0]+s[3]+26);
+  for(int x=a;x<=b;x++){F X=x+wxp[(long)y*w+x]-s[0],Y=y+wyp[(long)y*w+x]-s[1],d=X*X+Y*Y,in=s[3]-sqrtf(d);F*e=q+x*8;if(in>e[7])e[7]=in;if(in<0)continue;F z=sqrtf(s[3]*s[3]-d),H=s[2]+z;if(H<=e[6])continue;e[6]=H;e[0]=X/s[3];e[1]=Y/s[3];e[2]=z/s[3];
+   F U=(x+wxp[(long)y*w+x]*.6f-s[4])/s[6],Vv=(y+wyp[(long)y*w+x]*.6f-s[5])/s[6],g=U*U+Vv*Vv;F f=g>.96f?sqrtf(.96f/g):1;U*=f;Vv*=f;e[3]=U;e[4]=Vv;e[5]=sqrtf(1-U*U-Vv*Vv);}}}}
 '''
 _lib = None
 
@@ -150,38 +178,115 @@ def out8(a, exposure=1.0, glow=None):
     return (np.concatenate([np.clip(rgb, 0, 1), al2], -1) * 255 + .5).astype(np.uint8)
 
 
+# ---------------------------------------------------------------- the painter's finish (display values 0..1, straight alpha)
+def smooth(x, a, b): t = np.clip((np.asarray(x, np.float32) - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+def rgb(s): return np.array([int(s[i:i + 2], 16) / 255 for i in (1, 3, 5)], np.float32)
+def lum(a): return a[..., 0] * .3 + a[..., 1] * .55 + a[..., 2] * .15
+
+
+def ramp(v, *stops):
+    """Colour along 0..1 through (place, '#hex') stops."""
+    return np.stack([np.interp(v, [a for a, _ in stops], [rgb(b)[i] for _, b in stops]) for i in range(3)], -1).astype(np.float32)
+
+
+def steps(v, n, soft=.18, jitter=0):
+    """A smooth ramp becomes n tones with narrow passages between them: the planes of a painted form."""
+    q = np.clip(v + jitter, 0, 1) * n; f = np.floor(q); return np.clip((f + smooth(q - f, .5 - soft, .5 + soft)) / n, 0, 1)
+
+
+def enlarge(a, w, h):
+    """Premultiplied resampling, back to straight alpha."""
+    from PIL import Image
+    al = np.clip(a[..., 3], 0, 1); g = lambda c: np.asarray(Image.fromarray(np.ascontiguousarray(c, np.float32), 'F').resize((w, h), Image.LANCZOS))
+    A = np.clip(g(al), 0, 1); return np.stack([np.clip(g(a[..., i] * al) / np.maximum(A, 1e-3), 0, 1) for i in range(3)] + [A], -1).astype(np.float32)
+
+
+def local(a, s, k, wrap=True):
+    """Local contrast: how far each patch stands off its surroundings, without halos at the silhouette."""
+    A = a[..., 3:]; m = np.concatenate([a[..., :3] * A, A], -1); b = blur(m, s, wrap); b = b[..., :3] / np.maximum(b[..., 3:], 1e-3); d = lum(a) - lum(b); o = a.copy()
+    o[..., :3] = np.clip(a[..., :3] + (np.tanh(d * 5) / 5 * k)[..., None] * (.35 + .65 * a[..., :3] / np.maximum(lum(a)[..., None], .06)), 0, 1); return o
+
+
+def paint(a, r=3.2, big=1.1, small=.9, hard=4, tones=0, wrap=True, contour=.55):
+    """Straight RGBA at final size -> flat clean patches, hard edges, clear planes, a darker line of the own colour along the silhouette."""
+    h, w = a.shape[:2]; a = f32(a).copy(); a[..., 3] = smooth(a[..., 3], .22, .78); a = local(a, 26, big, wrap); a = f32(local(a, 5, small, wrap)); o = np.empty_like(a); lib().wedge(h, w, _p(a), _p(o), _f(r), _f(4.0), int(wrap))
+    if tones: l = lum(o); o[..., :3] *= (np.maximum(steps(l, tones, .24), .01) / np.maximum(l, .01) * .55 + .45)[..., None].clip(.5, 1.7)
+    o = f32(o); al = o[..., 3].copy(); lib().shock(h, w, _p(o), hard, _f(.55), int(wrap)); o[..., 3] = al; o = local(o, 1.3, 1.0, wrap)
+    if contour: e = np.clip(blur(al[..., None], 1.5, wrap)[..., 0], 0, 1); o[..., :3] *= (1 - contour * smooth(1 - e, .06, .42) * (al > 0))[..., None]
+    return np.clip(o, 0, 1)
+
+
+def over(d, s, x=0, y=0, wrap=True):
+    """Lay straight-alpha s over d at x, y."""
+    H, W = d.shape[:2]; y0, y1 = max(0, y), min(H, y + s.shape[0]); s = s[y0 - y:y1 - y]; ix = np.arange(x, x + s.shape[1])
+    if wrap: ix %= W
+    else: k = (ix >= 0) & (ix < W); s = s[:, k]; ix = ix[k]
+    t = d[y0:y1][:, ix]; A = s[..., 3:]; B = t[..., 3:] * (1 - A); al = A + B; d[y0:y1, ix] = np.concatenate([(s[..., :3] * A + t[..., :3] * B) / np.maximum(al, 1e-4), al], -1); return d
+
+
+def billows(puffs, w, h, seed, light, tones, glow=None, rough=1.0, planes=6, ss=2, low=None):
+    """Clouds as an illustrator paints them: heaped round forms, each with a lit side, a half tone and a cool shadow, and a clean torn edge.
+    puffs: x, y, z, r, parent x, y, r. light: direction towards the light (x, y, z; y down, z to the viewer). glow: x, y, size, colour of a fire below."""
+    from PIL import Image
+    W, H = w * ss, h * ss; p = f32(puffs).copy(); p[:, :7] *= ss; Y, X = np.mgrid[0:H, 0:W].astype(np.float32) / ss; n1 = lambda s, k: fbm(X / s, Y / s, k, octv=5, gain=.55, seed=seed + k)
+    dx, dy = ((n1(46, 1) * 26 + n1(9, 3) * 5) * rough * ss, (n1(46, 2) * 26 + n1(9, 4) * 5) * rough * ss); o = np.empty((H, W, 8), np.float32); lib().billow(H, W, len(p), _p(p), _p(o), _p(f32(dx)), _p(f32(dy)))
+    L = np.array(light, np.float32); L /= np.linalg.norm(L); a = o[..., 0] * L[0] + o[..., 1] * L[1] + o[..., 2] * L[2]; b = o[..., 3] * L[0] + o[..., 4] * L[1] + o[..., 5] * L[2]; g = n1(60, 6)
+    v = np.clip(.50 + .30 * a + .34 * b + g * .22 - .10 * (1 - o[..., 2]) ** 2, 0, 1); v = steps(v, planes, .30, n1(5, 7) * .05); c = ramp(v, *tones); al = np.clip(o[..., 7] / ss * 1.2 + .5, 0, 1)
+    if low is not None: c = c * (1 - low[1] * smooth(Y, *low[2:]))[..., None] + rgb(low[0]) * (low[1] * smooth(Y, *low[2:]))[..., None]
+    if glow is not None: gx, gy, gs, gc, ga = glow; d = np.hypot(X - gx, (Y - gy)); f = np.clip(.55 + .6 * (o[..., 0] * (gx - X) + o[..., 1] * (gy - Y)) / (d + 1) + .15 * o[..., 2], 0, 1); f = steps(np.clip(f * np.exp(-(d / gs) ** 1.4) * 1.5, 0, 1), planes, .3); c = c * (1 - (f * ga)[..., None] * .75) + rgb(gc) * (f * ga)[..., None]
+    q = np.concatenate([np.clip(c, 0, 1), al[..., None]], -1); q[..., :3] *= q[..., 3:]; q = q.reshape(h, ss, w, ss, 4).mean((1, 3)); q[..., :3] /= np.maximum(q[..., 3:], 1e-4); return q
+
+
+def heap(r, seeds, n=(9, 8), k=(.52, .46), up=.55, flat=None):
+    """Grow round puffs on puffs. seeds: x, y, z, r. up: how much they like to sit on the upper side."""
+    out = [[x, y, z, q, x, y, q * 1.5] for x, y, z, q in seeds]; lv = [list(s) for s in seeds]
+    for m, f in zip(n, k):
+        nx = []
+        for x, y, z, q in lv:
+            for _ in range(m):
+                t = r.uniform(0, 2 * np.pi); d = q * r.uniform(.55, 1.0); a, b = x + np.cos(t) * d, y + np.sin(t) * d * .92 - q * .15 * up
+                if flat is not None and b > flat + q * .1: continue
+                e = q * f * r.uniform(.55, 1.15); nx.append([a, b, z + r.uniform(.1, .75) * q, e]); out.append([a, b, nx[-1][2], e, x, y, q * 1.25])
+        lv = nx
+    return np.array(out, np.float32)
+
+
+def load(raw, n):
+    """A raw render as display values with straight alpha."""
+    a = np.load(f'{raw}/{n}.npy').astype(np.float32); al = np.clip(a[..., 3:], 0, 1); return np.concatenate([film(a[..., :3] / np.maximum(al, 1e-3)), al], -1).astype(np.float32)
+
+
 # ---------------------------------------------------------------- composite and files
 RANGES = [(.86, .62), (.96, .56), (1.06, .48)]
+# picture sizes: at least one pixel per device pixel on an upright 3x phone
+SKY = (2560, 1600); LANDS = {'1': (3072, 1120), '2': (3072, 1000), '3': (3072, 880)}
 
 
-def look(sky, lands, fore, path, W=1366, H=768, off=(0, 0, 0), ground=True, tank=None):
-    """The battle view at rest: same placing as backdrop.ts, with a plain dark ground where the terrain would be."""
-    from PIL import Image, ImageDraw
-    s = max(W / sky.width, H / sky.height) * 1.02; k = sky.resize((round(sky.width * s), round(sky.height * s)), Image.LANCZOS); V = Image.new('RGBA', (W, H)); V.paste(k.convert('RGBA'), ((W - k.width) // 2, (H - k.height) // 2))
-    for (b, t), im, o in zip(RANGES, lands, off):
-        if im is None: continue
-        h = round(H * t); w = round(im.width * h / im.height); im = im.resize((w, h), Image.LANCZOS); x = (W // 2 - w // 2 + int(o * w)) % w - w
-        while x < W: V.alpha_composite(im, (max(x, 0), round(H * b - H * t + H * .06)), (max(-x, 0), 0)); x += w
-    if ground:
-        x = np.linspace(0, 1, W); y = H * (.60 + .05 * np.sin(x * 7 + 1) + .03 * np.sin(x * 17)); g = Image.new('RGBA', (W, H)); ImageDraw.Draw(g).polygon([(0, H), *zip(range(W), y), (W, H)], fill=ground if isinstance(ground, tuple) else (52, 38, 36, 255)); V.alpha_composite(g)
-        if tank and os.path.exists(tank): t = Image.open(tank).convert('RGBA'); t = t.resize((90, round(90 * t.height / t.width))); [V.alpha_composite(t, (int(W * q), int(y[int(W * q) + 45]) - t.height + 4)) for q in (.17, .80)]
-    if fore is not None: h = round(H * .30); w = round(fore.width * h / fore.height); f = fore.resize((w, h), Image.LANCZOS); [V.alpha_composite(f, (x, H - h)) for x in range(0, W, w)]
-    V.convert('RGB').save(path)
-
-
-def pack(raw, dest, show=False):
+def img(a):
     from PIL import Image
-    tot = {}
-    for m in ('VOLCANO_ISLAND', 'MOON_BASE'):
-        ims = {}
-        for n, q in ((f'sky-{m}', 82 if m[0] == 'V' else 76), (f'land-{m}-1', 78 if m[0] == 'V' else 72), (f'land-{m}-2', 74), (f'land-{m}-3', 70), (f'fore-{m}', 40)):
-            f = f'{raw}/{n}.png'
-            if not os.path.exists(f): continue
-            im = Image.open(f); ims[n] = im; g = f'{dest}/{n}.webp'; im.save(g, quality=q, method=6, alpha_quality=80); tot[n] = os.path.getsize(g) // 1024
-        if show and f'sky-{m}' in ims:
-            L = [ims.get(f'land-{m}-{i}') for i in (1, 2, 3)]; gr = (58, 42, 38, 255) if m[0] == 'V' else (120, 120, 126, 255); t = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../apps/web/src/art/tank-TITAN-hull-b.webp')
-            look(ims[f'sky-{m}'], L, ims.get(f'fore-{m}'), f'{raw}/look-{m}.png', ground=gr); look(ims[f'sky-{m}'], L, None, f'{raw}/bare-{m}.png', ground=False); look(ims[f'sky-{m}'], L, None, f'{raw}/phone-{m}.png', 844, 390, (.3, .6, .2), gr)
-    print(tot, sum(v for k, v in tot.items() if 'VOLC' in k), sum(v for k, v in tot.items() if 'MOON' in k))
+    return Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
 
 
-if __name__ == '__main__': pack(sys.argv[1], sys.argv[2], 'look' in sys.argv)
+def look(sky, lands, W, H, U=None, line=None, off=0.0, lift=(0, 0, 0), sun=.5):
+    """The scenery as the battle places it: landscape by default, upright with U, line and lift."""
+    from PIL import Image
+    U = U or H; line = line or H * .58; T = line * 1.1 if lift[0] else H; s = max(W / sky.width, T / sky.height) * 1.06; k = sky.resize((round(sky.width * s), round(sky.height * s)), Image.LANCZOS); V = Image.new('RGBA', (W, H)); V.paste(k.convert('RGBA'), (round(min(0, max(W - k.width, W * (.7 if lift[0] else .5) - sun * k.width))), round((T - k.height) / 2)))
+    for (b, t), im, l in zip(RANGES, lands, lift):
+        h = round(U * t); w = round(im.width * h / im.height); im = im.resize((w, h), Image.LANCZOS); x = (W // 2 - w // 2 + round(off * w)) % w - w; y = round(line + U * (b + .06 - .58 - l) - h)
+        while x < W: V.alpha_composite(im, (max(x, 0), max(0, y)), (max(-x, 0), max(0, -y))); x += w
+    return V.convert('RGB')
+
+
+def pack(raw, dest, only='', show=False):
+    from PIL import Image
+    import importlib
+    for m, mod in (('VOLCANO_ISLAND', 'scene_volcano'), ('MOON_BASE', 'scene_moon')):
+        if only and only != m: continue
+        p = importlib.import_module(mod).picture(raw); ims = {k: img(v) for k, v in p.items()}; tot = {}
+        for k, im in ims.items(): n = f'sky-{m}' if k == 'sky' else f'land-{m}-{k}'; im.save(f'{dest}/{n}.webp', quality=88, method=6, alpha_quality=95); tot[n] = os.path.getsize(f'{dest}/{n}.webp') // 1024
+        L = [ims[k] for k in '123']; look(ims['sky'], L, 1600, 900).resize((960, 540), Image.LANCZOS).save(f'{dest}/map-{m}.webp', quality=88, method=6); tot['map'] = os.path.getsize(f'{dest}/map-{m}.webp') // 1024
+        if show: os.makedirs(f'{raw}/r2', exist_ok=True); look(ims['sky'], L, 1179, 1700, 1710, 1535, 0, (.30, .20, .15), .69).save(f'{raw}/r2/look-{m}.png'); look(ims['sky'], L, 1920, 1080).save(f'{raw}/r2/wide-{m}.png')
+        print(m, tot, sum(tot.values()), flush=True)
+
+
+if __name__ == '__main__': sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); pack(sys.argv[1], sys.argv[2], next((a for a in sys.argv[3:] if a.isupper()), ''), 'look' in sys.argv)
