@@ -120,7 +120,7 @@ def bank(w, h, top, seed=0., light=(-.80, -.52, -.30), warm=(.92, .66, .42), coo
     """Heaped clouds seen from the side. top(x) is their height in px above the lower edge."""
     A, B, C = tex(); v, u = np.mgrid[0:h, 0:w].astype(np.float32); y0 = h - v; D = h * .5; ld = np.array(light) / np.linalg.norm(light)
     def dens(x, y, z):
-        e = 1 - (y / np.maximum(top(x), 1)) - (z / D) ** 2 * .55; n = tri(B, x * q + seed, y * q * 1.15, z * q + 9) * .6 + tri(C, x * q * 1.5, y * q * 1.6 + seed, z * q * 1.5) * .28 + tri(A, x * q * .3, y * q * .3, z * q * .3 + seed) * .35; return np.clip(e * 1.15 + (n - .72) * 1.7 - 2.5 * np.clip(-e - .10, 0, None), 0, 1)
+        e = 1 - (y / np.maximum(top(x), 1)) - (z / D) ** 2 * .55; n = tri(B, x * q + seed, y * q * 1.15, z * q + 9) * .6 + tri(C, x * q * 1.5, y * q * 1.6 + seed, z * q * 1.5) * .28 + tri(A, x * q * .3, y * q * .3, z * q * .3 + seed) * .35; return np.clip(e * 1.15 + (n - .72) * 1.7 - 6 * np.clip(-e + .06, 0, None), 0, 1)
     T = np.ones((h, w), np.float32); L = np.zeros_like(T); Am = np.zeros_like(T)
     for i in range(steps):
         z = ((i + .5) / steps * 2 - 1) * D; m = T > .02; x, y = u[m], y0[m]; d = dens(x, y, z); a = np.zeros_like(d); k = d > .004
@@ -138,7 +138,7 @@ MAPS = {
     'DESERT_WAR': dict(sun=(.30, .235), horizon=.60, sky=[(0, (.16, .36, .52)), (.22, (.33, .53, .62)), (.42, (.72, .72, .62)), (.56, (.97, .80, .53)), (1, (.98, .78, .48))],
                        haze=((.98, .79, .51), (.93, .80, .62)), amount={0: (.86, .60), 1: (.74, .30), 2: (.42, .10), 3: (.20, .02)}),
     'DESTROYED_CITY': dict(sun=(.27, .43), horizon=.62, sky=[(0, (.20, .28, .38)), (.22, (.36, .43, .50)), (.38, (.62, .57, .53)), (.50, (.89, .67, .47)), (1, (.84, .60, .43))],
-                           haze=((.82, .60, .44), (.56, .52, .52)), amount={0: (.88, .62), 1: (.66, .26), 2: (.42, .10), 3: (.22, .02)}),
+                           haze=((.82, .60, .44), (.56, .52, .52)), amount={0: (.88, .62), 1: (.80, .44), 2: (.60, .22), 3: (.45, .14)}),
 }
 
 
@@ -170,7 +170,7 @@ def sky(raw, name, w=1920, h=1080):
     if os.path.exists(p):
         r = load(p); r = haze(np.concatenate([grade(r[..., :3], name), r[..., 3:]], -1), name, 0, np.load(p[:-4] + '.npy').astype(np.float32)); r = resize(r, w, round(r.shape[0] * w / r.shape[1])); y = int(h * .665) - r.shape[0]; full = np.zeros((h, w, 4), np.float32); full[y:y + r.shape[0]] = r; full[y + r.shape[0]:] = np.append(np.array(M['haze'][0]), 1); im = over(im, full); k = ss(.545, .625, v)[..., None] * .9; im = im * (1 - k) + np.array(M['haze'][0]) * k
         if name == 'DESERT_WAR':  # a dust column behind the far mesas, leaning with the wind
-            pw, ph = 820, 400; pl = plume(pw, ph, lambda t: 170 + 210 * t ** 1.5, lambda t: 44 + 100 * t ** .8, seed=4., warm=(.80, .56, .30), cool=(.60, .47, .32), dense=1.5, scale=.10); pl[..., 3] *= .70 * ss(0, .40, np.linspace(0, 1, ph))[:, None] * ss(1.02, .72, np.linspace(0, 1, pw))[None]; x0 = int(w * .50); y0 = int(h * .575) - ph; back = im[y0:y0 + ph, x0:x0 + pw]; m = 1 - full[y0:y0 + ph, x0:x0 + pw, 3:]; im[y0:y0 + ph, x0:x0 + pw] = back * (1 - m) + over(back, pl) * m
+            pw, ph = 820, 400; pl = plume(pw, ph, lambda t: 170 + 210 * t ** 1.5, lambda t: 44 + 100 * t ** .8, seed=4., warm=(.50, .37, .25), cool=(.62, .50, .37), dense=1.5, scale=.10); pl[..., 3] *= .70 * ss(0, .40, np.linspace(0, 1, ph))[:, None] * ss(1.02, .72, np.linspace(0, 1, pw))[None]; x0 = int(w * .50); y0 = int(h * .575) - ph; back = im[y0:y0 + ph, x0:x0 + pw]; m = 1 - full[y0:y0 + ph, x0:x0 + pw, 3:]; im[y0:y0 + ph, x0:x0 + pw] = back * (1 - m) + over(back, pl) * m
         im = im + np.exp(-d / .20)[..., None] * np.array((.30, .18, .06)) * full[..., 3:]
     im = tone(im); save(im, f'{raw}/sky-{name}.png')
 
@@ -223,7 +223,7 @@ if __name__ == '__main__':
     elif cmd == 'pack':
         t = 0
         for name in MAPS:
-            for n, q in [(f'sky-{name}', 80), *[(f'land-{name}-{i}', (80, 78, 74)[i - 1]) for i in (1, 2, 3)], (f'fore-{name}', 60)]:
+            for n, q in [(f'sky-{name}', 92), *[(f'land-{name}-{i}', ((76, 74, 68) if name == 'DESERT_WAR' else (66, 62, 48))[i - 1]) for i in (1, 2, 3)], (f'fore-{name}', 60)]:
                 p = f'{raw}/{n}.png'
                 if os.path.exists(p): im = Image.open(p); im = im.convert('RGB') if n[0] == 's' else im; o = f'{sys.argv[3]}/{n}.webp'; im.save(o, quality=q, method=6, alpha_quality=80); t += os.path.getsize(o); print(n, im.size, os.path.getsize(o) // 1024, 'KB')
         print(t // 1024, 'KB')

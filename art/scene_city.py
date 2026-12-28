@@ -137,7 +137,7 @@ def highway(sp, x, y, z, spans, L=9., yaw=0.):
             if min(j + torn[0], n - 1 - j + torn[1]) > .5:
                 [sp.add(*P((j + .5) / n, v, .22), G / n * .97, .16, .62, CONC, M, soot=r.uniform(.1, .5), tone=r.uniform(0, .4)) for v in (-2.85, 2.85) if r.random() < .93]; [sp.add(*P((j + .5) / n, v, -.72), G / n * 1.01, .35, .85, CONC, M, soot=.45, tone=.1) for v in (-1.8, 0, 1.8)]
         if k == '=':
-            for u in (.25, .75): a = P(u, 2.7, .3); t = r.uniform(-.06, .06) if r.random() < .7 else .45; e = a + Vector((t * 3.6, 0, 3.6)); sp.beam(a, e, .15, STEEL); sp.beam(e, e + Vector((1.1, -.8, .25)), .11, STEEL); sp.add(e.x + 1.4, e.y - .9, e.z + .24, .75, .3, .14, PANEL)
+            for u in (.25, .75): a = P(u, 2.7, .3); t = r.uniform(-.06, .06) if r.random() < .7 else .45; e = a + Vector((t * 2.6, 0, 2.6)); sp.beam(a, e, .15, STEEL); sp.beam(e, e + Vector((1.1, -.8, .25)), .11, STEEL); sp.add(e.x + 1.4, e.y - .9, e.z + .24, .75, .3, .14, PANEL)
 def car(sp, x, y, z, yaw=0., s_=1., roll=0., long=1.):
     M = Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(roll, 3, 'X'); q = lambda a, b, c: Vector((x, y, z)) + M @ (Vector((a, b, c)) * s_); t = sp.r.random()
     sp.add(*q(0, 0, .42), 2.5 * s_ * long, 1.05 * s_, .38 * s_, PANEL, M, .6, t); sp.add(*q(-.1, 0, .76), 1.35 * s_ * long, .92 * s_, .36 * s_, DARK if long == 1 else PANEL, M, .6, t); sp.add(*q(-.1, 0, .96), 1.2 * s_ * long, .88 * s_, .06 * s_, PANEL, M, .6, t); [sp.add(*q(a * long, b, .2), .42 * s_, .16 * s_, .42 * s_, DARK, M) for a in (-.8, .8) for b in (-.5, .5)]
@@ -191,7 +191,7 @@ def scene(layer):
         x, y, X, Y, H = ground(5, -24, 40, 5); field('g', H, x, y, M[SOIL]); return dict(pitch=5, cz=17.2, near=-4, far=48)
     if layer == '2':
         x, y, X, Y, H = ground(6, -30, 30, 5, 2); H -= .5 * np.clip(-Y - 4, 0, None); field('g', H, x, y, M[SOIL])
-        sp = Soup(71); highway(sp, -36, 1, 20.6, '==\\..==', 10.2, math.radians(3)); car(sp, -29, .6, 20.8, .1, 1.15); car(sp, -24, 2, 20.8, .4, 1.1); car(sp, 24, 3.6, 20.8, -.2, 1.15); car(sp, -14.2, 1.8, 18.2, .06, 1.2, .1, 1.7); rubble(sp, H, x, y, 900, lambda a, b: .5 if b < 14 else .15, .9); put(sp.mesh('road', M), 0, 0, 0)
+        sp = Soup(71); highway(sp, -36, 1, 20.6, '==\\..==', 10.2, math.radians(3)); car(sp, -29, .6, 20.8, .1, 1.15); car(sp, -24, 2, 20.8, .4, 1.1); car(sp, 24, 3.6, 20.8, -.2, 1.15); rubble(sp, H, x, y, 900, lambda a, b: .5 if b < 14 else .15, .9); put(sp.mesh('road', M), 0, 0, 0)
         T(11, -45, 9, 26, w=11, d=8, floors=13, fh=1.55, bay=1.4, style='brick', cut=(3.5, .6, 0), bites=[(4, -4, 14, 3.4)], fire=.05)
         T(12, 3.5, 14, -24, w=9, d=8, floors=10, fh=1.55, bay=1.5, style='grid', cut=(4, -.8, 0), bites=[(-3, -4, 9, 3.2)], fire=.10)
         T(13, 46, 7, -30, w=9, d=8, floors=15, fh=1.5, bay=1.4, style='ribbon', cut=(4, -.9, 0), bites=[(-4, -4, 16, 3.6)], fire=.05)
