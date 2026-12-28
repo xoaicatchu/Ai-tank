@@ -91,10 +91,6 @@ export function wholeTank(type: TankTypeId, paint: string) {
   painted.set(key, o); return o;
 }
 
-/** Stand-ins until the 3/4 renders arrive: the menus only need these two names. */
-export const loadHero = async (_type: TankTypeId): Promise<void> => {};
-export const heroTank = (type: TankTypeId, paint: string): HTMLCanvasElement => wholeTank(type, paint);
-
 // ---------------------------------------------------------------- sky and map pictures
 const rnd = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 function glow(c: CanvasRenderingContext2D, x: number, y: number, r: number, stops: [number, string][]) { const g = c.createRadialGradient(x, y, 0, x, y, r); for (const [k, s] of stops) g.addColorStop(k, s); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
