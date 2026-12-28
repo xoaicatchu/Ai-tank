@@ -54,7 +54,7 @@ Không có `DATABASE_URL` và `REDIS_URL` thì server vẫn chạy đủ tính n
 | Kéo chuột / cuộn | Camera / Zoom |
 | ENTER / ESC | Chat / Menu |
 
-Điện thoại: xoay ngang, kéo quanh xe để ngắm, kéo thanh lực hoặc giữ nút BẮN, hai ngón để zoom.
+Điện thoại: cầm ngang hay cầm dọc đều chơi được, xoay máy giữa trận cũng được. Kéo quanh xe để ngắm, kéo thanh lực hoặc giữ nút BẮN, hai ngón để zoom.
 
 ## Tài liệu
 
@@ -62,4 +62,7 @@ Không có `DATABASE_URL` và `REDIS_URL` thì server vẫn chạy đủ tính n
 
 ## Bản quyền tài nguyên
 
-Hình 2D tạo bằng code trong `art/` (Blender và Python); biểu tượng và âm thanh tổng hợp trong `packages/assets`. Không dùng hình hay âm thanh của bên thứ ba. Font Saira Condensed và Be Vietnam Pro theo giấy phép SIL OFL 1.1.
+- Hình ảnh: tự dựng bằng code trong `art/` (Blender Cycles và Python), xuất ra ảnh webp 2D. Không dùng hình có sẵn. Cách tạo lại: [art/README.md](art/README.md).
+- Ánh sáng khi dựng hình: ảnh HDRI của [Poly Haven](https://polyhaven.com), giấy phép CC0. File HDRI không nằm trong game hay repo.
+- Biểu tượng vẽ bằng code và âm thanh: tổng hợp trong `packages/assets`, không dùng âm thanh của bên thứ ba.
+- Font: Saira Condensed (tiêu đề, số, nút) và Be Vietnam Pro (chữ thường), giấy phép SIL OFL 1.1.

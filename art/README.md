@@ -1,16 +1,44 @@
 # Tạo lại hình
 
-Game chỉ dùng hình 2D phẳng: 3 tông màu và viền mực (`flat.py`). Blender chỉ là công cụ vẽ trước, không chạy trong game. Cần Python 3.13, không cần cài Blender riêng.
+Blender Cycles dựng hình trước, Python chỉnh màu rồi đóng gói thành webp. Trong game chỉ có ảnh 2D. Quy định về phong cách: [ART_DIRECTION.md](../docs/ART_DIRECTION.md).
+
+Cần Python 3.13 và gcc, không cần cài Blender riêng. Các file HDRI (Poly Haven, CC0) `park`, `studio`, `sunset`, `warehouse`, `workshop` ở dạng `.exr`, đặt trong `/root/bl/hdri`. Biến `HDRI` đổi được thư mục này, trừ `tanks.py` (đường dẫn ghi trong hàm `hdri`).
+
+Chạy ở thư mục gốc của repo, sau khi `pnpm install` (logo dùng font trong `node_modules`):
 
 ```bash
 python -m venv .venv && .venv/bin/pip install bpy numpy pillow
-P=.venv/bin/python
-$P art/tanks.py out/tanks all                                   # 6 xe: từng lớp cho trận đấu và ảnh lớn cho menu
-$P art/pack_tanks.py out/tanks apps/web/src/art
-for g in props shells gear; do $P art/props.py out/props $g; done
-$P art/ground.py out/ground                                     # mặt đất, lớp cỏ và tuyết, mây, vụ nổ
-$P art/land.py out/land GREEN_VALLEY,DESERT_WAR,FROZEN_MOUNTAIN,VOLCANO_ISLAND,DESTROYED_CITY,MOON_BASE
-$P art/pack.py out/tanks out/props out/ground out/land apps/web/src/art
+P=.venv/bin/python; R=/tmp/raw; D=apps/web/src/art; mkdir -p $R
+
+# xe: từng lớp cho trận đấu và ảnh lớn cho menu
+$P art/tanks.py $R/tanks all && $P art/pack_tanks.py $R/tanks $D
+
+# đạn, thùng tiếp tế, biểu tượng (shell_icons.py và shell_fx.py là phần của shells.py)
+for g in shells gear icons; do $P art/shells.py $R/shells $g; done; $P art/pack_shells.py $R/shells $D
+
+# nổ, khói, lửa (vfx_sim.c được biên dịch khi chạy)
+$P art/vfx.py $R/vfx boom,smoke,dirt,flame,mush,muzzle,stills,bits && $P art/pack_vfx.py $R/vfx $D
+
+# đất, đá, tường và dải phủ bề mặt
+$P art/ground.py $R/ground tiles GREEN_soil,GREEN_rock,DESERT_soil,DESERT_rock,FROZEN_soil,FROZEN_rock,VOLCANO_soil,VOLCANO_rock,CITY_soil,CITY_rock,MOON_soil,MOON_rock,ice
+$P art/ground.py $R/ground walls house,span,stone     # stone thành tile-brick
+$P art/ground.py $R/ground caps GREEN_VALLEY,DESERT_WAR,FROZEN_MOUNTAIN,VOLCANO_ISLAND,DESTROYED_CITY,MOON_BASE
+$P art/pack_07.py $R/ground $D
+
+# cây, đồ vật, chất lỏng, mây
+$P art/props.py $R/props all && $P art/props.py $R/props liquid && $P art/clouds.py $R/props && $P art/pack_08.py $R/props $D
+
+# phông nền
+$P art/scene_valley.py $R/a range,1,2,3,fore,grade && $P art/scene_ice.py $R/a range,1,2,3,fore,grade && $P art/pack_04.py $R/a $D
+$P art/scene_desert.py $R/b 0,1,2,3,fore && $P art/scene_city.py $R/b 0,1,2,3,fore
+for m in DESERT_WAR DESTROYED_CITY; do $P art/pack_05.py sky $R/b $m; $P art/pack_05.py finish $R/b $m 1,2,3,fore; done; $P art/pack_05.py pack $R/b $D
+$P art/scene_volcano.py $R/c plume,sky,1,2,3,fore && $P art/scene_moon.py $R/c back,sky,1,2,3,fore && $P art/pack_06.py $R/c $D
+
+# hình menu: ảnh chính ngang và dọc, sáu thẻ chế độ, logo, nhà xe
+$P art/keyart.py $R/menu && $P art/menu.py $R/menu && $P art/pack_09.py $R/menu $D
+
+# luôn chạy cuối, đúng thứ tự: thu nhỏ ảnh lớn, rồi ghép ảnh nhỏ của từng bản đồ
+$P art/shrink.py $D && $P art/pack_08.py maps $D
 ```
 
-`land.py` lâu nhất (khoảng 40 phút trên CPU 4 nhân); `pack.py` chuyển ảnh của nó thành nét vẽ bằng `paint.py`. Thêm tham số thứ tư `0.5` cho `land.py` để xem thử bản nửa kích thước.
+Đa số script nhận thêm `[tỷ lệ] [số mẫu]` ở cuối để xem thử nhanh, ví dụ `scene_ice.py $R/a 1 0.3 8`; thứ tự từng script ghi ở đầu file. `kit.py` là phần dùng chung. `land.py` là bản phông nền cũ, không còn dùng.

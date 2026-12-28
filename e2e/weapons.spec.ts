@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { TANK_IDS, TANKS, WEAPON_IDS, WEAPONS } from '@tl/shared';
-import { Client } from './driver';
+import { Client, closeAll } from './driver';
 
 mkdirSync('docs/screenshots/weapons', { recursive: true });
+// a battle left open by the last test would keep drawing and take the processor from the next one
+test.afterEach(({ browser }) => closeAll(browser));
 /** Fires every weapon once in practice mode through the real controls and photographs the result. */
 for (let part = 0; part < 3; part++) test(`all weapons fire and resolve, part ${part + 1}`, async ({ browser }) => {
   const c = await Client.open(await browser.newContext({ viewport: { width: 1000, height: 560 } }), 'Thử'), p = c.page;

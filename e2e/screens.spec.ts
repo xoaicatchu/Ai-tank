@@ -1,14 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { Client } from './driver';
+import { Client, closeAll } from './driver';
 
 const dir = 'docs/screenshots'; mkdirSync(dir, { recursive: true });
 const sizes = [[1920, 1080], [1366, 768], [844, 390], [932, 430], [390, 844], [360, 640]] as const;
+
+// a battle left open by the last test would keep drawing and take the processor from the next one
+test.afterEach(({ browser }) => closeAll(browser));
 
 /** Every HUD block inside the screen, none on top of another, page not scrolled, big enough to touch. */
 async function layout(page: Page) {
   // the row above the shells is see-through between its two labels, so those are measured one by one
   // upright, the corners at the top wrap around the clock, so their parts are measured instead of their boxes
+  // the controls slide in when a turn begins; measure where they come to rest
+  await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll('.dock')).flatMap((e) => e.getAnimations()).map((a) => a.finished.catch(() => {}))));
   const r = await page.evaluate(() => {
     const W = innerWidth, H = innerHeight, top = H >= W ? '.hud-tl>:not(.under),.under>*,.hud-tc,.hud-tr>:not(.tools),.mates-r,.caps,.edge' : '.hud-tl,.hud-tc,.hud-tr', box = Array.from(document.querySelectorAll<HTMLElement>(`${top},.hud-bl,.hud-bc>:first-child>*,.hud-bc>:not(:first-child),.hud-br>*`)).filter((e) => !e.closest('.away') && e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); return { n: e.className.split(' ')[0] || e.parentElement!.className.split(' ')[0], l: b.left, t: b.top, r: b.right, b: b.bottom }; }), bad: string[] = [];
     for (const a of box) if (a.l < -1 || a.t < -1 || a.r > W + 1 || a.b > H + 1) bad.push(`${a.n} leaves the screen`);

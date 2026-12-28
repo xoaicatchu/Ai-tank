@@ -1,11 +1,13 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { generateMap, previewShot, tankCircle, type CarveOp, type Terrain } from '@tl/physics';
 import type { GameEvent, MatchSnapshot } from '@tl/protocol';
 import { MAPS, TANK_HIT_RADIUS, WEAPONS, type WeaponId } from '@tl/shared';
 
+export const closeAll = async (b: Browser) => { await Promise.all(b.contexts().map((c) => c.close())); };
+
 /** Drives one browser like a person would and listens to its WebSocket to know what it was told. */
 export class Client {
-  snap: MatchSnapshot | null = null; you = ''; events: GameEvent[] = []; carves: CarveOp[] = []; snaps = 0; errors: string[] = []; private done = 0; private world: Terrain | null = null;
+  snap: MatchSnapshot | null = null; you = ''; events: GameEvent[] = []; carves: CarveOp[] = []; snaps = 0; /** use the finger instead of the mouse */ touch = false; errors: string[] = []; private done = 0; private world: Terrain | null = null;
   constructor(readonly name: string, readonly page: Page) {
     page.on('pageerror', (e) => this.errors.push(String(e.stack)));
     page.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
@@ -43,10 +45,10 @@ export class Client {
     return best;
   }
   async aimAndFire(foe: string, weapon: WeaponId, label: string) {
-    const s = this.solve(foe, weapon), k = this.page.keyboard; await this.button(label).click();
+    const s = this.solve(foe, weapon), k = this.page.keyboard, press = (name: string | RegExp) => (this.touch ? this.button(name).tap() : this.button(name).click()); await press(label);
     const dial = async () => parseFloat((await this.page.locator('.hud-bc .stencil').first().innerText()).replace(',', '.'));
     for (let guard = 0; guard < 90; guard++) { const d = Math.round(s.angle - (await dial())); if (!d) break; for (let i = 0; i < Math.min(15, Math.abs(d)); i++) await k.press(d > 0 ? 'w' : 's'); }
-    const bar = (await this.page.getByRole('slider', { name: 'Lực', exact: true }).boundingBox())!; await this.page.mouse.click(bar.x + (bar.width * s.power) / 100, bar.y + bar.height / 2);
-    await this.button(/^BẮN$/).click(); return s;
+    const bar = (await this.page.getByRole('slider', { name: 'Lực', exact: true }).boundingBox())!; const at = [bar.x + (bar.width * s.power) / 100, bar.y + bar.height / 2] as const; await (this.touch ? this.page.touchscreen.tap(...at) : this.page.mouse.click(...at));
+    await press(/^BẮN$/); return s;
   }
 }

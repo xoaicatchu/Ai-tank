@@ -35,7 +35,18 @@ Mang 4 trong 8 loại: Bộ sửa chữa, Lá chắn, Dịch chuyển, Nhân đ�
 
 ## Bản đồ
 
-Sinh theo seed. Vị trí xuất hiện đối xứng, có test kiểm tra nhiều seed để không xe nào đứng trong đất, trên vực hay dốc đứng.
+Sinh theo seed: nền đất thoải, một địa hình lớn ở giữa, các địa hình vừa ở khoảng trống giữa những xe. Hai bên cùng loại và cùng độ cao để công bằng. Mọi thứ đều bắn vỡ được.
+
+| Bản đồ | Ở giữa | Giữa các xe |
+|---|---|---|
+| Thung lũng xanh | Khe sông có cầu đá | Mỏm đá chìa, lòng chảo, gò, vòm đá, hang |
+| Sa mạc chiến tranh | Vòm đá khổng lồ | Núi mặt bàn, cột đền, trụ đá, bậc thềm |
+| Núi băng | Sống núi | Thềm băng, lòng chảo, mỏm nhọn, hang |
+| Đảo núi lửa | Núi lửa | Mỏm đá chìa, trụ đá, kênh dung nham, bậc thềm |
+| Thành phố đổ nát | Cầu cao tốc | Nhà nguyên, nhà sập, bậc thềm |
+| Căn cứ Mặt Trăng | Lòng chảo lớn | Hố thiên thạch, tường, khe nứt, vòm đá |
+
+Có test kiểm tra nhiều seed để không xe nào đứng trong đất, trên vực hay dốc đứng.
 
 ## AI
 
@@ -55,7 +66,7 @@ Bắt đầu 1200. K = 40 trong 20 trận đầu, 24 sau đó, 16 khi trên 2000
 
 1. `packages/shared/src/maps.ts`: trọng lực, gió, độ trơn, loại hiểm họa.
 2. `packages/physics/src/generate.ts`: dạng địa hình.
-3. `packages/assets/src/themes.ts`: màu trời, mây, thời tiết. `art/land.py` và `art/props.py`: núi, mặt đất, lớp cỏ.
+3. `packages/assets/src/themes.ts`: màu trời, mây, thời tiết. Trong `art/`: một `scene_*.py` cho phông nền, `ground.py` cho đất đá, `props.py` cho cây và đồ vật (xem `art/README.md`).
 4. `pnpm test` tự kiểm tra vị trí xuất hiện của bản đồ mới.
 
 ## Nhịp trận và gió
@@ -85,7 +96,14 @@ Bấm Bay rồi ngắm và bắn như đạn thường: xe bay theo đúng đư�
 
 ## Phong cách hình ảnh
 
-Game chỉ vẽ hình 2D phẳng: tô 3 tông màu, viền mực, không có 3D lúc chơi. Tổng ảnh khoảng 0,9 MB, và mỗi bản đồ chỉ nạp ảnh của nó khi vào trận. Hình xe, cây, đạn được tạo trước bằng Blender (chế độ tô phẳng); mặt đất, mây, vụ nổ vẽ bằng Python. Giao diện kính tối, viền sáng mảnh, màu vàng dành cho nút cần bấm, góc bo tròn. Font Exo 2. Mọi mô hình tự dựng bằng code trong `art/`, không lấy hình của Gunny.
+Tên phong cách: **"Steel & Storm"**, quy định đầy đủ ở [ART_DIRECTION.md](ART_DIRECTION.md).
+
+- Hình dựng trước bằng Blender Cycles với vật liệu và bóng đổ thật, rồi lưu thành ảnh 2D. Không viền mực, không tô phẳng. Lúc chơi không có 3D.
+- Một nguồn sáng chung: nắng ấm từ trên bên trái, bóng mát màu xanh, viền sáng lạnh phía sau. Xe, đất và phông nền vì vậy khớp nhau.
+- Phông nền nhiều lớp trôi lệch nhau: trời, ba dãy núi, lớp mờ sát ống kính. Càng xa càng nhạt.
+- Giao diện: tấm thép tối vát cạnh, màu vàng cam chỉ dành cho nút chính. Đội xanh `#38a7ff`, đội đỏ `#ff4d55`. Font Saira Condensed và Be Vietnam Pro.
+- Tổng ảnh khoảng 4,3 MB. Phông nền chỉ tải cho bản đồ đang chơi, 0,2 đến 0,4 MB mỗi bản đồ.
+- Thiết kế gốc, không lấy hình của Gunny hay game khác.
 
 Mỗi phần sơn của xe được render hai lần, sơn đen và sơn xám. Phần chênh lệch là ánh sáng nhân với màu người chơi chọn, nên đổi sơn không cần render lại (`apps/web/src/game/art.ts`).
 
@@ -93,3 +111,9 @@ Mỗi phần sơn của xe được render hai lần, sơn đen và sơn xám. P
 
 - Hai thanh máu đối xứng ở hai góc trên, có chân dung xe, tên, số máu. Đồng đội hiện thành thanh nhỏ bên dưới. Đồng hồ, vòng và gió ở giữa.
 - Thanh lực nằm ngang dưới đáy, có thước 0 đến 100, số lực và cờ đánh dấu lực phát trước.
+
+## Cầm dọc
+
+- Menu và trận đấu chạy cả khi cầm ngang lẫn cầm dọc. Xoay máy giữa trận thì trận tiếp tục, giao diện xếp lại.
+- Khi cầm dọc, cụm điều khiển nằm ở đáy trong tầm ngón cái, bản đồ nhỏ và nút cài đặt ở trên. Đối thủ ngoài khung hình có mũi tên ở mép màn hình chỉ hướng và khoảng cách; bấm vào để xem.
+- Chưa tới lượt mình thì cụm điều khiển trượt xuống để thấy rõ trận địa.

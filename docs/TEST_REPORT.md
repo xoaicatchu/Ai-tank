@@ -1,19 +1,30 @@
 # Báo cáo test
 
-Ngày chạy: 28/12/2026. Mọi con số dưới đây lấy từ lượt chạy thật trên máy cloud Linux, không GPU, Chromium dựng hình bằng phần mềm (SwiftShader).
+Ngày chạy: 28/12/2026. Mọi con số dưới đây lấy từ lượt chạy thật trên máy cloud Linux 4 nhân, không GPU, Chromium dựng hình bằng phần mềm (SwiftShader). Lúc chạy, máy còn làm nhiều việc khác (tải trung bình 15 đến 25) nên thời gian dài hơn bình thường.
 
-## Kết quả trên bản cuối
+## Bản "Steel & Storm"
 
 | Nhóm | Lệnh | Kết quả |
 |---|---|---|
 | Vật lý, luật trận, đạn và tiếp tế, AI, server (lưu trong bộ nhớ) | `npx vitest run` | 121/121 đạt |
-| Kiểu dữ liệu | `pnpm typecheck`, `npx tsc -p e2e --noEmit` | sạch |
-| PvP online đủ một trận, 2 trình duyệt | `npx playwright test pvp` | đạt, 5 phát bắn, 3 vòng, 59 giây |
-| Đủ 15 vũ khí bắn trên trình duyệt, mỗi loại từ một xe có mang nó | `npx playwright test weapons` | 3/3 phần đạt |
-| Giao diện 1920x1080, 1366x768, 844x390, 932x430 | `npx playwright test screens` | 4/4 đạt, ảnh ở `docs/screenshots/` |
-| Rò rỉ bộ nhớ khi chơi nhiều trận | `npx playwright test leak` | đạt, heap 9,4 → 9,9 → 10,3 MB; listener 190 → 193 → 196 |
+| Kiểu dữ liệu | `pnpm -r typecheck`, `npx tsc -p e2e --noEmit` | sạch |
+| PvP online đủ một trận, máy tính và điện thoại cầm ngang | `npx playwright test pvp` | đạt, 6 phát bắn, 3 vòng, 2,6 phút |
+| PvP online đủ một trận, máy tính và điện thoại cầm dọc 390x844 | cùng lệnh | đạt, 5 phát bắn, 3 vòng, 1,9 phút |
+| Đủ 15 vũ khí bắn trên trình duyệt | `npx playwright test weapons` | 3/3 phần đạt |
+| Giao diện 1920x1080, 1366x768, 844x390, 932x430, 390x844, 360x640 | `npx playwright test screens` | 6/6 đạt, ảnh ở `docs/screenshots/` |
+| Rò rỉ bộ nhớ, 9 trận liên tiếp | `npx playwright test leak` | đạt, heap 10,3 → 10,7 → 11,1 MB; listener 204 → 207 → 210 |
 
-## Độ nặng trước và sau khi bỏ hình dựng 3D
+Test PvP gồm: tạo phòng, vào bằng link, sẵn sàng, bắn luân phiên, tải lại trang giữa trận, kết quả, xem lại, đấu lại. Bản cầm dọc bấm bằng cảm ứng, xoay ngang sau phát thứ hai, tải lại trang khi đang ngang, rồi xoay về dọc; địa hình hai máy vẫn khớp server.
+
+Những lần trượt trong ngày và nguyên nhân, đều nằm ở test, không phải ở game:
+
+- `screens` trượt 2/6 ở lượt đầu. Trận của test trước không được đóng nên vẫn vẽ và chiếm CPU, trận sau tải quá 25 giây. Một lần khác cụm nút bị đo khi còn đang trượt vào. Đã đóng trình duyệt sau mỗi test và đợi nút dừng hẳn rồi mới đo.
+- `leak` còn chờ một canvas ở màn chính. Màn chính nay là ảnh tĩnh, nên test đòi không còn canvas nào.
+- `pvp` trượt cả hai khi chạy song song: bốn trận vẽ cùng lúc trên CPU đang bận nên không kịp bắn trong 25 giây mỗi lượt. Nay hai trận chạy lần lượt.
+- `vitest` đạt đủ 121 nhưng báo lỗi treo tiến trình hai lần, vì mô phỏng chạy liền hơn một phút không nghỉ. Đã cho nghỉ một nhịp giữa các test (`scripts/vitest-setup.ts`).
+- Test cầm dọc mới viết đo nút BẮN lúc đối thủ đang chơi, khi nút đang ẩn.
+
+## Đo ở bản trước (hình phẳng), chưa đo lại
 
 Đo trên bản một file, màn 844x390, mỗi số là khoảng của nhiều lần chạy. "Máy yếu" là CPU bị làm chậm 4 lần.
 
@@ -27,7 +38,7 @@ Ngày chạy: 28/12/2026. Mọi con số dưới đây lấy từ lượt chạy
 
 FPS gần như không đổi trên máy test (dựng hình bằng CPU nên không đại diện cho máy có GPU).
 
-Test PvP gồm: tạo phòng, vào bằng link, sẵn sàng, bắn luân phiên, tải lại trang giữa trận, kết quả, xem lại, đấu lại.
+Bản hiện tại có ảnh nặng hơn: khoảng 4,3 MB tổng cộng, tải dần theo màn hình và bản đồ.
 
 ## Chạy trước lần chỉnh cân bằng cuối, chưa chạy lại
 
