@@ -5,14 +5,21 @@ import type { MapId } from '@tl/shared';
 import { noise2, type Block, type CarveOp, type Rect, type Terrain } from '@tl/physics';
 
 const C = 256, PAD = 1;
+/** Canvas pixels per game pixel: a phone shows about two device pixels for each. */
+const D = 2, TN = 1024;
+/** Chunks that keep a texture at the same time (2 MB each); the ones furthest from the camera go first. */
+const KEEP = 30;
 /** The rendered strip of grass, snow or dust: its height, and how much of it stands above the ground. */
 const CAP = 48, AIR = 16;
 /** How far from open air the ground keeps getting darker, px. */
 const REACH = 170;
 /** Border that the smoothing of the outline needs around a repainted rectangle. */
-const B = 10, R = 4, FULL = (2 * R + 1) ** 4;
+const B = 10, FULL = 9 ** 4, FINE = 5 ** 4;
 const N = 512;
-const BACK = 100;
+/** Lines of the cap strip are stored in eighths of a pixel, so that the strip follows a slope without steps. */
+const Q = 8, SKY = AIR * Q, LOW = CAP * Q;
+/** Where the wall at the back of a cave begins: a clear, ragged rim, not a fade. */
+const WALL = 20;
 let noiseTile: Uint8Array | null = null;
 /** Smooth noise that repeats every 512 px, one byte per cell. Read at half speed it gives big patches, at full speed crumbs. */
 function noise() {
@@ -36,25 +43,34 @@ function distance(mask: Uint8Array, w: number, h: number) {
 }
 /** Colour of the deep shadow inside the ground, and the tint of the neutral masonry. */
 const LOOK: Record<MapId, { deep: [number, number, number]; stone: [number, number, number]; edge: number }> = {
-  GREEN_VALLEY: { deep: [0.2, 0.22, 0.3], stone: [0.98, 0.96, 0.84], edge: 1 },
-  DESERT_WAR: { deep: [0.27, 0.21, 0.26], stone: [1.36, 1.02, 0.66], edge: 1 },
-  FROZEN_MOUNTAIN: { deep: [0.2, 0.25, 0.33], stone: [0.9, 1, 1.1], edge: 0.8 },
-  VOLCANO_ISLAND: { deep: [0.3, 0.2, 0.24], stone: [1, 1, 1], edge: 1.25 },
-  DESTROYED_CITY: { deep: [0.24, 0.23, 0.29], stone: [1, 1, 1], edge: 1 },
-  MOON_BASE: { deep: [0.16, 0.17, 0.25], stone: [1, 1, 1], edge: 1 },
+  GREEN_VALLEY: { deep: [0.74, 0.73, 0.8], stone: [0.98, 0.96, 0.84], edge: 1 },
+  DESERT_WAR: { deep: [0.76, 0.68, 0.7], stone: [1.3, 1.02, 0.7], edge: 1 },
+  FROZEN_MOUNTAIN: { deep: [0.68, 0.74, 0.84], stone: [0.9, 1, 1.1], edge: 0.8 },
+  VOLCANO_ISLAND: { deep: [0.8, 0.7, 0.76], stone: [1, 1, 1], edge: 1.25 },
+  DESTROYED_CITY: { deep: [0.74, 0.72, 0.8], stone: [1, 1, 1], edge: 1 },
+  MOON_BASE: { deep: [0.7, 0.72, 0.82], stone: [1, 1, 1], edge: 1 },
 };
-const loc = new Uint8Array((C + 2 * B + 2) ** 2), sa = new Uint16Array(loc.length), sb = new Uint16Array(loc.length);
-/** Running sum of 2R+1 cells; `step` walks along a line, `next` to the following line. */
-function box(src: Uint8Array | Uint16Array, dst: Uint16Array, lines: number, len: number, step: number, next: number) {
-  for (let l = 0; l < lines; l++) {
-    // the outer R cells keep a rough value: they are only margin
-    let o = l * next, s = 0; for (let i = 0; i <= 2 * R; i++) s += src[o + i * step];
-    for (let i = 0; i < R; i++, o += step) dst[o] = s;
-    const ahead = (R + 1) * step, behind = R * step;
-    for (let i = R; i < len - R - 1; i++, o += step) { dst[o] = s; s += src[o + ahead] - src[o - behind]; }
-    for (let i = 0; i <= R; i++, o += step) dst[o] = s;
+const loc = new Uint8Array((C + 2 * B + 2) ** 2), sa = new Uint16Array(loc.length), sb = new Uint16Array(loc.length), sc = new Uint16Array(loc.length), field = new Float32Array(loc.length);
+const col = new Uint16Array(C + 2 * B + 2);
+/** Sum of 2R+1 cells in a row, for every row. The outer cells keep a rough value: they are only margin. */
+function across(src: Uint8Array | Uint16Array, dst: Uint16Array, R: number, w: number, h: number) {
+  for (let y = 0; y < h; y++) {
+    let o = y * w, s = 0; for (let i = 0; i <= 2 * R; i++) s += src[o + i];
+    for (let i = 0; i < R; i++) dst[o++] = s;
+    for (const end = o + w - 2 * R - 1; o < end; o++) { dst[o] = s; s += src[o + R + 1] - src[o - R]; }
+    for (let i = 0; i <= R; i++) dst[o++] = s;
   }
 }
+/** The same from top to bottom, row by row, because walking down columns is slow. */
+function down(src: Uint16Array, dst: Uint16Array, R: number, w: number, h: number) {
+  col.fill(0, 0, w); for (let y = 0, o = 0; y <= 2 * R; y++) for (let x = 0; x < w; x++) col[x] += src[o++];
+  for (let y = 0, o = 0; y < h; y++) {
+    if (y < R || y >= h - R - 1) { for (let x = 0; x < w; x++) dst[o++] = col[x]; continue; }
+    for (let x = 0, a = o + (R + 1) * w, b = o - R * w; x < w; x++) { const v = col[x]; dst[o++] = v; col[x] = v + src[a++] - src[b++]; }
+  }
+}
+/** One scratch picture for all repaints, as large as a chunk. */
+const EDGE = (C + PAD * 2) * D; let scratch: ImageData | null = null;
 
 /**
  * Draws the destructible mask. The world is split into 256 px chunks and only
@@ -66,51 +82,61 @@ export class TerrainView {
   private edge: Uint8Array; // how deep in shadow: distance to open air, brighter again around new craters
   private depth: Uint8Array; // depth below the original surface; bare rock starts deep
   private burn: Uint8Array;
-  private cap: Uint8Array; // line of the cap strip that covers this cell (1..CAP), 0 = none; from BACK on: darkness of the wall at the back of a cave
+  private cap: Uint16Array; // line of the cap strip that covers this cell (1..LOW, in eighths), 0 = none
+  private wall: Uint8Array; // the wall at the back of a cave: 0 = none, rises by 7 per px from its rim
   private along: Uint16Array; // distance along the slope, so the strip is not stretched on hillsides
   private pal; private t: Terrain; private blocks: Block[]; private born: number; private glows: Phaser.GameObjects.Image[] = []; private serial = 0;
   constructor(private scene: Phaser.Scene, terrain: Terrain, map: MapId, pristine: Terrain) {
     this.t = terrain; this.blocks = pristine.blocks; this.born = scene.game.loop.frame;
     const { width: w, height: h } = terrain, pm = pristine.mask, city = map === 'DESTROYED_CITY';
     this.cols = Math.ceil(w / C); this.rows = Math.ceil(h / C);
-    this.edge = distance(pm, w, h); this.burn = new Uint8Array(w * h); this.cap = new Uint8Array(w * h); this.along = new Uint16Array(w);
+    this.edge = distance(pm, w, h); this.burn = new Uint8Array(w * h); this.cap = new Uint16Array(w * h); this.along = new Uint16Array(w); this.wall = new Uint8Array(w * h);
+    const worn = noise(); // bends lines that would be straight
     const depth = new Uint8Array(w * h), caves = this.blocks.filter((b) => b.kind === 'cave');
+    const tops: { y: number; top: number; cos: number; up: boolean }[][] = Array.from({ length: w }, () => []);
     /** Height of the surface near (x, y), at most 16 px up or down. */
     const surf = (x: number, y: number) => { if (x < 0 || x >= w) return y; for (let k = Math.max(0, y - 16); k < Math.min(h, y + 16); k++) if (pm[k * w + x]) return k; return y + 16; };
     for (let x = 0, run = 0; x < w; x++) {
-      let d = 0, ceil = -9999, cos = 1, rowed = false, dark = 0, first = true, rocky = false;
+      let top = 0, d = 0, ceil = -9999, cos = 1, rowed = false, dark = 0, first = true, rocky = false;
       for (let y = 0, i = x; y < h; y++, i += w) {
         const m = pm[i];
         if (!m) { if (d) { d = 0; ceil = y; } continue; }
         if (!d) {
-          const slope = (surf(x + 6, y) - surf(x - 6, y)) / 12, gap = y - ceil; cos = 1 / Math.sqrt(1 + slope * slope);
+          const slope = (surf(x + 6, y) - surf(x - 6, y)) / 12, gap = y - ceil; cos = 1 / Math.sqrt(1 + slope * slope); top = 0; for (let k = -4; k <= 4; k++) top += Phaser.Math.Clamp(surf(x + k, y), y - 1.2 * Math.abs(k) - 1, y + 1.2 * Math.abs(k) + 1) / 9; // without steps
           // no turf in caves, on walls and on masonry; thin on steep faces
           const inner = !first && gap < 900 && caves.some((b) => x >= b.x && x < b.x + b.w && y > b.y && y < b.y + b.h + 40), ledge = !first && !inner && y > h * 0.765; // a ledge low in a cliff is bare rock
           rowed = !ledge && gap > 45 && cos > 0.42 && (m !== 3 || (city && this.blocks.some((b) => b.kind === 'span' && b.seed === 0 && x >= b.x && x < b.x + b.w && Math.abs(y - b.y) < 6)));
-          dark = gap < 170 ? 130 * (1 - gap / 170) : 0;
-          if (first) { run += 1 / Math.max(0.5, cos); this.along[x] = run; first = false; }
-          if (rowed && gap > 58) for (let k = 1; k <= Math.min(AIR, y) && !pm[i - k * w]; k++) this.cap[i - k * w] = AIR + 1 - k;
+          dark = gap < 170 ? 150 * (1 - gap / 170) : 0;
+          if (first) { run += 1 / Math.max(0.5, cos); this.along[x] = run * D; first = false; }
+          if (rowed) tops[x].push({ y, top, cos: cos / (Math.min(1, (cos - 0.3) / 0.35) * Math.min(1, (gap - 36) / 30)), up: gap > 58 });
           rocky = ledge || (m === 2 && gap > 900); d = rocky ? 130 : 0;
-          if (gap < 130 && caves.length && caves.some((b) => x >= b.x && x < b.x + b.w && y > b.y && ceil < b.y + b.h)) for (let k = 1; k <= gap; k++) this.cap[i - k * w] = BACK + 1;
-          cos /= Math.min(1, (cos - 0.3) / 0.35) * Math.min(1, (gap - 36) / 30);
-        }
-        if (rocky && m !== 2 && y < h * 0.765) { rocky = false; d = 0; rowed = false; } // the foot of a rock, standing in soil
+          if (gap < 130 && caves.length && caves.some((b) => x >= b.x && x < b.x + b.w && y > b.y && ceil < b.y + b.h)) for (let k = 1; k <= gap; k++) this.wall[i - k * w] = 1;
+                  }
+        if (rocky && m !== 2 && y < h * 0.765 - 30 * (worn[100 * N + (x & 511)] / 255) + 12) { rocky = false; d = 0; if (tops[x].at(-1)?.y === y) tops[x].pop(); } // the foot of a rock, standing in soil
         d = Math.min(255, d + 1); depth[i] = d;
-        const dd = rocky ? d - 130 : d, q = AIR + 1 + Math.floor((dd - 1) * cos);
-        if (rowed && q <= CAP) this.cap[i] = q;
-        if (dark && dd < 44) this.edge[i] = Math.max(this.edge[i], dark * (1 - dd / 44)); // shade under an overhang
+        const dd = rocky ? d - 130 : d;
+        if (dark && dd < 18) this.edge[i] = Math.max(this.edge[i], dark * (1 - (dd / 18) ** 2)); // shade under an overhang
       }
     }
+    // the strip of grass or snow: it gets thin and rounds off where the surface ends at a corner
+    for (let x = 0; x < w; x++) for (const t of tops[x]) {
+      let end = 14; for (const s of [1, -1]) for (let k = 1, y = t.y; k < end; k++) { if (x + s * k < 0 || x + s * k >= w) break; const n = tops[x + s * k].find((o) => Math.abs(o.y - y) < 5); if (!n) { end = k; break; } y = n.y; }
+      const thin = end >= 14 ? 1 : Math.max(0.2, Math.sqrt(1 - (1 - end / 14) ** 2));
+      if (t.up) for (let k = 1, i = t.y * w + x - w; k <= Math.min(AIR + 2, t.y) && !pm[i]; k++, i -= w) { const q = SKY + 1 + Math.round(((t.y - k - t.top) / thin) * Q); if (q > 0) this.cap[i] = q; }
+      for (let y = t.y, i = y * w + x; y < h && pm[i]; y++, i += w) { const o = y - t.top, q = SKY + 1 + Math.round((o / thin) * (o > 0 ? t.cos : 1) * Q); if (q > LOW) break; if (q > 0) this.cap[i] = q; }
+    }
     // the back of a cave comes out of the dark over some distance from its mouth
-    const worn = noise(); // its rim is bent and worn, not a straight curtain
-    if (caves.length) for (let y = 0; y < h; y++) for (const s of [1, -1]) { const from = -1 - worn[((y >> 1) & 511) * N + 60 + 40 * s] * 1.1 - worn[((y * 2) & 511) * N + 200] * 0.12; for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (this.cap[i] > BACK) { v = v ? Math.min(150, v + 7) : from; const q = Math.max(1, v); this.cap[i] = BACK + (s > 0 ? q : Math.min(q, this.cap[i] - BACK)); } else v = pm[i] ? 150 : 0; } }
-    // blend sideways, so the foot of a rock does not end in a straight line
-    this.depth = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++) { const o = y * w; let s = 0, n = 0; for (let x = -16; x < w; x++) { const a = x + 16, b = x - 17; if (a < w && depth[o + a]) { s += depth[o + a]; n++; } if (b >= 0 && depth[o + b]) { s -= depth[o + b]; n--; } if (x >= 0 && depth[o + x]) this.depth[o + x] = s / n; } }
+    if (caves.length) for (let y = 0; y < h; y++) for (const s of [1, -1]) {
+      const wall = this.wall, from = -1.5 - Math.floor(worn[(y & 511) * N + 60 + 40 * s] * 0.3); // never lands on 0, which means outside
+      for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (wall[i]) { v = v ? Math.min(150, v + 7) : from; const q = Math.max(1, v); wall[i] = s > 0 ? q : Math.min(q, wall[i]); } else v = pm[i] ? 150 : 0; }
+    }
+    // soil lies at a slope against a rock or a wall instead of ending in a vertical line
+    this.depth = depth;
+    for (let y = 0; y < h; y++) { const o = y * w; for (const s of [1, -1]) for (let k = 1, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = o + x; if (!depth[i]) { v = 0; continue; } if (v && depth[i] > v) depth[i] = Math.min(depth[i], v + (pm[i] === 2 ? 3 : 1) ); v = depth[i]; } }
     const tile = (n: string) => pixels(n).data, names = tilesOf(map), extra = (n: string) => (names.includes(n) ? tile(n) : null);
-    const cap = document.createElement('canvas'); cap.width = N; cap.height = CAP; const cc = cap.getContext('2d', { willReadFrequently: true })!; cc.imageSmoothingQuality = 'high'; cc.drawImage(art(`cap-${map}`), 0, 0, N, CAP);
-    const look = LOOK[map], shade = [0, 1, 2].map((c) => Float32Array.from({ length: 256 }, (_, e) => { const k = e / 255, q = 1 - (1 - k) ** 1.7; return 1.06 + (look.deep[c] - 1.06) * q; }));
-    this.pal = { cap: cc.getImageData(0, 0, N, CAP).data, soil: tile(names[0]), rock: tile(names[1]), stone: extra('tile-brick'), house: extra('tile-CITY_house'), span: extra('tile-CITY_span'), ice: extra('tile-ice'), burn: rgb(THEMES[map].terrain.burn), lava: GROUND[map] === 'VOLCANO', shade, look };
+    const cap = document.createElement('canvas'); cap.width = N * D; cap.height = CAP * D; const cc = cap.getContext('2d', { willReadFrequently: true })!; cc.imageSmoothingQuality = 'high'; cc.drawImage(art(`cap-${map}`), 0, 0, N * D, CAP * D);
+    const look = LOOK[map], shade = [0, 1, 2].map((c) => Float32Array.from({ length: 256 }, (_, e) => { const k = e / 255, q = 1 - (1 - k) ** 1.7; return 1.04 + (look.deep[c] - 1.04) * q; }));
+    this.pal = { cap: cc.getImageData(0, 0, N * D, CAP * D).data, soil: tile(names[0]), rock: tile(names[1]), stone: extra('tile-brick'), house: extra('tile-CITY_house'), span: extra('tile-CITY_span'), ice: extra('tile-ice'), burn: rgb(THEMES[map].terrain.burn), lava: GROUND[map] === 'VOLCANO', shade, look };
     this.all();
   }
   destroy() { for (const c of this.chunks) if (c) { c.img.destroy(); this.scene.textures.remove(c.tex); } for (const g of [...this.glows]) this.cool(g); this.chunks = []; }
@@ -129,7 +155,17 @@ export class TerrainView {
       const x = (i % this.cols) * C, y = Math.floor(i / this.cols) * C;
       if (x < mx + W && x + C > mx - W && y < my + H && y + C > my - H) { this.whole(i); seen = true; } else { const d = Math.hypot(x + C / 2 - mx, y + C / 2 - my); if (d < best) { best = d; next = i; } }
     }
-    if (!seen && next >= 0 && ++this.rest % 3 === 0) this.whole(next);
+    if (!seen && next >= 0 && ++this.rest % 3 === 0 && this.trim(mx, my, KEEP - 1, best + C)) this.whole(next);
+    else if (seen) this.trim(mx, my, KEEP, Math.max(W, H));
+  }
+  /** Gives back textures further than `min` from the camera until `max` are left. False when that is not possible. */
+  private trim(mx: number, my: number, max: number, min: number) {
+    for (let live = this.chunks.reduce((n, c) => n + (c ? 1 : 0), 0); live > max; live--) {
+      let far = -1, d = min; this.chunks.forEach((c, i) => { const q = c ? Math.hypot(c.img.x + C / 2 - mx, c.img.y + C / 2 - my) : 0; if (q > d) { d = q; far = i; } });
+      if (far < 0) return false;
+      const c = this.chunks[far]!; c.img.destroy(); this.scene.textures.remove(c.tex); this.chunks[far] = null; this.wait.add(far);
+    }
+    return true;
   }
 
   replace(t: Terrain) { this.t = t; this.all(); }
@@ -141,15 +177,15 @@ export class TerrainView {
     const y0 = Math.max(0, Math.floor(Math.min(op.y, y2) - reach)), y1 = Math.min(h, Math.ceil(Math.max(op.y, y2) + reach));
     const dx = x2 - op.x, dy = y2 - op.y, l2 = dx * dx + dy * dy;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-      const i = y * w + x; if (!mask[i] && this.cap[i] <= BACK) continue;
-      const k = l2 ? Phaser.Math.Clamp(((x - op.x) * dx + (y - op.y) * dy) / l2, 0, 1) : 0, d = Math.hypot(x - op.x - dx * k, y - op.y - dy * k) - op.r * 0.95;
-      if (!mask[i]) { this.cap[i] = Math.max(BACK, Math.min(this.cap[i], BACK + Math.max(0, d) * 6)); continue; }
+      const i = y * w + x; if (!mask[i] && !this.wall[i]) continue;
+      const k = l2 ? Math.min(1, Math.max(0, ((x - op.x) * dx + (y - op.y) * dy) / l2)) : 0, ex = x - op.x - dx * k, ey = y - op.y - dy * k, d = Math.sqrt(ex * ex + ey * ey) - op.r * 0.95; if (d > band * 1.35 && d > 26 && mask[i]) continue;
+      if (!mask[i]) { this.wall[i] = Math.min(this.wall[i], WALL - 20 + Math.max(0, d) * 7); continue; }
       // daylight reaches into the new wall
       if (d < 26) this.edge[i] = Math.min(this.edge[i], Math.max(0, d) * 6 + 40);
       const v = 1.35 - d / band - n[((y * 2) & 511) * N + ((x * 2) & 511)] / 420;
       if (v > 0) this.burn[i] = Math.max(this.burn[i], op.k === 'ice' ? 1 : 2 + Math.min(1, v) * heat);
     }
-    this.repaint({ x: x0 - B, y: y0 - B - AIR, w: x1 - x0 + 2 * B, h: y1 - y0 + 2 * B + AIR });
+    this.repaint({ x: x0 - B, y: y0 - B - AIR, w: x1 - x0 + 2 * B, h: y1 - y0 + 2 * B + AIR }, { x: op.x, y: op.y, x2, y2, r: reach + B + AIR });
     if ((!op.k || op.k === 'burn') && op.r > 14 && this.scene.game.loop.frame !== this.born) this.glow(x0, y0, x1 - x0, y1 - y0);
   }
   /** The fresh rim glows for a moment. One small picture that fades out; the ground itself is painted only once. */
@@ -161,7 +197,7 @@ export class TerrainView {
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const x = x0 + i * 2, y = y0 + j * 2, k = y * width + x; if (!mask[k] || this.burn[k] < 120) continue;
       const a = air(x - 3, y) || air(x + 3, y) || air(x, y - 3) || air(x, y + 3), b = a || air(x - 7, y) || air(x + 7, y) || air(x, y - 7) || air(x, y + 7); if (!b) continue;
-      const q = n[((y * 3) & 511) * N + ((x * 3) & 511)] / 255, v = Math.max(0, (q - 0.34) * 2.6) * (a ? 1 : 0.4), e = (j * W + i) * 4;
+      const q = n[((y * 3) & 511) * N + ((x * 3) & 511)] / 255, v = Math.max(0, (q - 0.34) * 2.6) * (a ? 1 : 0.15), e = (j * W + i) * 4;
       o[e] = 255; o[e + 1] = 70 + 130 * Math.min(1, v * v); o[e + 2] = 20 + 40 * v; o[e + 3] = 255 * Math.min(1, v);
     }
     c.putImageData(data, 0, 0); tex.refresh();
@@ -170,98 +206,141 @@ export class TerrainView {
   }
   private cool(g: Phaser.GameObjects.Image) { const i = this.glows.indexOf(g); if (i < 0) return; this.glows.splice(i, 1); this.scene.tweens.killTweensOf(g); const key = g.texture.key; g.destroy(); this.scene.textures.remove(key); }
 
-  private repaint(r: Rect) {
+  /** Height above (-) or below (+) the top of the bed rock. */
+  private bed(i: number, x: number, y: number) { return this.depth[i] - 36 - noise()[((y >> 1) & 511) * N + ((x >> 1) & 511)] * 0.32; }
+  /** One cell on the line between soil and bed rock, drawn as a clean edge with a shadow above and a lit lip below it. */
+  private seam(out: Uint8ClampedArray, o: number, row: number, t: number, mi: number, x: number, y: number, d: number, mr: number, mg: number, mb: number) {
+    const { width: w, height: h, mask } = this.t, { soil, rock } = this.pal, at = (i: number, a: number, b: number) => (a >= 0 && a < w && b >= 0 && b < h && mask[i] ? this.bed(i, a, b) : d);
+    let gx = (at(mi + 1, x + 1, y) - at(mi - 1, x - 1, y)) / 2, gy = (at(mi + w, x, y + 1) - at(mi - w, x, y - 1)) / 2; gx = Phaser.Math.Clamp(gx, -3, 3); gy = Phaser.Math.Clamp(gy, -3, 3);
+    const g = Math.max(0.6, Math.sqrt(gx * gx + gy * gy));
+    for (let k = 0; k < 4; k++) {
+      const sx = k & 1, sy = k >> 1, a = t + sy * TN * 4 + sx * 4, q = o + sy * row + sx * 4, s = (d + (sx - 0.5) * gx * 0.5 + (sy - 0.5) * gy * 0.5) / g, f = s <= -0.25 ? 0 : s >= 0.25 ? 1 : s * 2 + 0.5, up = s > -2.6 ? 0.66 : 1, lo = s < 1.3 ? 1.34 : 1;
+      out[q] = (soil[a] * up * (1 - f) + rock[a] * lo * f) * mr; out[q + 1] = (soil[a + 1] * up * (1 - f) + rock[a + 1] * lo * f) * mg; out[q + 2] = (soil[a + 2] * up * (1 - f) + rock[a + 2] * lo * f) * mb; out[q + 3] = 255;
+    }
+  }
+
+  private repaint(r: Rect, round: { x: number; y: number; x2: number; y2: number; r: number }) {
     const { width: w, height: h } = this.t;
     const x0 = Math.max(0, r.x), y0 = Math.max(0, r.y), x1 = Math.min(w, r.x + r.w), y1 = Math.min(h, r.y + r.h);
     for (let cy = Math.floor(y0 / C); cy * C < y1; cy++) for (let cx = Math.floor(x0 / C); cx * C < x1; cx++) {
       if (this.wait.has(cy * this.cols + cx)) continue; // comes with its first picture
       // one extra pixel around each chunk hides filtering seams
       const ax = Math.max(x0 - PAD, cx * C - PAD), ay = Math.max(y0 - PAD, cy * C - PAD), bx = Math.min(x1 + PAD, (cx + 1) * C + PAD), by = Math.min(y1 + PAD, (cy + 1) * C + PAD);
-      if (bx > ax && by > ay) this.paint(cx, cy, ax, ay, bx - ax, by - ay); // a crater past the border leaves nothing to paint
+      if (bx > ax && by > ay) this.paint(cx, cy, ax, ay, bx - ax, by - ay, round); // a crater past the border leaves nothing to paint
     }
   }
 
-  private paint(cx: number, cy: number, x0: number, y0: number, w: number, h: number) {
+  /** `round` leaves out the corners of the rectangle around a crater, where nothing has changed. */
+  private paint(cx: number, cy: number, x0: number, y0: number, w: number, h: number, round?: { x: number; y: number; x2: number; y2: number; r: number }) {
     const idx = cy * this.cols + cx;
     const ch = this.chunks[idx]; let fresh: HTMLCanvasElement | null = null;
-    const { mask, width: W, height: H } = this.t, { cap, edge, depth, burn, along } = this;
+    const { mask, width: W, height: H } = this.t, { cap, edge, depth, burn, along, wall: rear } = this;
     if (!ch) {
       let any = false;
-      for (let y = Math.max(0, y0); y < Math.min(H, y0 + h) && !any; y += 1) for (let x = Math.max(0, x0); x < Math.min(W, x0 + w); x++) if (mask[y * W + x] || cap[y * W + x]) { any = true; break; }
+      for (let y = Math.max(0, y0); y < Math.min(H, y0 + h) && !any; y += 1) for (let x = Math.max(0, x0); x < Math.min(W, x0 + w); x++) if (mask[y * W + x] || cap[y * W + x] || rear[y * W + x]) { any = true; break; }
       if (!any) return;
       const key = `chunk-${idx}`;
       if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
-      fresh = document.createElement('canvas'); fresh.width = fresh.height = C + PAD * 2;
+      fresh = document.createElement('canvas'); fresh.width = fresh.height = EDGE;
     }
     // the outline, smoothed twice: its slope says which way a cut face looks, its value how close the edge is
     const S = w + 2 * B, T = h + 2 * B;
     for (let j = 0; j < T; j++) { const y = y0 - B + j, o = j * S; if (y < 0) { loc.fill(0, o, o + S); continue; } const yy = Math.min(y, H - 1) * W; for (let i = 0; i < S; i++) { const x = x0 - B + i; loc[o + i] = x < 0 || x >= W ? 0 : mask[yy + x] ? 1 : 0; } }
-    box(loc, sa, T, S, 1, S); box(sa, sb, S, T, S, 1); box(sb, sa, T, S, 1, S); box(sa, sb, S, T, S, 1);
-    const c = ch ? ch.tex.getContext() : fresh!.getContext('2d')!, data = c.createImageData(w, h), out = data.data, pal = this.pal, { soil, rock, look } = pal, [sr, sg, sbl] = pal.shade, n = noise(), burnC = pal.burn, capPx = pal.cap;
+    across(loc, sa, 4, S, T); down(sa, sb, 4, S, T); across(sb, sa, 4, S, T); down(sa, sb, 4, S, T);
+    across(loc, sa, 2, S, T); down(sa, sc, 2, S, T); across(sc, sa, 2, S, T); down(sa, sc, 2, S, T);
+    // the painted outline: strongly smoothed along straight runs, where the mask has steps, and hardly at corners, so it stays within a pixel of the mask
+    for (let j = 3; j < T - 3; j++) for (let p = j * S + 3, end = p + S - 6; p < end; p++) {
+      const v = sb[p]; if (v === 0 || v === FULL) { field[p] = v ? 1 : 0; continue; }
+      const gx = sb[p + 2] - sb[p - 2], gy = sb[p + 2 * S] - sb[p - 2 * S], k = (Math.sqrt(gx * gx + gy * gy) / FULL - 0.24) * 8, f = sc[p] / FINE;
+      field[p] = k <= 0 ? f : k >= 1 ? v / FULL : f + (v / FULL - f) * k;
+    }
+    const c = ch ? ch.tex.getContext() : fresh!.getContext('2d')!, data = (scratch ??= c.createImageData(EDGE, EDGE)), out = data.data, row = EDGE * 4, pal = this.pal, { soil, rock, look } = pal, [sr, sg, sbl] = pal.shade, n = noise(), burnC = pal.burn, capPx = pal.cap, lava = pal.lava;
     const blocks = this.blocks.filter((b) => b.kind !== 'cave' && b.x < x0 + w && b.x + b.w > x0 && b.y < y0 + h && b.y + b.h > y0);
-    let tr = 0, tg = 0, tb = 0, x = 0, y = 0, f = 0, p1 = 0;
-    /** Two copies of each picture, shifted against each other and mixed in patches, hide the repeat. */
-    const pick = (T: Uint8ClampedArray, ox: number, oy: number) => {
-      const q = f > 0 ? (((y + oy) & 511) * N + ((x + ox) & 511)) * 4 : p1;
-      if (f <= 0 || f >= 1) { tr = T[q]; tg = T[q + 1]; tb = T[q + 2]; } else { tr = T[p1] + (T[q] - T[p1]) * f; tg = T[p1 + 1] + (T[q + 1] - T[p1 + 1]) * f; tb = T[p1 + 2] + (T[q + 2] - T[p1 + 2]) * f; }
-    };
-    const backed = (i: number) => cap[i + W] > BACK + 60 || cap[i - W] > BACK + 60 || cap[i + 1] > BACK + 60 || cap[i - 1] > BACK + 60;
-    const near0 = (p: number) => 1 - sb[p] / FULL;
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      x = x0 + i; y = y0 + j; if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      const mi = y * W + x, m = mask[mi], p = (j + B) * S + i + B, o = (j * w + i) * 4, line = cap[mi];
-      if (!m && !line && !sb[p]) continue;
-      const cover = (loc[p] ? 2 : 0) + loc[p - 1] + loc[p + 1] + loc[p - S] + loc[p + S], u = along[x] & 511; // cover: anti-aliased rims
-      if (!m) {
-        // blades, snow and rubble that stand above the untouched surface
-        if (line && line <= AIR) { const s = mi + (AIR + 1 - line) * W; if (mask[s] && burn[s] < 90) { const q = ((line - 1) * N + u) * 4, a = capPx[q + 3]; if (a > cover * 38) { out[o] = capPx[q]; out[o + 1] = capPx[q + 1]; out[o + 2] = capPx[q + 2]; out[o + 3] = a; continue; } } }
-        if (line > BACK) { const q = ((y & 511) * N + (x & 511)) * 4, k = 0.2 + near0(p) * 0.2; out[o] = rock[q] * k * look.deep[0] * 3; out[o + 1] = rock[q + 1] * k * look.deep[1] * 3; out[o + 2] = rock[q + 2] * k * look.deep[2] * 3; out[o + 3] = (line - BACK) * 1.7; continue; }
-        if (cover < 2) continue;
+    out.fill(0, 0, h * D * row);
+    const band = 16, from = Math.max(0, -x0), to = Math.min(w, W - x0), spans: [number, number][] = [];
+    for (let j = 0; j < h; j += band) {
+      let a = from, b = to;
+      if (round) { // a band never needs more than the circles around both ends reach
+        const m = Phaser.Math.Clamp((round.y + round.y2) / 2, y0 + j, y0 + j + band), half = Math.abs(round.y2 - round.y) / 2, dy = Math.max(0, Math.abs(m - (round.y + round.y2) / 2) - half), q = Math.sqrt(Math.max(0, round.r * round.r - dy * dy));
+        a = Math.max(a, Math.floor(Math.min(round.x, round.x2) - q) - x0); b = Math.min(b, Math.ceil(Math.max(round.x, round.x2) + q) - x0);
       }
-      const mat = m || (y + 1 < H && mask[mi + W]) || mask[mi + 1] || mask[mi - 1] || 1, si = m ? mi : loc[p + S] ? mi + W : loc[p + 1] ? mi + 1 : loc[p - 1] ? mi - 1 : mi;
-      const inner = sb[p] === FULL, near = inner ? 1 : sb[p] / FULL, gx = inner ? 0 : (sb[p + 2] - sb[p - 2]) / FULL, gy = inner ? 0 : (sb[p + 2 * S] - sb[p - 2 * S]) / FULL, burnt = burn[si], e = edge[si];
+      spans.push([a, b]);
+    }
+    for (let j = 0; j < h; j++) for (let i = spans[(j / band) | 0][0], stop = spans[(j / band) | 0][1]; i < stop; i++) {
+      const x = x0 + i, y = y0 + j; if (y < 0 || y >= H) continue;
+      const mi = y * W + x, m = mask[mi], p = (j + B) * S + i + B, o = j * D * row + i * D * 4, line = cap[mi], sum = sb[p];
+      if (!m && !line && !sum && !rear[mi]) continue;
+      const inner = m && sum === FULL, t0 = ((y & 511) * TN + (x & 511)) * D * 4;
+      const si = m ? mi : loc[p + S] ? mi + W : loc[p + 1] ? mi + 1 : loc[p - 1] ? mi - 1 : loc[p - S] ? mi - W : mi, burnt = burn[si], e = edge[si];
+      let mat = m || mask[si] || 1, src = rock, t = t0, mr = 1, mg = 1, mb = 1, wall = false, border = false, shadow = 1, rise = 0;
       const big = n[((y >> 1) & 511) * N + ((x >> 1) & 511)], crumb = n[((y * 3) & 511) * N + ((x * 3) & 511)];
-      let Rr: number, G: number, Bl: number, wall = false;
+      if (mat === 3 && sum === FULL && y > 8) { // earth laps over buried masonry in a wavy line with a thin shadow
+        const s = mi + ((n[((y * 2) & 511) * N + ((x >> 1) & 511)] - 128) >> 4), up = s - ((n[((x * 2) & 511) * N + ((y >> 1) & 511)] >> 4) - 4) * W, q = mask[s - 2], q2 = mask[s + 2], q3 = mask[up];
+        if (q && q < 3) mat = q; else if (q2 && q2 < 3) mat = q2; else if (q3 && q3 < 3) mat = q3; else { const a = mask[s - 4], b = mask[s + 4], c = mask[up - 2 * W]; shadow = (a && a < 3) || (b && b < 3) || (c && c < 3) ? 0.62 : 1; }
+      }
       if (mat === 3) {
-        wall = true;
-        let q = -1, src = pal.span ?? pal.stone ?? rock, tint = pal.stone ? look.stone : null;
+        wall = true; src = pal.span ?? pal.stone ?? rock; if (pal.stone) [mr, mg, mb] = look.stone; mr *= shadow; mg *= shadow; mb *= shadow;
         for (let k = blocks.length - 1; k >= 0; k--) {
           const b = blocks[k], bx = x - b.x, by = y - b.y; if (bx < 0 || by < 0 || bx >= b.w || by >= b.h) continue;
           if (b.kind === 'house' && pal.house) {
             // a face torn open shows bare concrete, whole faces show windows
-            if (by < b.h - 14 && (near > 0.88 || bx < 8 || bx > b.w - 9 || by < 8)) { src = pal.house; q = (by < 13 ? 480 + by : (by + (b.seed % 10) * 48) % 480) * N + ((bx + (b.seed % 8) * 64) & 511); }
-          } else if (b.kind === 'span') q = (by + b.seed * 87 & 511) * N + (bx + b.seed * 140 & 511);
+            if (by < b.h - 14 && (sum > 0.88 * FULL || bx < 8 || bx > b.w - 9 || by < 8)) { src = pal.house; t = ((by < 13 ? 480 + by : (by + (b.seed % 10) * 48) % 480) * TN + ((bx + (b.seed % 8) * 64) & 511)) * D * 4; }
+          } else if (b.kind === 'span') t = (((by + b.seed * 87) & 511) * TN + ((bx + b.seed * 140) & 511)) * D * 4;
           break;
         }
-        if (q < 0) q = (y & 511) * N + (x & 511);
-        q *= 4; Rr = src[q]; G = src[q + 1]; Bl = src[q + 2];
-        if (tint) { Rr *= tint[0]; G *= tint[1]; Bl *= tint[2]; }
       } else {
-        p1 = ((y & 511) * N + (x & 511)) * 4; f = big > 142 ? 1 : big < 114 ? 0 : (big - 114) / 28;
-        const d = depth[si] - 34 - big * 0.32 - crumb * 0.06, k = mat === 4 ? 0 : d <= 0 ? 0 : d >= 12 ? 1 : d / 12;
-        if (mat === 4 && pal.ice) { const T0 = pal.ice; Rr = T0[p1]; G = T0[p1 + 1]; Bl = T0[p1 + 2]; }
-        else {
-          if (k < 1) pick(soil, 301, 187); else pick(rock, 233, 171);
-          Rr = tr; G = tg; Bl = tb;
-          if (k > 0 && k < 1) { pick(rock, 233, 171); Rr += (tr - Rr) * k; G += (tg - G) * k; Bl += (tb - Bl) * k; }
-        }
-        const tone = 0.84 + big / 800; Rr *= tone; G *= tone; Bl *= tone;
+        const d = depth[si] - 36 - big * 0.32; mr = mg = mb = 0.9 + big / 1000;
+        if (mat === 4 && pal.ice) src = pal.ice; else { if (d < 0) src = soil; border = d > -9 && d < 6; rise = d; }
       }
-      // light on the cut faces: warm from the upper left, dark underneath, crumbs along the rim
-      const lit = gx * 0.62 + gy * 0.78, rim = near < 0.98 ? 1 - near : 0, l = 1 + (lit > 0 ? lit * (wall ? 0.8 : 1.9) * look.edge : lit * 1.35) + rim * (crumb - 128) * 0.007;
-      const ember = pal.lava && !wall && Rr > 140 && Rr - Bl > 95, ee = wall ? 30 + (e >> 2) : e;
-      if (inner) { if (!ember) { Rr *= sr[ee]; G *= sg[ee]; Bl *= sbl[ee]; } }
-      else if (!ember) { Rr *= sr[ee] * l; G *= sg[ee] * (lit > 0 ? 1 + (l - 1) * 0.92 : l); Bl *= sbl[ee] * (lit > 0 ? 1 + (l - 1) * 0.78 : 1 + (l - 1) * 0.9); }
-      if (pal.lava) { const k = (y - H * 0.7) / (H * 0.24); if (k > 0) { const g = k * k * (rim * 1.5 + Math.max(0, -gy) * 2 + 0.06); Rr += 215 * g; G += 74 * g; Bl += 16 * g; } } // the lava lights the walls from below
-      if (line > AIR && line <= CAP && m && burnt < 200) { const q = ((line - 1) * N + u) * 4, a = (capPx[q + 3] / 255) * (1 - burnt / 200), s = lit < 0 ? 1 + lit : 1; Rr += (capPx[q] * s - Rr) * a; G += (capPx[q + 1] * s - G) * a; Bl += (capPx[q + 2] * s - Bl) * a; }
-      if (burnt > 1) { const k = (burnt / 255) * (0.72 + crumb / 700), q = k > 0.88 ? 0.88 : k, a = 1 + rim * (lit > 0 ? 1.4 : 0); Rr += (burnC[0] * a - Rr) * q; G += (burnC[1] * a - G) * q; Bl += (burnC[2] * a - Bl) * q; if (lit > 0.05) { const k2 = lit * (crumb * 0.42); Rr += k2; G += k2 * 0.86; Bl += k2 * 0.72; } }
-      else if (burnt) { Rr += (190 - Rr) * 0.4; G += (225 - G) * 0.4; Bl += (245 - Bl) * 0.4; } // frost
-      out[o] = Rr; out[o + 1] = G; out[o + 2] = Bl; out[o + 3] = !m ? cover * 38 : backed(mi) ? 255 : 150 + cover * 17.5;
+      const ee = wall ? 20 + (e >> 2) : e; mr *= sr[ee]; mg *= sg[ee]; mb *= sbl[ee];
+      if (border && inner && burnt < 2 && (line === 0 || line > LOW)) { this.seam(out, o, row, t, mi, x, y, rise, mr, mg, mb); continue; }
+      const deep = lava ? (y - H * 0.7) / (H * 0.24) : 0, capped = line > 0 && line <= LOW, bq = burnt > 1 ? Math.min(0.78, (burnt / 255) * (0.62 + crumb / 700)) : 0;
+      if (inner && !capped) { // most of the ground: the picture times its shade, plus the colour of burns, frost or lava light
+        let ar = 0, ag = 0, ab = 0; if (deep > 0) { const k = deep * deep * 0.06; ar = 215 * k; ag = 74 * k; ab = 16 * k; }
+        if (bq) { const k = 1 - bq * 0.84; mr *= k; mg *= k; mb *= k; ar = ar * k + burnC[0] * bq; ag = ag * k + burnC[1] * bq; ab = ab * k + burnC[2] * bq; } else if (burnt) { mr *= 0.6; mg *= 0.6; mb *= 0.6; ar = 76; ag = 90; ab = 98; }
+        for (let q = o, a = t, r = 0; r < 2; r++, q += row, a += TN * 4) for (let k = 0; k < 8; k += 4) {
+          const R = src[a + k], hot = lava && R > 140 && R - src[a + k + 2] > 95; // glowing veins keep their own light
+          out[q + k] = (hot ? R : R * mr) + ar; out[q + k + 1] = src[a + k + 1] * (hot ? 1 : mg) + ag; out[q + k + 2] = src[a + k + 2] * (hot ? 1 : mb) + ab; out[q + k + 3] = 255;
+        }
+        continue;
+      }
+      const f0 = field[p], fx = (field[p + 1] - field[p - 1]) / 2, fy = (field[p + S] - field[p - S]) / 2, g = inner ? 1 : Math.max(0.05, Math.sqrt(fx * fx + fy * fy));
+      // light on the cut faces: warm from the upper left, dark underneath
+      const lit = inner ? 0 : (fx * 0.62 + fy * 0.78) / g, back = rear[mi], bx = back ? (rear[mi + 1] - rear[mi - 1]) / 4 : 0, by = back ? (rear[mi + W] - rear[mi - W]) / 4 : 0, turf = capped && burnt < 40 + crumb * 0.6 && (line > SKY ? m : 1), u = along[x] & (TN - 1);
+      const blade = turf && line <= SKY ? mi + (((SKY - line) >> 3) + 3) * W : mi, grass = turf && (mask[blade] || mask[mi + W]) && burn[blade] < 40 + crumb * 0.6;
+      const nl = grass ? cap[mi - 1] : 0, nr = grass ? cap[mi + 1] : 0;
+      let glowR = 0; if (deep > 0) glowR = deep * deep * ((1 - sum / FULL) * 1.5 + Math.max(0, -lit) * 0.7 + 0.06); // the lava lights the walls from below
+      for (let sy = 0; sy < 2; sy++) for (let sx = 0; sx < 2; sx++) {
+        const q = o + sy * row + sx * 4, a = t + sy * TN * 4 + sx * 4; let s = 9, al = 1;
+        if (!inner) {
+          const px = sx ? p + 1 : p - 1, py = sy ? S : -S;
+          s = (f0 * 0.5625 + (field[px] + field[p + py]) * 0.1875 + field[px + py] * 0.0625 - 0.5) / g; al = s * 2 + 0.5; al = al < 0 ? 0 : al > 1 ? 1 : al; // one canvas pixel of anti-aliasing
+        }
+        let r = 0, gr = 0, bl = 0;
+        if (al > 0) {
+          r = src[a]; gr = src[a + 1]; bl = src[a + 2];
+          if (!(lava && !wall && r > 140 && r - bl > 95)) {
+            // a contour in the colour of the ground, then a lit or a shaded plane with a clear edge
+            const l = s > 7 ? 1 : s < 1.1 ? (lit > 0.35 ? 0.8 : 0.5) : lit > 0.25 ? (s < 3.2 + crumb * 0.012 ? 1 + (wall ? 0.22 : 0.42) * lit * look.edge : 1) : lit < -0.25 && s < 4.5 + crumb * 0.01 ? 1 + 0.38 * lit : 1;
+            r *= mr * l; gr *= mg * l; bl *= mb * (l > 1 ? 1 + (l - 1) * 0.7 : 1 + (l - 1) * 0.85);
+          }
+          if (glowR) { r += 215 * glowR; gr += 74 * glowR; bl += 16 * glowR; }
+          if (bq) { const k = s < 3 && lit > 0 ? 1.5 : 1; r += (burnC[0] * k + r * 0.16 - r) * bq; gr += (burnC[1] * k + gr * 0.16 - gr) * bq; bl += (burnC[2] * k + bl * 0.16 - bl) * bq; }
+          else if (burnt) { r += (190 - r) * 0.4; gr += (225 - gr) * 0.4; bl += (245 - bl) * 0.4; } // frost
+        }
+        if (back && al < 1) { const e = back - WALL + (m ? 40 : Phaser.Math.Clamp((sx - 0.5) * bx + (sy - 0.5) * by, -7, 7)), ba = e < 0 ? 0 : e > 3.5 ? 1 : e / 3.5, k = (1 - al) * (e < 9 ? 0.4 : e < 20 ? 1.15 : sum > 0.1 * FULL ? 0.6 : 0.9), b0 = t0 + sy * TN * 4 + sx * 4, all = al + ba * (1 - al); r = (r * al + rock[b0] * k * look.deep[0] * ba) / all; gr = (gr * al + rock[b0 + 1] * k * look.deep[1] * ba) / all; bl = (bl * al + rock[b0 + 2] * k * look.deep[2] * ba) / all; al = all; }
+        if (grass) {
+          const near = sx ? nr : nl, l = (line + (near && near <= LOW && Math.abs(near - line) < 40 ? (near - line) / 4 : 0) - 1 + sy * 4) >> 2;
+          if (l < CAP * D) { const k = (l * TN + ((u + sx) & (TN - 1))) * 4, ca = capPx[k + 3] / 255; if (ca > 0) { const all = ca + al * (1 - ca), w1 = ca / all; r += (capPx[k] - r) * w1; gr += (capPx[k + 1] - gr) * w1; bl += (capPx[k + 2] - bl) * w1; al = all; } }
+        }
+        if (al > 0) { out[q] = r; out[q + 1] = gr; out[q + 2] = bl; out[q + 3] = al * 255; }
+      }
     }
-    c.putImageData(data, x0 - (cx * C - PAD), y0 - (cy * C - PAD));
+    const px = (x0 - (cx * C - PAD)) * D, py = (y0 - (cy * C - PAD)) * D;
+    if (!round) c.putImageData(data, px, py, 0, 0, w * D, h * D); else spans.forEach(([a, b], k) => { if (b > a) c.putImageData(data, px, py, a * D, k * band * D, (b - a) * D, Math.min(band, h - k * band) * D); });
     if (ch) { ch.tex.refresh(); return; }
     // a new chunk becomes a texture after it is painted, so it is uploaded once
-    const key = `chunk-${idx}`, tex = this.scene.textures.addCanvas(key, fresh!)!, img = this.scene.add.image(cx * C - PAD, cy * C - PAD, key).setOrigin(0).setDepth(0);
-    this.chunks[idx] = { tex, img }; img.setCrop(PAD, PAD, C, C);
+    const key = `chunk-${idx}`, tex = this.scene.textures.addCanvas(key, fresh!)!, img = this.scene.add.image(cx * C - PAD, cy * C - PAD, key).setOrigin(0).setScale(1 / D).setDepth(0);
+    this.chunks[idx] = { tex, img }; img.setCrop(PAD * D, PAD * D, C * D, C * D);
   }
 }

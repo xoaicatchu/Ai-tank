@@ -1,302 +1,323 @@
-"""Ground materials: seamless soil and rock, walls and the strips that cover the surface.
-Usage: python ground.py OUT tiles|caps|walls NAME[,NAME] [scale] [samples]
-One tile is 512 game px wide = 10 units; the light comes from the upper left as in every other picture."""
-import sys, os; sys.path.insert(0, os.path.dirname(__file__))
-from kit import *
+"""Ground pictures, painted in 2D: seamless soil and rock, masonry, and the strips that cover the surface.
+Usage: python ground.py OUT NAME[,NAME]   (NAME as in FNS below, or `all`). Needs only numpy and Pillow; then pack_07.py.
+A tile is 512 game px wide, painted at 4 px per game px and reduced to 2, so every edge is clean. Light from the upper left.
+Planes have flat tones with clear edges; nothing is blurred."""
+import sys, os, math
 import numpy as np
+from PIL import Image, ImageDraw
+OUT = sys.argv[1]; NAMES = sys.argv[2]; os.makedirs(OUT, exist_ok=True)
+M = 2048; S = 4; tau = math.tau
+Y, X = np.mgrid[0:M, 0:M].astype(np.float32) + .5
+A = lambda *c: np.array(c, np.float32)
 
-OUT, KIND, NAMES = sys.argv[1], sys.argv[2], sys.argv[3].split(','); SCALE = float(sys.argv[4]) if len(sys.argv) > 4 else 1; SPP = int(sys.argv[5]) if len(sys.argv) > 5 else 32
-os.makedirs(OUT, exist_ok=True); W = 10.0
-lerp = lambda a, b, t: a + (b - a) * t
-def smooth(a, b, t): t = np.clip((t - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
-
-# ---------------------------------------------------------------- noise that repeats every tile in both directions
+# ---------------------------------------------------------------- repeating noise, broken planes
 def value(rng, u, v, nx, ny):
-    g = rng.random((ny, nx)); x0 = np.floor(u).astype(int); y0 = np.floor(v).astype(int); fx = u - x0; fy = v - y0; fx = fx ** 3 * (fx * (fx * 6 - 15) + 10); fy = fy ** 3 * (fy * (fy * 6 - 15) + 10)
-    a = g[y0 % ny, x0 % nx]; b = g[y0 % ny, (x0 + 1) % nx]; c = g[(y0 + 1) % ny, x0 % nx]; d = g[(y0 + 1) % ny, (x0 + 1) % nx]; return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy
-def fbm(rng, X, Y, fx, fy=None, octv=6, gain=.5, ridged=False):
+    g = rng.random((ny, nx)).astype(np.float32); i = np.floor(u).astype(int); j = np.floor(v).astype(int); f = u - i; h = v - j; f = f * f * (3 - 2 * f); h = h * h * (3 - 2 * h)
+    a, b, c, d = g[j % ny, i % nx], g[j % ny, (i + 1) % nx], g[(j + 1) % ny, i % nx], g[(j + 1) % ny, (i + 1) % nx]; return (a + (b - a) * f) * (1 - h) + (c + (d - c) * f) * h
+def fbm(rng, fx, fy=None, octv=4, gain=.5, X=X, Y=Y, w=M, h=M):
     fy = fy or fx; s = 0; a = 1; t = 0
-    for o in range(octv):
-        nx, ny = fx * 2 ** o, fy * 2 ** o; q = value(rng, X / W * nx + .37 * o, Y / W * ny + .61 * o, nx, ny); s = s + a * ((1 - np.abs(2 * q - 1)) ** 2 if ridged else q); t += a; a *= gain
+    for o in range(octv): s = s + a * value(rng, X / w * fx * 2 ** o, Y / h * fy * 2 ** o, fx * 2 ** o, fy * 2 ** o); t += a; a *= gain
     return s / t
-def cells(rng, X, Y, n, m=None, jitter=.85):
-    """Distance to the nearest and second nearest point, and a random number per cell."""
-    m = m or n; px = rng.random((m, n)) * jitter; py = rng.random((m, n)) * jitter; val = rng.random((m, n)); u = X / W * n; v = Y / W * m; i0 = np.floor(u).astype(int); j0 = np.floor(v).astype(int)
-    d1 = np.full(X.shape, 9.); d2 = np.full(X.shape, 9.); vv = np.zeros(X.shape)
+L = A(-.56, -.66, .52)
+def planes(rng, n, m, wx, wy, k=5, steep=(.35, 1.1)):
+    """Broken rock: every chunk is a small polyhedron. Returns the flat tone of each plane, the distance to the next chunk, the distance to the next plane, a number per chunk."""
+    u = (X + wx) / M * n; v = (Y + wy) / M * m; i0 = np.floor(u).astype(int); j0 = np.floor(v).astype(int); px, py, val = (rng.random((m, n)).astype(np.float32) for _ in range(3)); d1 = np.full(X.shape, 9., np.float32); d2 = d1.copy(); I = np.zeros(X.shape, int); J = I.copy(); DX = np.zeros(X.shape, np.float32); DY = DX.copy()
     for dj in (-1, 0, 1):
         for di in (-1, 0, 1):
-            i, j = i0 + di, j0 + dj; d = np.hypot(i + px[j % m, i % n] - u, j + py[j % m, i % n] - v); near = d < d1; d2 = np.where(near, d1, np.minimum(d2, d)); vv = np.where(near, val[j % m, i % n], vv); d1 = np.where(near, d, d1)
-    return d1, d2, vv
+            i, j = i0 + di, j0 + dj; a, b = i % n, j % m; dx = u - i - .1 - px[b, a] * .8; dy = v - j - .1 - py[b, a] * .8; d = np.abs(dx) * .5 + np.abs(dy) * .5 + .5 * np.hypot(dx, dy); q = d < d1
+            d2 = np.where(q, d1, np.minimum(d2, d)); d1 = np.where(q, d, d1); I = np.where(q, a, I); J = np.where(q, b, J); DX = np.where(q, dx, DX); DY = np.where(q, dy, DY)
+    ph = (rng.random((k, m, n)) * .8 + np.arange(k)[:, None, None]) / k * tau + rng.random((m, n)) * tau; st = rng.uniform(*steep, (k, m, n)); c = rng.uniform(0, .16, (k, m, n)); h1 = np.full(X.shape, 9., np.float32); h2 = h1.copy(); K = np.zeros(X.shape, int)
+    for q in range(k):
+        h = c[q][J, I] - st[q][J, I] * (np.cos(ph[q])[J, I] * DX + np.sin(ph[q])[J, I] * DY); w = h < h1; h2 = np.where(w, h1, np.minimum(h2, h)); h1 = np.where(w, h, h1); K = np.where(w, q, K)
+    s, f = st[K, J, I], ph[K, J, I]; nx, ny = np.cos(f) * s, np.sin(f) * s; return ((nx * L[0] + ny * L[1] + L[2]) / np.sqrt(1 + s * s)).astype(np.float32), (d2 - d1) * M / max(n, m), (h2 - h1) * M / max(n, m), val[J, I]
+def ramp(t, *cols):
+    """Tone 0..1 to colour: cool shadow, body colour, warm light."""
+    t = np.clip(t, 0, 1) * (len(cols) - 1); i = np.minimum(t.astype(int), len(cols) - 2); f = (t - i)[..., None]; c = np.array(cols, np.float32); return c[i] * (1 - f) + c[i + 1] * f
+def step(t, n, soft=.12):
+    """Turns a gradient into n flat tones with a thin, clean border."""
+    q = t * n; i = np.floor(q); f = q - i; return (i + np.clip((f - 1 + soft) / soft, 0, 1)) / n
+def mixin(c, col, k): return c + (A(*col) - c) * (k[..., None] if np.ndim(k) else k)
 
 
-# ---------------------------------------------------------------- scene
-def sheet(name, H, col, rough, glow=None):
-    """A height field with painted vertex colours, copied around so that light and shadow repeat too."""
-    n = H.shape[0]; e = np.linspace(-W / 2, W / 2, n + 1); H = np.pad(H, (0, 1), 'wrap'); col = np.pad(col, ((0, 1), (0, 1), (0, 0)), 'wrap'); X, Y = np.meshgrid(e, e); me = bpy.data.meshes.new(name)
-    co = np.stack([X, Y, H], -1).reshape(-1, 3); i = np.arange((n + 1) ** 2).reshape(n + 1, n + 1); f = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
-    me.vertices.add(len(co)); me.vertices.foreach_set('co', co.ravel()); me.loops.add(f.size); me.loops.foreach_set('vertex_index', f.ravel()); me.polygons.add(len(f)); me.polygons.foreach_set('loop_start', np.arange(0, f.size, 4)); me.polygons.foreach_set('use_smooth', np.ones(len(f), bool)); me.update(calc_edges=True)
-    a = np.concatenate([col, np.pad(glow, (0, 1), 'wrap')[..., None] if glow is not None else np.zeros(col.shape[:2] + (1,))], -1); me.attributes.new('c', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', a.astype(np.float32).ravel())
-    m, k = new_mat(name); at = k('ShaderNodeAttribute', attribute_name='c'); b = k('ShaderNodeBsdfPrincipled', {'Base Color': (at, 0), 'Roughness': rough, 'Specular IOR Level': .35})
-    if glow is not None: k.l.new(k.ramp((at, 3), (0.0, (0, 0, 0)), (.35, (.9, .07, .0)), (1.0, (1, .42, .07))).outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 5
-    finish(k, b); me.materials.append(m)
-    for cx in (-1, 0, 1):
-        for cy in (-1, 0, 1): o = link(bpy.data.objects.new(name, me)); o.location = (cx * W, cy * W, 0)
-
-
-def stone_mat(name, cols, rough=.85, scale=1.6, bump=.5):
-    m, k = new_mat(name); co = k('ShaderNodeTexCoord'); o = k('ShaderNodeObjectInfo'); P = k('ShaderNodeVectorMath', {0: (co, 3), 1: k('ShaderNodeCombineXYZ', {0: k.math('MULTIPLY', (o, 5), 40.0)})}, operation='ADD')
-    n = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': scale, 'Detail': 10.0, 'Roughness': .68}); f = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': scale * 7, 'Detail': 6.0}); base = k.mix((o, 5), cols[0], cols[1]); base = k.mix(k.ramp(n, (.36, 0.0), (.66, 1.0)), base, cols[2])
-    finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': (base, 2), 'Roughness': rough, 'Specular IOR Level': .3, 'Normal': k('ShaderNodeBump', {'Strength': bump, 'Distance': .06, 'Height': k.math('ADD', n, k.math('MULTIPLY', f, .4))})})); return m
-
-
-def rock_mesh(seed, mat, sub=4, sharp=.55):
-    """A broken stone: a ball cut by random planes, then roughened."""
-    rng = np.random.default_rng(seed); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1); ns = rng.normal(size=(11, 3)); ns /= np.linalg.norm(ns, axis=1)[:, None]; ds = rng.uniform(sharp, .92, 11); wv = rng.normal(size=(6, 3)) * 2.6; ph = rng.uniform(0, 7, 6)
-    for v in bm.verts:
-        p = np.array(v.co)
-        for q, d in zip(ns, ds):
-            t = p @ q
-            if t > d: p = p - q * (t - d) * .93
-        p = p * (1 + .035 * np.sin(wv @ p + ph).sum() / 2); v.co = p
-    me = bpy.data.meshes.new('rock'); bm.to_mesh(me); bm.free(); me.materials.append(mat); me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.set_sharp_from_angle(angle=R(32)); return me
-
-
-def scatter(rng, H, meshes, n, size, sink=.35, flat=.75, dens=None, taken=None):
-    """Stones pressed into the ground, repeated over the tile border. `taken` keeps big ones apart."""
-    N = H.shape[0]; done = 0; taken = taken if taken is not None else []
-    for _ in range(n * 14):
-        if done >= n: break
-        x, y = rng.uniform(-W / 2, W / 2, 2); i = int((y / W + .5) * N) % N; j = int((x / W + .5) * N) % N; s = size[0] + (size[1] - size[0]) * rng.random() ** 2.6
-        if dens is not None and rng.random() > dens[i, j]: continue
-        if any(math.hypot((x - a + W / 2) % W - W / 2, (y - b + W / 2) % W - W / 2) < (s + c) * .92 for a, b, c in taken): continue
-        taken.append((x, y, s)); done += 1; me = meshes[rng.integers(0, len(meshes))]; rot = rng.uniform(0, 6.3, 3); sc = (s * rng.uniform(.8, 1.25), s * rng.uniform(.65, 1), s * flat)
-        for cx in (-1, 0, 1):
-            for cy in (-1, 0, 1):
-                if abs(x + cx * W) < W * .62 and abs(y + cy * W) < W * .62:
-                    o = link(bpy.data.objects.new('s', me)); o.matrix_world = Matrix.Translation((x + cx * W, y + cy * W, H[i, j] - s * flat * sink)) @ Matrix.Rotation(rng.uniform(-.25, .25) + rot[2] * .0, 4, 'Z') @ Matrix.Diagonal((*sc, 1)) @ Matrix.Rotation(rot[0], 4, 'X') @ Matrix.Rotation(rot[1], 4, 'Y')
+# ---------------------------------------------------------------- drawn things
+def stone(c, rng, x, y, r, cols, flat=.75, sides=None, rot=None, shadow=.55, box=None):
+    """A broken stone with a contour, lit planes, bright ridges and a hard shadow on the ground. `box` = (w, h) makes a brick or slab."""
+    R = int(r * 1.7) + 8; ix = np.arange(int(x) - R, int(x) + R); iy = np.arange(int(y) - R, int(y) + R); gx, gy = np.meshgrid(ix - x, iy - y); w = c.shape[1]; h = c.shape[0]; sel = np.ix_(iy % h, ix % w)
+    k = sides or rng.integers(6, 9)
+    if box: rot = rng.uniform(-.6, .6) if rot is None else rot; a = np.arange(4) / 4 * tau + rot; d = np.array([box[0], box[1]] * 2) * .5; k = 4; chip = rng.uniform(0, tau); a = np.append(a, chip); d = np.append(d, np.hypot(*box) * .5 * rng.uniform(.62, .95)); k = 5
+    else: a = (np.arange(k) + rng.uniform(-.32, .32, k)) / k * tau + rng.random() * tau; d = r * rng.uniform(.78, 1.05, k)
+    ff = 1 if box else 1 / flat; D = np.stack([d[q] - (np.cos(a[q]) * gx + np.sin(a[q]) * gy * ff) for q in range(k)]); lo = D.min(0)
+    def shade_at(ox, oy): return np.min(np.stack([d[q] - (np.cos(a[q]) * (gx - ox) + np.sin(a[q]) * (gy - oy) * ff) for q in range(k)]), 0)
+    e = max(3.2, min(r * .075, 7)); p = c[sel]; sh = np.clip(shade_at(r * .14 + 3, r * .22 + 4) / 2 + .5, 0, 1) * shadow; p = p * (1 - sh[..., None] * A(.9, .95, .85))
+    sl = rng.uniform(.5, 1.1, k); top = r * rng.uniform(.18, .42); tx, ty = rng.uniform(-.25, .25, 2); H = np.concatenate([D * sl[:, None, None], (top + gx * tx + gy * ty)[None]]); o = np.sort(H, 0); q = H.argmin(0); nx = np.append(np.cos(a) * sl, -tx); ny = np.append(np.sin(a) * sl, -ty); s = (nx * L[0] + ny * L[1] + L[2]) / np.sqrt(1 + nx ** 2 + ny ** 2)
+    t = .5 + s[q] * .5 + (value(rng, (gx + R) / 14, (gy + R) / 9, 64, 64) > .72) * -.07; t = np.where((o[1] - o[0] < e * .8) & (s[q] > .15), t + .22, t); body = ramp(t, *cols); edge = np.clip((e - lo) / 1.5, 0, 1); body = body * (1 - edge * .55)[..., None]; al = np.clip(lo + .5, 0, 1)[..., None]; c[sel] = p + (body - p) * al
+def scatter(c, rng, n, r, cols, dens=None, taken=None, gap=1.1, **kw):
+    """Big ones first, none on top of another."""
+    taken = taken if taken is not None else []; done = 0; w, h = c.shape[1], c.shape[0]; sizes = sorted((r[0] + (r[1] - r[0]) * rng.random(n) ** 2.4), reverse=True)
+    for s in sizes:
+        for _ in range(30):
+            x, y = rng.uniform(0, w), rng.uniform(0, h)
+            if dens is not None and rng.random() > dens[int(y), int(x)]: continue
+            if any(abs(b - y) < 400 and math.hypot((x - a + w / 2) % w - w / 2, (y - b + h / 2) % h - h / 2) < (s + q) * gap for a, b, q in taken): continue
+            taken.append((x, y, s)); col = cols[rng.integers(0, len(cols))]; stone(c, rng, x, y, s, col, **kw); break
     return taken
-
-
-def roots(rng, H, n, mat, r=(.02, .055), up=.02):
-    N = H.shape[0]; at = lambda x, y: H[int((y / W + .5) * N) % N, int((x / W + .5) * N) % N]
+def lines(c, paths):
+    """Tapering strokes [(points, width0, width1, colour)], repeated over the border."""
+    h, w = c.shape[:2]; im = Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    for pts, w0, w1, col in paths:
+        P = np.array(pts, np.float32); n = len(P); T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1)[:, None] + 1e-6; W = np.linspace(w0, w1, n)[:, None] / 2; N = np.stack([-T[:, 1], T[:, 0]], 1) * W; poly = np.concatenate([P + N, (P - N)[::-1]])
+        for ox in (-w, 0, w):
+            for oy in (-h, 0, h):
+                q = poly + (ox, oy)
+                if q[:, 0].max() > 0 and q[:, 0].min() < w and q[:, 1].max() > 0 and q[:, 1].min() < h: d.polygon([tuple(a) for a in q], fill=tuple(int(max(0, min(255, a))) for a in col))
+    return np.asarray(im).astype(np.float32)
+def walk(rng, x, y, a, n, stepl, bend, pull=None, k=.05):
+    p = [(x, y)]
+    for _ in range(n): a += rng.normal(0, bend) + ((pull - a) * k if pull is not None else 0); x += math.cos(a) * stepl; y += math.sin(a) * stepl; p.append((x, y))
+    return p
+def roots(c, rng, n, dark, body, light, w=(9, 20)):
+    P = []
     for _ in range(n):
-        x, y = rng.uniform(-W / 2, W / 2, 2); a = rng.uniform(-2.6, -.5); th = rng.uniform(*r); L = rng.integers(14, 46); pts = []
-        for q in range(L): pts.append((x, y, at(x, y) + up + .03 * math.sin(q * .9))); a += rng.normal(0, .22); a += (-1.57 - a) * .04; x += math.cos(a) * .09; y += math.sin(a) * .09
-        for cx in (-1, 0, 1):
-            for cy in (-1, 0, 1):
-                cu = bpy.data.curves.new('r', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = th; cu.bevel_resolution = 2; sp = cu.splines.new('POLY'); sp.points.add(L - 1)
-                for q, (p, b) in enumerate(zip(sp.points, pts)): p.co = (b[0] + cx * W, b[1] + cy * W, b[2], 1); p.radius = 1 - .85 * q / L
-                link(bpy.data.objects.new('r', cu), mat)
+        x, y = rng.uniform(0, M, 2); t = rng.uniform(*w); main = walk(rng, x, y, rng.uniform(.6, 2.5), int(rng.integers(12, 30)), 13, .2, 1.57); todo = [(main, t)]
+        for _ in range(3): i = rng.integers(2, len(main) - 3); todo.append((walk(rng, *main[i], rng.choice([.5, 2.6]) + rng.normal(0, .2), int(rng.integers(5, 13)), 11, .22, 1.57), t * .5))
+        P += [([(a + 4, b + 5) for a, b in p], q + 7, 3, dark) for p, q in todo] + [(p, q + 4, 2, tuple(v * .62 for v in body)) for p, q in todo] + [(p, q, .5, body) for p, q in todo] + [([(a - q * .2, b - q * .12) for a, b in p[:-2]], q * .3, .5, light) for p, q in todo]
+    return lines(c, P)
+def cracks(c, rng, n, dark, light, w=(4, 11), size=(6, 18), a0=None):
+    P = []
+    for _ in range(n):
+        x, y = rng.uniform(0, M, 2); p = walk(rng, x, y, rng.uniform(0, tau) if a0 is None else a0 + rng.normal(0, .5), int(rng.integers(*size)), 22, .55); t = rng.uniform(*w); br = walk(rng, *p[len(p) // 2], rng.uniform(0, tau), 4, 18, .5)
+        P += [([(a + 3, b + 4) for a, b in q], k, 1, light) for q, k in ((p, t), (br, t * .6))] + [(q, k, 1, dark) for q, k in ((p, t), (br, t * .6))]
+    return lines(c, P)
+def chips(c, rng, n, dark, light, s=(5, 15), dens=None):
+    """Crumbs: small lit wedges with a dark foot. They give the ground its grain without noise."""
+    im = Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im, 'RGBA')
+    for _ in range(n):
+        x, y = rng.uniform(0, M, 2); r = s[0] + (s[1] - s[0]) * rng.random() ** 2
+        if dens is not None and rng.random() > dens[int(y), int(x)]: continue
+        a = np.sort(rng.uniform(0, tau, 5)); p = np.stack([np.cos(a) * r, np.sin(a) * r * .65], 1) + (x, y); f = rng.random() < .6; g = tuple(int(v) for v in (light if f else dark))
+        for ox in (-M, 0, M):
+            for oy in (-M, 0, M):
+                if -20 < x + ox < M + 20 and -20 < y + oy < M + 20:
+                    if f: d.polygon([tuple(q) for q in p + (ox + r * .2, oy + r * .45)], fill=tuple(int(v) for v in dark) + (210,))
+                    d.polygon([tuple(q) for q in p + (ox, oy)], fill=g + (235 if f else 150,))
+    return np.asarray(im).astype(np.float32)
+def save(name, c, size=(1024, 1024)):
+    c = np.clip(c, 0, 255).astype(np.uint8); Image.fromarray(c).resize(size, Image.LANCZOS if c.shape[2] == 3 else Image.BOX).save(f'{OUT}/{name}.png')
 
 
-def light(sun=3.6, sky=.55, warm=(1, .90, .76), fill=(.62, .78, 1), angle=46, soft=3):
-    """Key from the upper left of the picture, `angle` away from the camera axis."""
-    w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.use_nodes = True; w.node_tree.nodes.clear(); k = Nodes(w.node_tree); k('ShaderNodeOutputWorld', {0: k('ShaderNodeBackground', {0: (*fill, 1), 1: sky})})
-    d = bpy.data.lights.new('l', 'SUN'); d.energy = sun; d.color = warm; d.angle = R(soft); o = link(bpy.data.objects.new('l', d)); v = Vector((-.62, .78, 0)).normalized() * math.sin(R(angle)) + Vector((0, 0, math.cos(R(angle)))); o.rotation_euler = v.to_track_quat('Z', 'Y').to_euler()
+# ---------------------------------------------------------------- soil and rock
+def earth(rng, dark, body, light, beds=7, clod=.5, wave=60):
+    """Layers with a wavy, clean border, each with its own tone, broken into flat clods."""
+    wx = (fbm(rng, 6) - .5) * 150; wy = (fbm(rng, 6) - .5) * 150; b = (Y + (fbm(rng, 3, 3) - .5) * wave * 6 + (fbm(rng, 18, 12) - .5) * wave * .5) / M * beds; i = np.floor(b).astype(int); f = b - i; tone = rng.permutation(np.linspace(.28, .62, beds)).astype(np.float32)[i % beds]
+    a, e, r, v = planes(rng, 11, 17, wx, wy); a2, e2, r2, v2 = planes(rng, 27, 40, wx, wy)
+    t = tone + (a - .5) * .30 * clod + (a2 - .5) * .22 * clod + (v - .5) * .10; line = np.clip((.045 - f) / .012, 0, 1) * .16; t = t - line + np.clip(1 - np.abs(f - .065) / .02, 0, 1) * .10
+    return ramp(t, dark, body, light), t
+def GREEN_soil(rng):
+    c, t = earth(rng, (74, 44, 30), (134, 87, 49), (190, 135, 80)); c = chips(c, rng, 2600, (76, 46, 30), (184, 132, 84)); c = roots(c, rng, 13, (62, 36, 26), (150, 104, 62), (214, 168, 112))
+    G = ((70, 62, 66), (128, 116, 106), (196, 182, 160)); W = ((84, 62, 52), (152, 122, 92), (222, 192, 148)); tk = scatter(c, rng, 24, (46, 118), (G, W)); scatter(c, rng, 210, (10, 34), (G, W, G), taken=tk); return c
+def rock(rng, cols, n=(5, 8), sub=(13, 19), warp=170, crack=16, dark=(30, 28, 36), light=None, gain=1., layers=0, small=.2, open_=1.):
+    """Bed rock. Its joints open and close along their way, so the chunks do not look like paving."""
+    wx = (fbm(rng, 5, octv=6, gain=.6) - .5) * warp; wy = (fbm(rng, 5, octv=6, gain=.6) - .5) * warp; wide = np.clip((fbm(rng, 7, octv=3) - .40) * 5, 0, 1) * open_; a, e, r, v = planes(rng, *n, wx, wy, 6); a2, e2, r2, v2 = planes(rng, *sub, wx * .7, wy * .7); a3, *_ = planes(rng, sub[0] * 3, sub[1] * 3, wx, wy)
+    t = .44 + ((a - .5) * .62 + (a2 - .5) * .36 + (a3 - .5) * small * .6 + (v - .5) * .14) * gain
+    if layers: b = (Y + wy * .8 + (fbm(rng, 3) - .5) * 130) / M * layers; i = np.floor(b).astype(int); f = b - i; t = t + rng.uniform(-.17, .17, layers)[i % layers] - np.clip((.10 - f) / .03, 0, 1) * .16 + np.clip(1 - np.abs(f - .14) / .035, 0, 1) * .13
+    t = np.where((r < 5.5) & (a > .45), t + .17, t); t = np.where((r2 < 3.5) & (a2 > .55), t + .09, t); gap = np.clip((wide * (6 + v * 11) + .5 - e) / 2, 0, 1); t = np.where(e2 < 3.2, t - .12, t); lip = np.clip((wide * (6 + v * 11) + 11 - e) / 3, 0, 1) * (a > .55) * (1 - gap); t = t + lip * .15
+    c = ramp(t, *cols); c = c + (A(*dark) - c) * (gap * .82)[..., None]; c = cracks(c, rng, crack, dark, light or tuple(q * .9 for q in cols[-1])); return c, a, e, v
+def GREEN_rock(rng):
+    c, a, e, v = rock(rng, ((66, 65, 80), (102, 98, 102), (146, 137, 125), (208, 196, 168)), dark=(42, 39, 50)); m = np.clip((fbm(rng, 5, octv=6) - .69) * 170, 0, 1) * (a > .42); g = ramp(fbm(rng, 60, octv=2) * .7 + (a - .5) * .7 + .1, (58, 70, 40), (104, 122, 56), (150, 164, 80)); c = c + (g - c) * (m * .75)[..., None]; return chips(c, rng, 700, (52, 50, 60), (190, 178, 154), (4, 11))
+def DESERT_soil(rng):
+    c, t = earth(rng, (150, 82, 46), (212, 142, 78), (252, 210, 140), 11, .34, 60); rip = (Y + (fbm(rng, 4) - .5) * 200) / M * 46; f = rip % 1; c = c * (1 - .11 * np.clip((.16 - f) / .04, 0, 1) + .06 * (np.abs(f - .24) < .06))[..., None]; c = chips(c, rng, 1700, (146, 86, 48), (248, 208, 142), (4, 12)); R = ((110, 54, 38), (184, 102, 62), (244, 174, 110)); Q = ((132, 82, 56), (206, 146, 94), (252, 218, 160)); tk = scatter(c, rng, 17, (34, 100), (R, Q)); scatter(c, rng, 170, (8, 28), (R, Q), taken=tk); return c
+def DESERT_rock(rng): c, *_ = rock(rng, ((116, 54, 46), (162, 84, 56), (208, 124, 76), (250, 190, 122)), (3, 9), (9, 24), 150, 12, (74, 32, 32), layers=11, gain=.8); return chips(c, rng, 500, (98, 46, 40), (240, 180, 116), (4, 11))
+def FROZEN_soil(rng):
+    c, t = earth(rng, (66, 98, 146), (122, 160, 200), (206, 228, 244), 8, .7, 80); c = chips(c, rng, 1400, (76, 108, 154), (226, 240, 250), (4, 13)); c = cracks(c, rng, 16, (66, 104, 156), (230, 243, 252), (3, 8)); R = ((44, 54, 78), (92, 108, 136), (166, 184, 206)); I = ((92, 148, 194), (156, 206, 232), (238, 250, 255)); tk = scatter(c, rng, 22, (38, 110), (R, I, R)); scatter(c, rng, 150, (9, 30), (R, I), taken=tk); return c
+def FROZEN_rock(rng):
+    c, a, e, v = rock(rng, ((58, 78, 118), (90, 114, 154), (134, 162, 196), (208, 228, 244)), (4, 6), (11, 15), 130, 10, (40, 66, 112), open_=.55); q = np.abs(fbm(rng, 4, octv=5) - .5) * 100; k = np.clip((np.clip(fbm(rng, 3) - .50, 0, 1) * 13 - q) * 6, 0, 1); ice = ramp(a * .8 + .1, (92, 156, 204), (156, 212, 238), (238, 250, 255)); c = c + (ice - c) * (k * .9)[..., None]; return chips(c, rng, 500, (44, 56, 84), (206, 224, 240), (4, 11))
+def VOLCANO_soil(rng):
+    c, t = earth(rng, (44, 30, 36), (86, 60, 60), (138, 100, 90), 7, .7); c = chips(c, rng, 2600, (42, 28, 34), (146, 106, 94)); D = ((34, 28, 38), (74, 62, 70), (142, 122, 122)); R = ((66, 30, 32), (122, 60, 50), (190, 112, 84)); tk = scatter(c, rng, 28, (40, 112), (D, D, R)); scatter(c, rng, 220, (10, 32), (D, R), taken=tk); return c
+def VOLCANO_rock(rng):
+    c, a, e, v = rock(rng, ((46, 37, 50), (76, 64, 78), (110, 93, 101), (172, 146, 142)), (9, 4), (17, 13), 110, 4, (22, 16, 24), small=.16); w = np.clip((fbm(rng, 3, octv=3) - .54) * 7, 0, 1) * 17; c = mixin(c, (150, 44, 28), np.clip((w * 1.7 - e) / 2, 0, 1) * (w > 0)); c = mixin(c, (236, 92, 24), np.clip((w - e) / 2, 0, 1) * (w > 0)); return mixin(c, (255, 208, 92), np.clip((w * .5 - 1 - e) / 2, 0, 1))  # few glowing joints that taper off
+BRICK = ((104, 42, 34), (176, 78, 52), (232, 142, 98)); CONC = ((82, 78, 82), (142, 136, 130), (208, 200, 184)); CONC2 = ((66, 64, 72), (116, 112, 112), (178, 172, 162))
+def CITY_soil(rng):
+    c, t = earth(rng, (58, 48, 46), (110, 92, 78), (166, 144, 118), 6, .6); c = chips(c, rng, 2600, (56, 46, 46), (172, 152, 128)); P = []
+    for _ in range(9): p = walk(rng, *rng.uniform(0, M, 2), rng.uniform(0, tau), 12, 16, .13); P += [([(x + 4, y + 6) for x, y in p], 13, 13, (48, 38, 38)), (p, 11, 11, (112, 58, 38)), ([(x - 1, y - 2) for x, y in p], 3.5, 3.5, (206, 128, 84))]
+    c = lines(c, P); tk = scatter(c, rng, 15, (52, 120), (CONC, CONC2)); 
+    for _ in range(40):
+        for _ in range(20):
+            x, y = rng.uniform(0, M, 2)
+            if all(math.hypot((x - a + 1024) % M - 1024, (y - b + 1024) % M - 1024) > q + 44 for a, b, q in tk): tk.append((x, y, 34)); s = rng.uniform(.8, 1); stone(c, rng, x, y, 46, BRICK, box=(76 * s * rng.choice([1, .6]), 36 * s), rot=rng.uniform(-1.2, 1.2)); break
+    scatter(c, rng, 170, (9, 30), (CONC, CONC2, BRICK), taken=tk); return c
+def CITY_rock(rng): c, *_ = rock(rng, ((66, 61, 70), (100, 94, 94), (142, 132, 124), (198, 186, 166)), dark=(44, 39, 48), gain=.9); tk = scatter(c, rng, 9, (44, 100), (CONC, CONC2)); return chips(c, rng, 700, (54, 50, 56), (186, 174, 156), (4, 11))
+def pits(c, rng, n, r, dark, light):
+    for _ in range(n):
+        x, y = rng.uniform(0, M, 2); q = r[0] + (r[1] - r[0]) * rng.random() ** 2.5; R = int(q * 1.5) + 4; ix = np.arange(int(x) - R, int(x) + R); iy = np.arange(int(y) - R, int(y) + R); gx, gy = np.meshgrid(ix - x, iy - y); s = np.ix_(iy % M, ix % M); an = np.arctan2(gy, gx); d = np.hypot(gx, gy / .8) / q * (1 + .05 * np.sin(an * 5 + x) + .03 * np.sin(an * 11 + y)); side = (gx * -.62 + gy * -.78) / (np.hypot(gx, gy) + 1e-3); p = c[s]
+        ed = 3 / q; inn = np.clip((1 - d) / ed, 0, 1); rim = np.clip((1.2 - d) / ed, 0, 1) * (1 - inn); p = mixin(p, light, rim * np.clip(side * 1.4 + .35, 0, 1) * .85); p = p * (1 - rim * np.clip(-side - .1, 0, 1) * .4)[..., None]; p = mixin(p, dark, inn * np.where(side * d > .18, .8, .32)); p = mixin(p, light, inn * (side * d < -.62) * .65); c[s] = p
+    return c
+def MOON_soil(rng):
+    c, t = earth(rng, (98, 100, 118), (156, 157, 168), (216, 216, 220), 6, .4, 80); c = chips(c, rng, 1900, (98, 100, 116), (226, 226, 230), (4, 12)); c = pits(c, rng, 34, (20, 100), (82, 84, 104), (240, 240, 242)); G = ((74, 76, 94), (136, 138, 150), (222, 222, 226)); tk = scatter(c, rng, 18, (32, 96), (G,)); scatter(c, rng, 170, (8, 28), (G,), taken=tk); return c
+def MOON_rock(rng): c, *_ = rock(rng, ((72, 75, 98), (110, 113, 132), (152, 154, 168), (216, 217, 224)), (5, 6), (12, 14), dark=(48, 50, 70)); c = pits(c, rng, 12, (18, 60), (56, 58, 80), (214, 215, 222)); return chips(c, rng, 600, (58, 60, 80), (206, 207, 216), (4, 11))
+def ice(rng):
+    wx = (fbm(rng, 4) - .5) * 160; wy = (fbm(rng, 4) - .5) * 160; a, e, r, v = planes(rng, 4, 5, wx, wy, 6); a2, e2, r2, v2 = planes(rng, 11, 13, wx, wy); t = .46 + (a - .5) * .62 + (a2 - .5) * .24 + (v - .5) * .12; t = np.where((r < 5) & (a > .4), t + .24, t); c = ramp(t, (44, 112, 176), (92, 172, 218), (160, 218, 240), (240, 252, 255)); c = mixin(c, (240, 252, 255), np.clip((5 - e) / 2, 0, 1) * .75); c = cracks(c, rng, 14, (236, 250, 255), (60, 130, 190), (3, 7)); 
+    for _ in range(90): x, y = rng.uniform(0, M, 2); q = rng.uniform(4, 13); R = int(q) + 3; ix = np.arange(int(x) - R, int(x) + R); iy = np.arange(int(y) - R, int(y) + R); d = np.hypot(*np.meshgrid(ix - x, iy - y)); s = np.ix_(iy % M, ix % M); c[s] = mixin(c[s], (226, 246, 255), np.clip(1.5 - np.abs(d - q + 2) , 0, 1) * .8)
+    return c
 
 
-def shoot(name, w, h, px, py, opaque=True):
-    s = bpy.context.scene; c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.ortho_scale = max(w, h); o = link(bpy.data.objects.new('c', c)); o.location = (0, 0, 30); s.camera = o
-    s.render.resolution_x, s.render.resolution_y = int(px * SCALE), int(py * SCALE); s.render.film_transparent = not opaque; s.view_settings.view_transform = 'Standard'; s.render.filepath = f'{OUT}/{name}.png'; bpy.ops.render.render(write_still=True)
+# ---------------------------------------------------------------- masonry
+def brick(rng):
+    """Dressed stone blocks in courses, chipped, with worn joints."""
+    c = np.zeros((M, M, 3), np.float32) + A(100, 88, 80); c = c * (.85 + .3 * (fbm(rng, 90, octv=2) > .5))[..., None]; rows = 20; H = M / rows
+    for j in range(rows):
+        cut = (np.arange(11) + rng.uniform(-.22, .22, 11)) / 11 * M + rng.uniform(0, M)
+        for i in range(11):
+            x0, x1 = cut[i], cut[(i + 1) % 11] + (M if i == 10 else 0); w, h = x1 - x0 - 9, H - 9; X0, Y0 = x0 + 4.5, j * H + 4.5; ix = np.arange(int(X0) - 1, int(X0 + w) + 2); iy = np.arange(int(Y0) - 1, int(Y0 + h) + 2); gx, gy = np.meshgrid(ix - X0, iy - Y0); sx, sy = rng.uniform(0, 99, 2); n = value(rng, gx / 13 + 2, gy / 13 + 2, 64, 64); n2 = value(rng, gx / 44 + 2, gy / 44 + 2, 64, 64); wob = (n - .5) * 5
+            ch = rng.uniform(6, 26, 4); d = np.minimum.reduce([gx + wob, w - gx + wob, gy + wob, h - gy + wob, (gx + gy - ch[0]) * .7, (w - gx + gy - ch[1]) * .7, (gx + h - gy - ch[2]) * .7, (w - gx + h - gy - ch[3]) * .7]); lit = np.minimum(gx, gy) < np.minimum(w - gx, h - gy); b = 11 + 5 * n2; tone = .5 + rng.uniform(-.15, .15); t = np.where(d > b, tone + (step(n2, 4) - .4) * .16, np.where(lit, tone + .27, tone - .24)); t = np.where((n > .84) & (d > b), t - .16, t); body = ramp(t, (78, 72, 78), (142, 136, 130), (206, 200, 184), (240, 234, 214)); body = body * (1 - np.clip((3 - d) / 1.5, 0, 1) * .4)[..., None]; s = np.ix_(iy % M, ix % M); al = np.clip(d + .5, 0, 1)[..., None]; c[s] = c[s] + (body - c[s]) * al
+    return cracks(c, rng, 13, (64, 58, 60), (222, 214, 196), (3, 7), (4, 10))
+def concrete(rng, c0, w, h, streaks=1.):
+    gx, gy = X[:h, :w], Y[:h, :w]; n = fbm(rng, 7, octv=5)[:h, :w]; f = fbm(rng, 120, octv=2)[:h, :w]; run = fbm(rng, 46, 3, 4)[:h, :w]; t = step(n, 7) * .36 + .32 + (f > .66) * -.10 + (f < .30) * .06; c = ramp(t, *c0); return c * (1 - .24 * streaks * (run > .60) - .14 * streaks * (run > .68))[..., None]
+def CITY_span(rng):
+    c = concrete(rng, ((92, 86, 86), (150, 142, 132), (204, 196, 178)), M, M); n = fbm(rng, 5, octv=6); hole = np.clip((n - .63) * 160, 0, 1); inside = ramp(fbm(rng, 60, octv=3), (56, 48, 50), (112, 98, 88), (160, 142, 122)); c = c + (inside - c) * hole[..., None]; up = np.roll(n, (8, 6), (0, 1)); c = mixin(c, (48, 42, 46), np.clip((n - .63) * 160, 0, 1) * (up < .63)); dn = np.roll(n, (-7, -5), (0, 1)); c = mixin(c, (232, 222, 200), np.clip((.63 - n) * 160, 0, 1) * (up > .63) * .8); P = []
+    for k in range(14):
+        y = M * (k + .5) / 14; row = n[int(y)] > .645; i = 0
+        while i < M:
+            if row[i]:
+                j = i
+                while j < M and row[j]: j += 1
+                if j - i > 40: P += [([(i, y + 5), (j, y + 5)], 11, 11, (44, 32, 32)), ([(i, y), (j, y)], 11, 11, (126, 62, 38)), ([(i, y - 2.5), (j, y - 2.5)], 3, 3, (218, 134, 84))]
+                i = j
+            i += 1
+    c = lines(c, P); seam = lambda q, n: np.abs((q / M * n + .5) % 1 - .5) * M / n; s = np.minimum(seam(X, 4), seam(Y, 6)) ; c = np.where((s < 3.5)[..., None] & (hole < .5)[..., None], c * .52, c); l = np.minimum(seam(X - 6, 4), seam(Y - 6, 6)); c = np.where(((l < 2.6) & (s >= 3.5) & (hole < .5))[..., None], c * 1.18, c); bx, by = (X / M * 8 + .0) % 1 - .5, (Y / M * 12) % 1 - .5; d = np.hypot(bx * M / 8, by * M / 12); c = np.where((d < 12)[..., None], c * .42, c); c = np.where(((d >= 12) & (d < 16) & (by > 0))[..., None], c * 1.18, c); return cracks(c, rng, 12, (66, 58, 58), (216, 206, 188), (3, 7), (6, 14))
+def CITY_house(rng):
+    """8 bays x 10 floors, 64 x 48 game px each, and a cornice strip of 32 px below."""
+    wall = concrete(rng, ((114, 100, 90), (172, 152, 130), (218, 200, 172)), M, M); n = fbm(rng, 5, octv=5); c = wall.copy()
+    # plaster fallen off: courses of brick show
+    by = Y / 26; bx = X / 60 + (np.floor(by) % 2) * .5; mort = ((by % 1) < .16) | ((bx % 1) < .07); hv = np.random.default_rng(3).random((80, 40))[np.floor(by).astype(int) % 80, np.floor(bx).astype(int) % 35 % 40]; bk = ramp(.3 + hv * .45 + ((by % 1) < .3) * .16, *BRICK); bk = np.where(mort[..., None], A(94, 82, 76), bk); hole = n > .615; c = np.where(hole[..., None], bk, c); c = np.where((hole & (np.roll(n, (7, 6), (0, 1)) <= .615))[..., None], c * .5, c); c = np.where((~hole & (np.roll(n, (6, 5), (0, 1)) > .615))[..., None], c * 1.2, c)
+    im = Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im); q = lambda x0, y0, x1, y1, f: d.rectangle((x0, y0, x1 - 1, y1 - 1), fill=f)
+    for j in range(10):
+        y = j * 192; q(0, y + 172, M, y + 192, (150, 138, 122)); q(0, y + 172, M, y + 177, (216, 204, 180)); q(0, y + 187, M, y + 192, (86, 76, 72)); q(0, y, M, y + 9, (104, 90, 82))
+        for i in range(8):
+            x = i * 256; r = rng.random(6); a, b, t, u = x + 58, x + 206, y + 38, y + 142
+            q(a - 9, t - 9, b + 9, u + 7, (196, 180, 154)); q(a - 9, t - 9, b + 9, t - 5, (230, 216, 188)); q(b, t, b + 9, u, (128, 112, 100)); q(a - 16, u + 5, b + 16, u + 16, (206, 194, 170)); q(a - 16, u + 13, b + 16, u + 17, (100, 88, 80)); q(a - 12, u + 17, b + 12, u + 24, (112, 98, 88)); q(a, t, b, u, (34, 32, 42))
+            if r[0] < .3:  # burnt out
+                q(a, u - 26, b, u, (62, 50, 48)); q(a, t, a + 12, u, (22, 20, 28)); q(a, t, b, t + 14, (20, 18, 26))
+                for k in range(5): z = a + 8 + k * 26 + rng.uniform(-6, 6); g = rng.uniform(10, 26); d.polygon([(z, u), (z + 6, u - g), (z + 20, u - g * .8), (z + 28, u)], fill=(116, 98, 86)); d.line([(z + 6, u - g), (z + 20, u - g * .8)], fill=(190, 168, 142), width=3)
+                zs = np.linspace(a - 6, b + 6, 9); d.polygon([(a - 6, t - 9)] + [(z + rng.uniform(-6, 6), t - 12 - 17 * math.sin((k + .5) / 9 * math.pi) * rng.uniform(.5, 1.1)) for k, z in enumerate(zs)] + [(b + 6, t - 9)], fill=(92, 80, 76))  # soot over the opening
+            else:
+                lamp = r[0] > .93; g0, g1 = ((206, 130, 58), (252, 204, 116)) if lamp else ((62, 84, 104), (126, 160, 180)); q(a, t, b, u, g0); q(a, t, b, t + 12, tuple(int(v * .6) for v in g0))
+                for k in range(2): z = a + 20 + k * 74; d.polygon([(z + 34, t + 12), (z + 54, t + 12), (z + 14, u), (z - 6, u)], fill=g1)
+                if r[1] < .35: z = a + (6 if r[2] < .5 else 80); m = (z + 30, (t + u) / 2 + 10); an = np.arange(11) / 11 * tau; d.polygon([(m[0] + math.cos(k) * 30 * g, m[1] + math.sin(k) * 38 * g) for k, g in zip(an, rng.uniform(.45, 1, 11))], fill=(24, 24, 34))
+                for z in (a, (a + b) // 2 - 4, b - 7): q(z, t, z + 8, u, (92, 82, 76)); q(z, t, z + 3, u, (168, 152, 132))
+                q(a, t + 34, b, t + 41, (92, 82, 76)); q(a, t + 34, b, t + 37, (168, 152, 132)); q(a, t, b, t + 7, (52, 46, 50))
+                if .35 < r[1] < .5:
+                    for k in range(3): z = t + 14 + k * 34; o = rng.uniform(-9, 9); d.polygon([(a - 8, z + o), (b + 8, z - o), (b + 8, z - o + 20), (a - 8, z + o + 20)], fill=(138, 94, 58)); d.line([(a - 8, z + o), (b + 8, z - o)], fill=(208, 158, 104), width=4); d.line([(a - 8, z + o + 20), (b + 8, z - o + 20)], fill=(70, 46, 36), width=4)
+            if r[3] < .24:  # balcony
+                q(x + 34, u + 2, x + 226, u + 18, (178, 166, 146)); q(x + 34, u + 2, x + 226, u + 6, (228, 216, 192)); q(x + 34, u + 16, x + 226, u + 26, (74, 64, 62)); q(x + 38, u - 44, x + 222, u - 38, (70, 62, 66)); q(x + 38, u - 44, x + 222, u - 42, (158, 146, 134))
+                for k in range(12): z = x + 40 + k * 16; q(z, u - 40, z + 5, u + 2, (70, 62, 66))
+    for y0, h, f in ((1920, 48, (188, 174, 150)), (1968, 28, (148, 132, 116)), (1996, 52, (166, 148, 128))): q(0, y0, M, y0 + h, f); q(0, y0, M, y0 + 6, tuple(min(255, int(v * 1.24)) for v in f)); q(0, y0 + h - 7, M, y0 + h, tuple(int(v * .55) for v in f))
+    c = np.asarray(im).astype(np.float32); f = fbm(rng, 130, octv=2); return cracks(c * (.96 + .06 * (f > .5) - .10 * (f > .7))[..., None], rng, 9, (70, 58, 56), (226, 210, 182), (3, 6), (5, 12))
 
 
-# ---------------------------------------------------------------- the materials
-def mixc(t, *stops):
-    """Colour ramp over an array."""
-    t = np.clip(t, 0, 1)[..., None]; out = np.zeros(t.shape[:2] + (3,)) + np.array(stops[0][1])
-    for (a, ca), (b, cb) in zip(stops, stops[1:]): out = np.where(t >= a, np.array(ca) + (np.array(cb) - np.array(ca)) * np.clip((t - a) / (b - a), 0, 1), out)
-    return out
-
-
-def tile(name):
-    rng = np.random.default_rng(sum(map(ord, name)) * 13); N = 700 if SCALE > .7 else 380; e = (np.arange(N) + .5) / N * W - W / 2; X, Y = np.meshgrid(e, e)
-    wx = (fbm(rng, X, Y, 3, octv=4) - .5); wy = (fbm(rng, X, Y, 3, octv=4) - .5); big = fbm(rng, X, Y, 2, octv=4); mid = fbm(rng, X, Y, 6, octv=6, gain=.55); fine = fbm(rng, X, Y, 28, octv=5, gain=.65); pass
-    glow = None; rough = .92
-    def crack(n, w, warp=1.6):
-        a, b, v = cells(rng, X + wx * warp, Y + wy * warp, n); return 1 - smooth(0, w, b - a), v
-    def facets(n, m, tilt=.9, warp=.8):
-        """Broken rock: every chunk is a tilted plane, so its edges come from light and not from drawn lines."""
-        px, py, val, gx, gy = (rng.random((m, n)) for _ in range(5)); u = (X + wx * warp) / W * n; v = (Y + wy * warp) / W * m; i0 = np.floor(u).astype(int); j0 = np.floor(v).astype(int); best = np.full(X.shape, 9.); H = np.zeros(X.shape); V = np.zeros(X.shape)
-        for dj in (-1, 0, 1):
-            for di in (-1, 0, 1):
-                i, j = i0 + di, j0 + dj; a, b = i % n, j % m; dx = u - i - px[b, a]; dy = v - j - py[b, a]; d = np.abs(dx) * .75 + np.abs(dy) + .25 * np.hypot(dx, dy); q = d < best; H = np.where(q, val[b, a] + ((gx[b, a] - .5) * dx + (gy[b, a] - .5) * dy) * 2 * tilt, H); V = np.where(q, val[b, a], V); best = np.where(q, d, best)
-        return H, V
-    def beds(n, warp, sharp=.25):
-        """Layered rock: every bed has its own height, colour and worn front edge."""
-        y = (Y + W / 2 + (wy * warp + (fbm(rng, X, Y, 5, 3, 4) - .5) * warp * .35)) / W * n; i = np.floor(y).astype(int) % n; f = y - np.floor(y); h = rng.random(n); c = rng.random(n); j = (i + 1) % n
-        return lerp(h[i], h[j], smooth(1 - sharp, 1, f)), lerp(c[i], c[j], smooth(1 - sharp * .5, 1, f)), f
-    if name == 'GREEN_soil':
-        H = big * .7 + mid * .55 + fine * .16; col = mixc(mid * .6 + fine * .5, (.2, (.040, .019, .008)), (.5, (.098, .050, .022)), (.85, (.185, .105, .050)))
-        sheet('g', H, col, rough); light(); ms = [rock_mesh(i, stone_mat('s', ((.20, .165, .125), (.12, .10, .085), (.30, .26, .20)))) for i in range(5)]; tk = scatter(rng, H, ms, 13, (.20, .62), .25); scatter(rng, H, ms, 150, (.035, .13), .2, dens=smooth(.45, .62, big)); roots(rng, H, 15, metal('root', (.20, .125, .065), .9, 0, bump=.6, scale=5))
-    elif name == 'GREEN_rock':
-        h, c, f = beds(7, 2.4); a, v = facets(4, 7); b, v2 = facets(10, 15); d, v3 = facets(24, 34); H = h * .55 + a * .62 + b * .30 + d * .12 + mid * .28 + fine * .10; col = mixc(c * .35 + v * .2 + v2 * .15 + mid * .35 + fine * .15, (.2, (.050, .041, .033)), (.55, (.112, .094, .075)), (.95, (.21, .182, .145))); moss = smooth(.55, .72, fbm(rng, X, Y, 4, octv=5)); col = col + (np.array((.062, .070, .030)) - col) * (moss * .55)[..., None]; sheet('g', H, col, rough); light()
-    elif name == 'DESERT_soil':
-        rip = .5 + .5 * np.sin((Y / W * 26 + wy * 5 + wx * 2) * math.tau); h, c, f = beds(7, 2.6, .5); H = big * .55 + mid * .32 + h * .22 + rip * .045 + fine * .07; col = mixc(c * .45 + mid * .4 + fine * .2, (.15, (.27, .125, .042)), (.5, (.43, .215, .080)), (.85, (.58, .335, .145)))
-        sheet('g', H, col, rough); light(3.5, .55, (1, .87, .68)); ms = [rock_mesh(i, stone_mat('s', ((.42, .20, .085), (.28, .115, .05), (.55, .31, .15)))) for i in range(5)]; scatter(rng, H, ms, 9, (.16, .5), .35); scatter(rng, H, ms, 130, (.03, .10), .2, dens=smooth(.45, .65, big))
-    elif name == 'DESERT_rock':
-        h, c, f = beds(13, 1.6); a, v = facets(3, 8, .7); b, v2 = facets(9, 22, .7); H = h * .95 + a * .42 + b * .16 + mid * .24 + fine * .08; col = mixc(c * .62 + v * .16 + mid * .3 + fine * .14, (.14, (.150, .046, .018)), (.48, (.30, .108, .040)), (.78, (.42, .182, .070)), (1, (.54, .29, .13))); sheet('g', H, col, rough); light(3.5, .55, (1, .87, .68))
-    elif name == 'FROZEN_soil':
-        h, c, f = beds(9, 2.6, .6); a, v = facets(5, 7, .5, 1.6); H = big * .8 + h * .40 + a * .22 + mid * .34 + fine * .06; col = mixc(c * .35 + mid * .5 + big * .25 + v * .1, (.15, (.13, .24, .40)), (.5, (.29, .44, .61)), (.9, (.56, .69, .80))); rough = .5
-        sheet('g', H, col, rough); light(3.0, .75, (1, .93, .84), (.45, .66, 1)); ms = [rock_mesh(i, stone_mat('s', ((.10, .125, .165), (.065, .085, .12), (.22, .27, .34)))) for i in range(5)]; scatter(rng, H, ms, 11, (.16, .55), .3); scatter(rng, H, ms, 90, (.03, .11), .2, dens=smooth(.48, .66, big))
-    elif name == 'FROZEN_rock':
-        h, c, f = beds(6, 3.2); a, v = facets(4, 6, 1.1); b, v2 = facets(10, 13, 1.0); d, v3 = facets(24, 30); H = h * .4 + a * .8 + b * .36 + d * .13 + mid * .25 + fine * .08; ice = smooth(.635, .66, fbm(rng, X, Y, 4, octv=7, gain=.6)); col = mixc(c * .25 + v * .25 + v2 * .15 + mid * .4 + fine * .15, (.2, (.034, .048, .072)), (.55, (.080, .104, .146)), (.95, (.165, .205, .27))); col = col + (np.array((.30, .46, .62)) - col) * (ice * .8)[..., None]; sheet('g', H, col, .7); light(3.0, .75, (1, .93, .84), (.45, .66, 1))
-    elif name == 'VOLCANO_soil':
-        H = big * .7 + mid * .6 + fine * .2; col = mixc(mid * .6 + fine * .5, (.2, (.022, .014, .013)), (.5, (.060, .038, .034)), (.85, (.120, .078, .066))); sheet('g', H, col, rough); light(3.6, .5, (1, .82, .66), (.62, .60, .85)); ms = [rock_mesh(i, stone_mat('s', ((.055, .042, .042), (.10, .045, .032), (.13, .10, .095)), scale=2.6, bump=1.0), sharp=.6) for i in range(5)]; scatter(rng, H, ms, 16, (.18, .55), .25); scatter(rng, H, ms, 190, (.035, .13), .2, dens=smooth(.42, .6, big))
-    elif name == 'VOLCANO_rock':
-        a, v = facets(5, 5, 1.1); b, v2 = facets(12, 12, 1.0); d, v3 = facets(28, 28); vein = fbm(rng, X, Y, 4, octv=6, gain=.5); line = 1 - smooth(0, .009, np.abs(vein - .5)); on = smooth(.50, .64, fbm(rng, X, Y, 3, octv=4)); H = a * .75 + b * .34 + d * .13 + mid * .35 + fine * .13 - (1 - smooth(0, .03, np.abs(vein - .5))) * .22 * on; col = mixc(mid * .5 + v * .25 + v2 * .15 + fine * .2, (.2, (.016, .012, .014)), (.55, (.046, .035, .037)), (.95, (.098, .074, .072))); glow = line * on * .8; sheet('g', H, col, .75, glow); light(3.8, .5, (1, .82, .66), (.62, .60, .85))
-    elif name == 'CITY_soil':
-        H = big * .6 + mid * .5 + fine * .18; col = mixc(mid * .6 + fine * .5, (.2, (.036, .028, .022)), (.5, (.088, .070, .056)), (.85, (.165, .138, .112))); sheet('g', H, col, rough); light(3.5, .55, (1, .86, .70)); ms = [rock_mesh(i, stone_mat('s', ((.27, .255, .235), (.17, .16, .15), (.36, .34, .31))), sharp=.42) for i in range(5)]; tk = scatter(rng, H, ms, 15, (.18, .66), .3, .6)
-        bk = stone_mat('b', ((.32, .095, .045), (.22, .07, .04), (.40, .19, .12)), scale=3)
-        for _ in range(46):
-            x, y = rng.uniform(-W / 2, W / 2, 2); r = tuple(rng.uniform(-40, 40, 2)) + (rng.uniform(0, 180),); i, j = int((y / W + .5) * N) % N, int((x / W + .5) * N) % N
-            for cx in (-1, 0, 1):
-                for cy in (-1, 0, 1): box(x + cx * W, y + cy * W, H[i, j] + .02, .34, .16, .11, bk, .015, r)
-        scatter(rng, H, ms, 150, (.03, .11), .2); roots(rng, H, 5, metal('rebar', (.17, .06, .028), .7, .5, bump=.5, scale=9), (.018, .028), .07)
-    elif name == 'CITY_rock':
-        h, c, f = beds(6, 1.8); a, v = facets(4, 6); b, v2 = facets(11, 15); d, v3 = facets(26, 34); H = h * .4 + a * .6 + b * .3 + d * .12 + mid * .3 + fine * .12; col = mixc(c * .3 + v * .2 + v2 * .15 + mid * .4 + fine * .15, (.2, (.036, .030, .027)), (.55, (.085, .072, .063)), (.95, (.160, .138, .121))); sheet('g', H, col, rough); light(3.5, .55, (1, .86, .70)); ms = [rock_mesh(i, stone_mat('s', ((.20, .19, .175), (.13, .12, .115), (.28, .265, .24))), sharp=.42) for i in range(4)]; scatter(rng, H, ms, 9, (.2, .55), .4)
-    elif name == 'MOON_soil':
-        H = big * .6 + mid * .45 + fine * .14
-        for _ in range(26): x, y, r = *rng.uniform(-W / 2, W / 2, 2), .12 + .55 * rng.random() ** 3; d = np.hypot((X - x + W / 2) % W - W / 2, (Y - y + W / 2) % W - W / 2) / r; H = H + r * .34 * (np.exp(-((d - 1) / .22) ** 2) - np.clip(1 - d * d, 0, None) * 1.2)
-        col = mixc(mid * .6 + fine * .5, (.2, (.115, .118, .130)), (.5, (.21, .212, .226)), (.85, (.34, .342, .355))); sheet('g', H, col, rough); light(4.0, .32, (1, .97, .92), (.55, .66, 1), soft=1); ms = [rock_mesh(i, stone_mat('s', ((.24, .24, .255), (.16, .16, .175), (.36, .36, .375)))) for i in range(5)]; scatter(rng, H, ms, 10, (.14, .5), .3); scatter(rng, H, ms, 120, (.03, .10), .2)
-    elif name == 'MOON_rock':
-        a, v = facets(4, 5, 1.1); b, v2 = facets(10, 12, 1.0); d, v3 = facets(26, 30); H = a * .8 + b * .36 + d * .14 + mid * .3 + fine * .11; col = mixc(v * .3 + v2 * .2 + mid * .4 + fine * .2, (.2, (.062, .064, .076)), (.55, (.130, .132, .147)), (.95, (.23, .232, .25))); sheet('g', H, col, rough); light(4.0, .32, (1, .97, .92), (.55, .66, 1), soft=1)
-    elif name == 'ice':
-        k1, v = crack(3, .035, 3.2); a, v2 = facets(5, 6, .8, 1.4); b, v3 = facets(13, 15, .7, 1.4); w = np.clip(k1, 0, 1) * smooth(.45, .7, mid) * .6; H = a * .42 + b * .13 + big * .6 + mid * .12; col = mixc(big * .5 + v2 * .3 + v3 * .1 + mid * .3, (.2, (.085, .27, .46)), (.55, (.22, .50, .68)), (.95, (.56, .80, .90))); col = col + (np.array((.85, .95, 1)) - col) * w[..., None]; sheet('g', H, col, .14); light(3.0, .95, (1, .95, .88), (.50, .72, 1))
-    shoot('tile-' + name, W, W, 768, 768)
-
-
-def wall_mat(name, col, dark, scale=1.2, bump=.6, streak=.5, bare=None):
-    """Weathered plaster or concrete: stains that run down, pits, and patches where the skin has come off."""
-    m, k = new_mat(name); P = (k('ShaderNodeNewGeometry'), 0); n = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': scale, 'Detail': 10.0, 'Roughness': .7}); f = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': scale * 9, 'Detail': 6.0}); o = k('ShaderNodeObjectInfo')
-    run = k('ShaderNodeTexNoise', {'Vector': k('ShaderNodeMapping', {0: P, 3: (3.2, .28, 1)}), 'Scale': 1.4, 'Detail': 7.0, 'Roughness': .65}); c = k.mix(k.ramp(n, (.35, 0.0), (.68, .75)), col, dark); c = k.mix(k.math('MULTIPLY', k.ramp(run, (.46, 0.0), (.70, 1.0)), streak), c, tuple(q * .35 for q in dark)); c = k.mix(k.math('MULTIPLY', (o, 5), .28), c, tuple(q * .5 for q in col)); h = k.math('ADD', n, k.math('MULTIPLY', f, .5))
-    if bare: p = k.ramp(k('ShaderNodeTexNoise', {'Vector': P, 'Scale': .55, 'Detail': 9.0, 'Roughness': .62}), (.575, 0.0), (.59, 1.0)); c = k.mix(p, c, k.mix((k('ShaderNodeTexBrick', {'Vector': P, 'Color1': (*bare, 1), 'Color2': (*[q * .6 for q in bare], 1), 'Mortar': (.16, .14, .12, 1), 'Scale': 2.6}), 0), (.12, .1, .09), bare)); h = k.math('SUBTRACT', h, k.math('MULTIPLY', p, .9))
-    finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': (c, 2), 'Roughness': .9, 'Specular IOR Level': .25, 'Normal': k('ShaderNodeBump', {'Strength': bump, 'Distance': .05, 'Height': h})})); return m
-
-
-def wall(name):
-    """Structures. `house` is a grid of 8 bays x 10 floors (64 x 48 px each) with a cornice strip below; the others are plain seamless tiles."""
-    rng = np.random.default_rng(len(name) * 31); u = W / 512
-    if name == 'house':
-        light(3.4, .55, (1, .86, .70)); conc = wall_mat('conc', (.36, .325, .28), (.21, .185, .16), bare=(.30, .105, .055)); slab = wall_mat('slab', (.40, .375, .34), (.24, .22, .20), 2); frame = wall_mat('fr', (.20, .19, .18), (.10, .09, .085), 3); wood = wall_mat('wood', (.23, .135, .07), (.12, .07, .04), 3)
-        dark = metal('dark', (.012, .013, .017), .6, 0); inside = metal('in', (.085, .066, .05), .9, 0); gl = glass('gl', (.035, .055, .075)); lamp = emit('lamp', (1, .50, .16), 1.5); soot = metal('soot', (.018, .015, .013), 1, 0); X0 = lambda px: px * u - W / 2; Y0 = lambda py: W / 2 - py * u
-        box(0, 0, -1.2, W * 1.4, W * 1.4, .05, dark, 0)
-        for f in range(10):
-            y1, y0 = Y0(f * 48), Y0(f * 48 + 48); box(0, y0 + 3.0 * u, .10, W * 1.3, 7 * u, .5, slab, .03)
-            for b in range(-1, 9):
-                r = rng.random(5) if 0 <= b < 8 else np.array([.2] * 5); x = X0(b * 64); w2 = 19 * u; cx = x + 32 * u; top = y1 - 9 * u; bot = y0 + 15 * u; hgt = top - bot; cy = (top + bot) / 2
-                # wall around the opening
-                box(x + 6.5 * u, (y1 + y0) / 2, -.18, 13 * u, 48 * u, .5, conc, .015); box(x + 57.5 * u, (y1 + y0) / 2, -.18, 13 * u, 48 * u, .5, conc, .015); box(cx, y1 - 4.5 * u, -.18, 38 * u, 9 * u, .5, conc, .015); box(cx, y0 + 7.5 * u, -.18, 38 * u, 15 * u, .5, conc, .015)
-                box(cx, bot - 1.5 * u, .12, 43 * u, 3.6 * u, .22, slab, .02)
-                if r[0] < .30:  # burnt out: a view into the room, floor slab and a broken partition
-                    box(cx, cy, -.98, 38 * u, hgt, .05, inside, 0); box(cx + rng.uniform(-8, 8) * u, cy - .06, -.75, 5 * u, hgt, .5, soot, .02); box(cx, bot + .08, -.6, 38 * u, .16, .7, soot, .02)
-                    for q in range(4): box(cx + rng.uniform(-15, 15) * u, bot + rng.uniform(.02, .12), -.3 + rng.uniform(-.1, .1), rng.uniform(.06, .22), rng.uniform(.05, .16), .12, slab, .01, (0, 0, rng.uniform(-40, 40)))
-                else:
-                    pane = lamp if r[0] > .95 else gl; box(cx, cy, -.48, 38 * u, hgt, .03, pane, 0)
-                    for d in (-17.5, 0, 17.5): box(cx + d * u, cy, -.40, 2.4 * u, hgt, .10, frame, .008)
-                    for d in (-hgt / 2 + .03, hgt / 2 - .03, hgt * .14): box(cx, cy + d, -.40, 38 * u, 2.2 * u, .10, frame, .008)
-                    if r[1] < .28: # a smashed pane
-                        box(cx + 9 * u * (1 if r[2] > .5 else -1), cy - hgt * .16, -.45, 15 * u, hgt * .6, .03, dark, 0)
-                    if .28 < r[1] < .42:
-                        for q in range(3): box(cx, bot + hgt * (.2 + .3 * q), -.30, 40 * u, 6 * u, .06, wood, .01, (0, 0, rng.uniform(-11, 11)))
-                    if r[1] > .80: box(cx + 8 * u, bot - 5 * u, .3, 14 * u, 9 * u, .3, frame, .02)
-                if r[3] < .22 and 0 <= b < 8:  # balcony
-                    box(cx, bot - 3 * u, .45, 50 * u, 4 * u, .9, slab, .02)
-                    for q in range(9): box(cx + (q - 4) * 6 * u, bot + 5 * u, .86, 1.2 * u, 13 * u, .03, frame, 0)
-                    box(cx, bot + 11.5 * u, .86, 50 * u, 1.8 * u, .05, frame, 0)
-        # cornice, 32 px, used along an unbroken roof
-        for i, (h, z) in enumerate(((12, .45), (7, .25), (13, .05))): box(0, Y0(480 + (0, 12, 19)[i] + h / 2), z, W * 1.3, h * u, .5, slab, .04)
-    elif name == 'span':
-        light(3.4, .55, (1, .86, .70)); e = (np.arange(600) + .5) / 600 * W - W / 2; X, Y = np.meshgrid(e, e); mid = fbm(rng, X, Y, 5, octv=6, gain=.55); fine = fbm(rng, X, Y, 30, octv=5, gain=.65); run = fbm(rng, X, Y, 22, 2, 6); H = mid * .20 + fine * .07; seam = np.minimum(np.abs((X / W * 4) % 1 - .5), np.abs((Y / W * 6) % 1 - .5) * .7); H = H - (1 - smooth(0, .012, seam)) * .10
-        chip = smooth(.60, .63, fbm(rng, X, Y, 4, octv=6)); H = H - chip * .16 + chip * fine * .22; hol = np.hypot((X / W * 8 + .25) % .5 - .25, ((Y / W * 6 + .25) % .5 - .25)); H = H - (1 - smooth(.018, .028, hol)) * .12
-        col = mixc(mid * .7 + fine * .35, (.2, (.15, .137, .12)), (.5, (.255, .238, .212)), (.9, (.37, .35, .315))); col = col * (1 - .55 * smooth(.5, .72, run))[..., None]; rust = smooth(.62, .74, run) * smooth(.45, .6, mid); col = col + (np.array((.20, .080, .032)) - col) * (rust * .55)[..., None]; col = col * (1 - .3 * chip)[..., None]; sheet('g', H, col, .9)
-        rb = metal('rebar', (.17, .06, .028), .7, .5, bump=.5, scale=9); N = 600
+# ---------------------------------------------------------------- strips: 512 x 48 game px, 16 of them above the surface, at 8 px per game px
+CW, CH, U = 4096, 384, 8; G0 = 16 * U
+cY, cX = np.mgrid[0:CH, 0:CW].astype(np.float32) + .5
+n1 = lambda rng, f, o=4: fbm(rng, f, 2, o, X=np.arange(CW, dtype=np.float32)[None] + .5, Y=np.zeros((1, CW), np.float32), w=CW, h=CH)[0]
+class Strip:
+    def __init__(s): s.c = np.zeros((CH, CW, 3), np.float32); s.a = np.zeros((CH, CW), np.float32)
+    def over(s, col, al):
+        o = al + s.a * (1 - al); w = np.where(o > 0, al / np.maximum(o, 1e-4), 0)[..., None]; s.c = s.c * (1 - w) + np.asarray(col, np.float32) * w; s.a = o
+    def draw(s, f):
+        im = Image.new('RGBA', (CW + 800, CH)); d = ImageDraw.Draw(im); f(lambda p, col: [d.polygon([(x + 400 + o, y) for x, y in p], fill=tuple(int(max(0, min(255, v))) for v in col) + (255,)) for o in (-CW, 0, CW) if max(x for x, _ in p) + o > -400 and min(x for x, _ in p) + o < CW + 400]); q = np.asarray(im).astype(np.float32)[:, 400:400 + CW]; s.over(q[..., :3], q[..., 3] / 255)
+    def out(s, name): im = np.concatenate([s.c, s.a[..., None] * 255], -1); save(name, im, (2048, 192))
+    def band(s, top, bot, colf):
+        al = np.clip(np.minimum(cY - top[None], bot[None] - cY) + .5, 0, 1); s.over(colf(np.clip((cY - top[None]) / (bot - top)[None], 0, 1), cY - top[None], bot[None] - cY), al)
+def blade(put, rng, x, y, h, w, lean, col, dark=.5):
+    """One blade: a bent wedge, dark at the foot, body, bright tip and a lit left edge."""
+    f = lambda t: (x + lean * h * t ** 1.7, y - h * (t - .12 * abs(lean) * t * t)); half = lambda t: w * (1 - t) ** .75 * .5; seg = np.linspace(0, 1, 8); L0 = [(f(t)[0] - half(t), f(t)[1]) for t in seg]; R0 = [(f(t)[0] + half(t), f(t)[1]) for t in seg]
+    for a, b, k in ((0, 3, dark), (2, 5, .8), (4, 7, 1.12)): put(L0[a:b + 1] + R0[a:b + 1][::-1], tuple(v * k for v in col))
+    put([L0[2], L0[4], L0[6], f(.8), (f(.5)[0] - half(.5) * .3, f(.5)[1])], tuple(v * 1.32 + 10 for v in col))
+def bits(put, rng, n, y, r, cols):
+    """Loose stones: a contour, a lit top plane and a dark side."""
+    for _ in range(n):
+        s = (r[0] + (r[1] - r[0]) * rng.random() ** 2.2) * U; x = rng.uniform(0, CW); y0 = G0 + rng.uniform(*y) * U; k = cols[rng.integers(0, len(cols))]; a = (np.arange(7) + rng.uniform(-.3, .3, 7)) / 7 * tau; p = np.stack([np.cos(a) * s, np.sin(a) * s * .72], 1) * rng.uniform(.85, 1.1, (7, 1)); put([(x + u * 1.16 + 1, y0 + v * 1.16 + 2) for u, v in p], tuple(v * .55 for v in k[0])); put([(x + u, y0 + v) for u, v in p], k[1]); m = (-s * .1, s * .05)
+        for i in range(7):
+            nrm = math.cos((a[i] + a[(i + 1) % 7]) / 2 if i < 6 else a[6] + .4) * L[0] + math.sin((a[i] + a[(i + 1) % 7]) / 2 if i < 6 else a[6] + .4) * L[1]; put([(x + p[i][0], y0 + p[i][1]), (x + p[(i + 1) % 7][0], y0 + p[(i + 1) % 7][1]), (x + m[0], y0 + m[1])], k[2] if nrm > .3 else k[0] if nrm < -.3 else k[1])
+def cap_GREEN_VALLEY(rng):
+    s = Strip(); low = n1(rng, 20, 3); bot = G0 + (10 + 9 * low) * U
+    s.band(np.full(CW, G0 - 1. * U), bot, lambda v, a, b: np.where((b < 14)[..., None], A(44, 40, 22), ramp(1 - v, (46, 62, 24), (62, 96, 30))))
+    C = ((66, 122, 30), (88, 150, 36), (116, 176, 44), (150, 198, 58)); tuft = lambda k: rng.choice(np.linspace(0, CW, k, endpoint=False)) + rng.normal(0, 26)
+    def hang(put):  # blades that fall over the edge, longest first
+        for q in range(620): x = rng.uniform(0, CW); h = (5 + 14 * low[int(x) % CW] * rng.random() + 3 * rng.random()) * U; blade(put, rng, x, G0 + rng.uniform(1, 5) * U, -h, rng.uniform(1.7, 2.8) * U, rng.normal(0, .3), C[rng.integers(0, 2 + (q > 350))], .62)
+        for q in range(430): x = rng.uniform(0, CW); blade(put, rng, x, G0 + rng.uniform(-1, 2) * U, -rng.uniform(4, 9) * U, rng.uniform(1.6, 2.5) * U, rng.normal(0, .45), C[rng.integers(1, 4)], .7)
+    def up(put):
+        for q in range(520): blade(put, rng, rng.uniform(0, CW), G0 + rng.uniform(0, 2) * U, rng.uniform(5, 11) * U, rng.uniform(1.5, 2.4) * U, rng.normal(.05, .35), tuple(v * .72 for v in C[rng.integers(0, 3)]))
+        for q in range(560): blade(put, rng, tuft(64), G0 + rng.uniform(1, 4) * U, rng.uniform(6, 14.5) * U, rng.uniform(1.6, 2.7) * U, rng.normal(.05, .42), C[rng.integers(0, 4)])
+        for q in range(420): blade(put, rng, rng.uniform(0, CW), G0 + rng.uniform(3, 7) * U, rng.uniform(4, 9) * U, rng.uniform(1.6, 2.4) * U, rng.normal(0, .5), C[rng.integers(1, 4)], .6)
+        for q in range(17):
+            x = rng.uniform(0, CW); y = G0 - rng.uniform(4, 9) * U; col = (250, 246, 232) if q % 3 else (252, 206, 60); put([(x - 3, G0), (x + 3, G0), (x + 2, y), (x - 2, y)], (74, 120, 34))
+            for k in range(5): a = k / 5 * tau + .3; put([(x, y), (x + math.cos(a - .5) * 13, y + math.sin(a - .5) * 11), (x + math.cos(a) * 19, y + math.sin(a) * 15), (x + math.cos(a + .5) * 13, y + math.sin(a + .5) * 11)], tuple(v * (.84 if math.sin(a) > .3 else 1) for v in col))
+            put([(x - 5, y - 4), (x + 5, y - 4), (x + 5, y + 5), (x - 5, y + 5)], (226, 150, 30))
+    s.draw(hang); s.draw(up); s.out('cap-GREEN_VALLEY')
+def cap_FROZEN_MOUNTAIN(rng):
+    s = Strip(); top = G0 - (3 + 5 * n1(rng, 7, 3)) * U; u = np.arange(CW) / CW; nn = 46; k = np.floor(u * nn).astype(int); f = u * nn - k; ln = rng.random(nn); lob = np.sqrt(np.clip(1 - (2 * f - 1) ** 2, 0, 1)); bot = G0 + (4 + (3 + 12 * ln[k] ** 1.6) * lob) * U
+    def icicles(put):
+        for q in range(66): x = rng.uniform(0, CW); y = G0 + 5 * U; h = rng.uniform(9, 25) * U; w = rng.uniform(1.6, 3) * U; put([(x - w / 2 - 4, y), (x + w / 2 + 4, y), (x + 2, y + h + 6)], (62, 118, 172)); put([(x - w / 2, y), (x + w / 2, y), (x, y + h)], (134, 194, 230)); put([(x - w / 2 + 2, y), (x - w * .05, y), (x - 1, y + h * .82)], (236, 250, 255))
+    s.band(np.full(CW, G0 * 1.), G0 + (12 + 7 * n1(rng, 34, 3)) * U, lambda v, a, b: np.where((b < 10)[..., None], A(66, 112, 162), ramp(1 - v, (92, 144, 190), (150, 196, 226)))); s.draw(icicles)
+    sh = n1(rng, 26, 3) * 2.4 * U; s.band(top, bot + 8, lambda v, a, b: np.where((b < 9)[..., None], A(84, 124, 176), np.where((b < 9 + 3.4 * U + sh)[..., None], A(172, 200, 230), np.where((a < 1.1 * U)[..., None], A(255, 255, 255), A(236, 243, 250)))))
+    def spark(put):
+        for q in range(70): x = rng.uniform(0, CW); y = G0 + rng.uniform(-1, 6) * U; r = rng.uniform(4, 9); put([(x - r, y), (x, y - r), (x + r, y), (x, y + r)], (255, 255, 255) if q % 2 else (196, 216, 240))
+    s.draw(spark); s.a *= (cY < np.maximum(bot, G0 + 40 * U)[None] + 9); s.out('cap-FROZEN_MOUNTAIN')
+def cap_DESERT_WAR(rng):
+    s = Strip(); top = G0 - (1 + 3 * n1(rng, 6, 3)) * U; bot = G0 + (9 + 13 * n1(rng, 15, 4)) * U; wob = (n1(rng, 9, 3) - .5) * 6 * U
+    def col(v, a, b): rp = ((a + wob[None]) / (3.1 * U)) % 1; c = np.where((rp < .22)[..., None], A(214, 150, 84), A(238, 184, 112)); c = np.where((a < 1.5 * U)[..., None], A(255, 226, 160), c); c = np.where((b < 2.6 * U)[..., None], A(196, 128, 72), c); return np.where((b < 8)[..., None], A(118, 66, 42), c)
+    s.band(top, bot, col); K = (((108, 56, 40), (176, 98, 60), (244, 180, 116)), ((132, 86, 58), (204, 146, 96), (252, 220, 164)))
+    def f(put):
+        bits(put, rng, 70, (-1, 4), (.8, 3.6), K)
         for q in range(26):
-            y = -W / 2 + W * (q + .5) / 26; 
-            idx = int((y / W + .5) * N) % N; runs = np.where(chip[idx] > .8)[0]
-            if len(runs) and q % 2 == 0: # bars show where the concrete has come off
-                for a in np.split(runs, np.where(np.diff(runs) > 1)[0] + 1):
-                    if len(a) > 12: cyl((a[0] / N * W - W / 2, y, .13), (a[-1] / N * W - W / 2, y, .13), .022, rb, n=8, bevel=0)
-    else:
-        # dressed stone blocks in courses, joints worn open
-        e = (np.arange(700) + .5) / 700 * W - W / 2; X, Y = np.meshgrid(e, e); wx = fbm(rng, X, Y, 5, octv=5) - .5; wy = fbm(rng, X, Y, 5, octv=5) - .5; mid = fbm(rng, X, Y, 6, octv=6, gain=.55); fine = fbm(rng, X, Y, 28, octv=5, gain=.65); R0 = 20; yy = (Y / W + .5) * R0 + wy * .16; row = np.floor(yy).astype(int) % R0; fy = yy - np.floor(yy); n = 11; off = rng.random(R0); cut = np.sort((np.arange(n) + rng.uniform(-.24, .24, (R0, n))) / n, axis=1)
-        xx = (X / W + .5 + wx * .012 + off[row]) % 1; k = np.zeros(X.shape, int); edge = np.full(X.shape, 9.)
-        for i in range(n): k = np.where(xx >= cut[row, i], i, k); d = np.abs((xx - cut[row, i] + .5) % 1 - .5); edge = np.minimum(edge, d * W)
-        k = np.where(xx < cut[row, 0], n - 1, k); val = rng.random((R0, n))[row, k]; val2 = rng.random((R0, n))[row, k]; edge = np.minimum(edge, np.minimum(fy, 1 - fy) * W / R0); H = smooth(0, .085 + .05 * mid, edge) * .24 + val * .10 + mid * .20 + fine * .08 - smooth(.62, .72, fbm(rng, X, Y, 9, octv=5)) * .13
-        col = mixc(val2 * .55 + mid * .4 + fine * .2, (.15, (.17, .160, .145)), (.55, (.30, .285, .26)), (.95, (.43, .41, .375))); col = col * (.42 + .58 * smooth(0, .07, edge))[..., None]; light(3.5, .55, (1, .90, .76)); sheet('g', H, col, .92)
-    shoot({'house': 'tile-CITY_house', 'span': 'tile-CITY_span', 'stone': 'tile-brick'}[name], W, W, 768, 768)
+            x = rng.uniform(0, CW)
+            for k in range(11): blade(put, rng, x + rng.normal(0, 9), G0 + 1 * U, rng.uniform(5, 13) * U, 1.4 * U, rng.normal(0, .6), ((168, 138, 62), (204, 172, 84), (134, 112, 54))[k % 3])
+    s.draw(f); s.out('cap-DESERT_WAR')
+def cap_VOLCANO_ISLAND(rng):
+    s = Strip(); top = G0 - (1 + 4 * n1(rng, 24, 4)) * U; bot = G0 + (9 + 13 * n1(rng, 19, 5)) * U; cut = np.sort(rng.uniform(0, CW, 58)); ed = np.min(np.abs((cX[0][:, None] - cut[None] + CW / 2) % CW - CW / 2), 1); idx = np.searchsorted(cut, cX[0]) % 58; tone = rng.uniform(-.16, .16, 58)[idx]
+    def col(v, a, b):
+        e = ed[None] + (value(rng, cX / 32, cY / 32, 128, 12) - .5) * 24; c = ramp(np.where(a < 1.8 * U, .92, np.where(v < .5, .5, .3)) + tone[None], (40, 31, 40), (82, 68, 76), (158, 134, 132)); c = np.where((e < 5.5)[..., None], A(26, 18, 26), c); return np.where((b < 8)[..., None], A(24, 17, 24), c)
+    def veins(put):  # a few glowing cracks that run down and taper off
+        for q in range(9):
+            x = (q + rng.uniform(.1, .8)) / 9 * CW; y = G0 + 1.2 * U; n = 7; pts = [(x, y)]; lean = rng.choice([-1, 1]) * rng.uniform(.4, 1.5)
+            for k in range(n): pts.append((pts[-1][0] + (lean + rng.uniform(-1.3, 1.3)) * 1.6 * U, pts[-1][1] + rng.uniform(.9, 2) * U))
+            for w, c in ((2.6, (120, 36, 26)), (1.7, (238, 96, 26)), (.75, (255, 212, 100))): put([(p[0] - w * U / 2 * (1 - k / n), p[1]) for k, p in enumerate(pts)] + [(p[0] + w * U / 2 * (1 - k / n), p[1]) for k, p in enumerate(pts)][::-1], c)
+    s.band(top, bot, col); s.draw(veins); D = ((36, 29, 38), (76, 63, 70), (152, 130, 128)); R = ((62, 30, 32), (112, 56, 48), (182, 108, 82)); s.draw(lambda put: bits(put, rng, 130, (-2, 6), (1, 4.6), (D, D, R))); s.out('cap-VOLCANO_ISLAND')
+def cap_MOON_BASE(rng):
+    s = Strip(); top = G0 - (1 + 2.6 * n1(rng, 10, 3)) * U; bot = G0 + (8 + 13 * n1(rng, 16, 4)) * U; w = (n1(rng, 12, 3) - .5) * 4 * U
+    def col(v, a, b): c = np.where((a + w[None] < 5.5 * U)[..., None], A(206, 207, 214), A(170, 172, 184)); c = np.where((a < 1.4 * U)[..., None], A(246, 246, 248), c); c = np.where((b < 2.6 * U)[..., None], A(126, 128, 146), c); return np.where((b < 8)[..., None], A(68, 70, 92), c)
+    s.band(top, bot, col); K = ((76, 78, 98), (144, 146, 158), (236, 236, 240))
+    def f(put):
+        for q in range(34):  # small craters seen from the side: a dark dish with a bright far lip
+            x = rng.uniform(0, CW); y = G0 + rng.uniform(2.5, 7) * U; r = rng.uniform(1.5, 5) * U; el = lambda k, dy, z: [(x + math.cos(t) * r * k, y + dy + math.sin(t) * r * k * z) for t in np.linspace(0, tau, 22)]; put(el(1.22, 2, .4), (240, 240, 244)); put(el(1, 0, .34), (92, 94, 114)); put(el(.72, r * .09, .2), (140, 142, 156))
+        bits(put, rng, 100, (-1, 5), (.7, 4), (K,))
+    s.draw(f); s.out('cap-MOON_BASE')
+def cap_DESTROYED_CITY(rng):
+    s = Strip(); bot = G0 + (11 + 9 * n1(rng, 30, 4)) * U
+    s.band(np.full(CW, G0 * 1.), bot, lambda v, a, b: np.where((b < 8)[..., None], A(46, 38, 40), A(112, 98, 86))); GR = (((70, 62, 62), (126, 114, 104), (190, 178, 160)), ((60, 54, 56), (104, 94, 90), (164, 150, 136)), BRICK)
+    s.draw(lambda put: bits(put, rng, 420, (7, 16), (.8, 2.6), GR)); s.a *= cY < bot[None] + 10
+    def f(put):
+        x = 0; T = -.6 * U
+        while x < CW:
+            w = rng.uniform(26, 92) * U; w = CW - x if CW - x - w < 26 * U else w; kerb = rng.random() < .2; b = (164, 156, 144) if kerb else (78, 78, 88); g = .9 * U; t0, t1 = rng.uniform(-.9, .9, 2) * U; x0, x1 = x + g / 2, x + w - g / 2; n = max(3, int(w / 60)); top = [(x0 + (x1 - x0) * i / n, G0 + T + t0 + (t1 - t0) * i / n + (0 if 0 < i < n else 4)) for i in range(n + 1)]; low = [(p[0] + (rng.uniform(-9, 9) if 0 < i < n else 0), p[1] + (8.6 + rng.uniform(-.9, .9)) * U) for i, p in enumerate(top)]; at = lambda k: [(p[0], p[1] + k * U) for p in top]
+            put([(p[0], p[1] - 3) for p in top] + [(p[0], p[1] + 5) for p in low[::-1]], tuple(v * .42 for v in b)); put(top + low[::-1], b); put(at(5.4) + low[::-1], tuple(v * .72 for v in b)); put(top + at(1.5)[::-1], tuple(v * 1.62 + 8 for v in b))
+            if not kerb and rng.random() < .5 and w > 40 * U: a = top[0][0] + w * .25; put([(a, G0 + T), (a + 16 * U, G0 + T), (a + 15.4 * U, G0 + T + 1.7 * U), (a + .6 * U, G0 + T + 1.7 * U)], (240, 186, 62))
+            for _ in range(int(w / 40)): a = rng.uniform(x0 + 20, x1 - 20); c = G0 + rng.uniform(2.4, 6.8) * U; r = rng.uniform(4, 9); put([(a - r, c), (a, c - r * .7), (a + r, c), (a, c + r * .7)], tuple(v * rng.choice([.62, 1.35]) for v in b))
+            if rng.random() < .55: a = rng.uniform(x0 + w * .2, x1 - w * .2); y = G0 + T; put([(a, y), (a + 14, y), (a + 2, y + 2.6 * U), (a + 15, y + 5 * U), (a + 6, y + 8 * U), (a + 1, y + 5 * U), (a - 10, y + 2.6 * U)], tuple(v * .34 for v in b))
+            x += w
+        bits(put, rng, 95, (-1.8, .2), (.7, 3.2), GR)
+    s.draw(f); s.out('cap-DESTROYED_CITY')
 
 
-def cap(name):
-    """The strip on top of the ground: 1024 x 96 px for 512 x 48 game px, 16 of them above the surface. x repeats."""
-    H0 = 48 / 512 * W; L = 16 / 512 * W; px = W / 512; rng = np.random.default_rng(sum(map(ord, name)) * 5); up = (.0, .0)
-    def strand(verts, faces, cols, x, z, y, h, w, lean, c, bend):
-        """One blade: a bent, tapering ribbon. z is height in the picture, y the distance towards the viewer."""
-        i = len(verts); m = 4
-        for q in range(m + 1): t = q / m; cx = x + lean * h * t ** bend; cz = z + h * (t - .18 * abs(lean) * t * t); ww = w * (1 - t) ** .7 * .5 + .002; verts += [(cx - ww, cz, y + .03 * t), (cx + ww, cz, y + .03 * t)]; cols += [tuple(a * (.42 + .75 * t) for a in c)] * 2
-        for q in range(m): faces.append((i + 2 * q, i + 2 * q + 1, i + 2 * q + 3, i + 2 * q + 2))
-    def ribbons(verts, faces, cols, rough=.6):
-        me = bpy.data.meshes.new('b'); me.from_pydata(verts, [], faces); me.attributes.new('c', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.array([(*c, 1) for c in cols], np.float32).ravel()); m, k = new_mat('b'); at = k('ShaderNodeAttribute', attribute_name='c'); b = k('ShaderNodeBsdfPrincipled', {'Base Color': (at, 0), 'Roughness': rough, 'Specular IOR Level': .25}); tr = k('ShaderNodeBsdfTranslucent', {0: (at, 0)}); finish(k, k('ShaderNodeMixShader', {0: .32, 1: b, 2: tr})); me.materials.append(m)
-        for c in (-1, 0, 1): o = link(bpy.data.objects.new('b', me)); o.location.x = c * W
-    def roll(prof, depth, colf, rough, rnd=.55, rows=90, cols_n=1100, noise=.05):
-        """A thick layer seen from the front: its upper edge rolls away from the viewer and its lower edge is ragged. prof(x) -> (top, bottom)."""
-        xs = np.linspace(-W / 2, W / 2, cols_n + 1); t, b = prof(xs); v = np.linspace(0, 1, rows); XX, VV = np.meshgrid(xs, v); Z = b + (t - b) * VV; prof_y = depth * np.sqrt(np.clip(1 - (np.abs(VV * 2 - 1)) ** 3.2, 0, 1)); f1 = fbm(rng, XX, Z, 40, 40, 5); f2 = fbm(rng, XX, Z, 11, 11, 5); D = prof_y + (f1 - .5) * noise + (f2 - .5) * noise * 3
-        co = np.stack([XX, Z, D], -1).reshape(-1, 3); i = np.arange(rows * (cols_n + 1)).reshape(rows, -1); f = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); me = bpy.data.meshes.new('r'); me.from_pydata(co.tolist(), [], f.tolist()); me.polygons.foreach_set('use_smooth', np.ones(len(f), bool)); col = colf(XX, VV, f1, f2, Z); me.attributes.new('c', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.concatenate([col, np.ones(col.shape[:2] + (1,))], -1).astype(np.float32).ravel()); m, k = new_mat('r'); at = k('ShaderNodeAttribute', attribute_name='c'); bs = k('ShaderNodeBsdfPrincipled', {'Base Color': (at, 0), 'Roughness': rough, 'Specular IOR Level': .3})
-        if name == 'VOLCANO_ISLAND': k.l.new(k.ramp(k('ShaderNodeMath', {0: (k('ShaderNodeSeparateColor', {0: (at, 0)}), 0), 1: 1.0}, operation='SUBTRACT'), (0.0, (0, 0, 0)), (.5, (1, .10, .01)), (1.0, (1, .45, .08))).outputs[0], bs.inputs['Emission Color']); bs.inputs['Emission Strength'].default_value = 4
-        finish(k, bs); me.materials.append(m); link(bpy.data.objects.new('r', me))
-        for c in (-1, 1): o = link(bpy.data.objects.new('r', me)); o.location.x = c * W
-    n1 = lambda xs, f, o=4: fbm(rng, xs[None, :], xs[None, :] * 0, f, 4, o)[0]
-    if name == 'GREEN_VALLEY':
-        light(4.0, .75, (1, .93, .78)); soil = lambda X, V, a, b, Z: mixc(a * .6 + b * .4, (.2, (.030, .020, .008)), (.8, (.075, .062, .022)))
-        roll(lambda xs: (np.full(xs.shape, -.02), -.16 - .20 * n1(xs, 14)), .16, soil, .95)
-        G = ((.055, .125, .012), (.085, .175, .018), (.130, .215, .022), (.17, .235, .035)); v, f, c = [], [], []
-        for q in range(2600): x = rng.uniform(-W / 2, W / 2); strand(v, f, c, x, rng.uniform(-.10, .02), rng.uniform(-.25, .18), rng.uniform(.10, .27) * (1.18 if rng.random() < .1 else 1), rng.uniform(.016, .034), rng.normal(.05, .38), G[rng.integers(0, 4)], 1.6)
-        ribbons(v, f, c); v, f, c = [], [], []
-        for q in range(2300): x = rng.uniform(-W / 2, W / 2); h = -rng.uniform(.10, .40) * (.6 + .8 * value(np.random.default_rng(3), np.array([[x / W * 26]]), np.zeros((1, 1)), 26, 1)[0, 0]); strand(v, f, c, x, rng.uniform(-.04, .05), .20 + rng.uniform(0, .10), h, rng.uniform(.016, .036), rng.normal(0, .30), tuple(a * .85 for a in G[rng.integers(0, 3)]), 1.4)
-        ribbons(v, f, c); rt = metal('root', (.16, .10, .055), .9, 0)
-        for q in range(46):
-            x, z = rng.uniform(-W / 2, W / 2), -.2; pts = []
-            for i in range(rng.integers(5, 11)): pts.append((x, z, .06)); x += rng.normal(0, .028); z -= .042
-            tube(pts, rng.uniform(.005, .011), rt)
-        w = metal('fl', (.85, .80, .62), .7, 0); y2 = metal('fl2', (.80, .52, .05), .7, 0)
-        for q in range(22): ball(rng.uniform(-W / 2 + .1, W / 2 - .1), rng.uniform(.08, .20), .3, rng.uniform(.014, .024), w if q % 3 else y2)
-    elif name == 'FROZEN_MOUNTAIN':
-        light(2.3, .80, (1, .90, .78), (.46, .66, 1)); drip = lambda xs: -.17 - .34 * smooth(.45, .75, n1(xs, 13, 3)) - .05 * n1(xs, 60, 2); tp = lambda xs: .10 + .10 * n1(xs, 8, 3)
-        ic = lambda X, V, a, b, Z: mixc(V * .7 + b * .3, (.0, (.16, .42, .62)), (.8, (.42, .68, .82))); roll(lambda xs: (np.full(xs.shape, -.10), -.40 - .22 * n1(xs, 22, 3)), .14, ic, .15, noise=.02)
-        g = metal('icicle', (.45, .70, .85), .08, 0)
-        for q in range(60): x = rng.uniform(-W / 2 + .1, W / 2 - .1); h = rng.uniform(.08, .30); cyl((x, -.36, .16), (x, -.36 - h, .15), rng.uniform(.014, .028), g, r2=.002, n=10, bevel=0)
-        roll(lambda xs: (tp(xs), drip(xs)), .34, lambda X, V, a, b, Z: mixc(V + (b - .5) * .3, (.0, (.62, .74, .88)), (.45, (.86, .91, .97))), .55, noise=.02)
-    elif name == 'DESERT_WAR':
-        light(3.7, .60, (1, .87, .68)); roll(lambda xs: (.02 + .05 * n1(xs, 6, 3), -.26 - .40 * n1(xs, 11, 5)), .24, lambda X, V, a, b, Z: mixc(V * .6 + a * .3 + b * .2 + .16 * np.sin(Z * 62 + b * 9), (.1, (.44, .225, .082)), (.6, (.66, .39, .165)), (1, (.78, .52, .25))), .95, noise=.035)
-        st = stone_mat('s', ((.42, .20, .085), (.28, .115, .05), (.55, .31, .15))); ms = [rock_mesh(i, st, 3) for i in range(4)]; v, f, c = [], [], []
-        for q in range(70): o = link(bpy.data.objects.new('s', ms[q % 4])); a = rng.uniform(.012, .055); o.location = (rng.uniform(-W / 2 + .1, W / 2 - .1), rng.uniform(-.05, .05) - (a if rng.random() < .3 else 0), .20); o.scale = (a, a * .7, a)
-        for q in range(26):
-            x = rng.uniform(-W / 2 + .2, W / 2 - .2)
-            for i in range(9): strand(v, f, c, x + rng.normal(0, .02), -.02, .1, rng.uniform(.10, .27), .013, rng.normal(0, .55), (.36, .27, .10), 1.5)
-        ribbons(v, f, c)
-    elif name == 'VOLCANO_ISLAND':
-        light(3.6, .45, (1, .80, .62), (.60, .58, .85))
-        def crust(X, V, a, b, Z): g = fbm(rng, X, Z, 12, 12, 5); hot = (1 - smooth(0, .022, np.abs(g - .5))) * smooth(.40, .56, fbm(rng, X, Z * 0, 9, 9, 3)) * smooth(.08, .25, V) * (1 - smooth(.62, .85, V)); c = mixc(a * .6 + b * .4, (.2, (.018, .014, .015)), (.8, (.085, .066, .064))); c[..., 0] += hot * 2.0; return c
-        roll(lambda xs: (.03 + .06 * n1(xs, 30, 4), -.24 - .34 * n1(xs, 17, 5)), .22, crust, .85, noise=.11); st = stone_mat('s', ((.05, .04, .04), (.08, .045, .036), (.12, .095, .09)), scale=2.4, bump=1.0); ms = [rock_mesh(i, st, 3) for i in range(5)]
-        for q in range(190): o = link(bpy.data.objects.new('s', ms[q % 5])); a = rng.uniform(.015, .085) ** 1.0; o.location = (rng.uniform(-W / 2 + .1, W / 2 - .1), rng.uniform(-.03, .06), .10 + rng.uniform(0, .14)); o.scale = (a, a * .75, a); o.rotation_euler = tuple(rng.uniform(0, 6, 3))
-    elif name == 'MOON_BASE':
-        light(4.0, .30, (1, .97, .92), (.55, .66, 1), soft=1); roll(lambda xs: (.02 + .05 * n1(xs, 14, 4), -.24 - .32 * n1(xs, 15, 5)), .22, lambda X, V, a, b, Z: mixc(V * .5 + a * .4 + b * .2, (.15, (.20, .202, .215)), (.65, (.36, .362, .375)), (1, (.47, .47, .48))), .95, noise=.06); st = stone_mat('s', ((.30, .30, .315), (.20, .20, .215), (.42, .42, .43))); ms = [rock_mesh(i, st, 3) for i in range(5)]
-        for q in range(110): o = link(bpy.data.objects.new('s', ms[q % 5])); a = .012 + .075 * rng.random() ** 3; o.location = (rng.uniform(-W / 2 + .1, W / 2 - .1), rng.uniform(-.05, .05), .18); o.scale = (a, a * .7, a); o.rotation_euler = tuple(rng.uniform(0, 6, 3))
-    else:
-        light(3.6, .60, (1, .86, .70)); rng2 = np.random.default_rng(4)
-        # broken asphalt on gravel, a kerb stone course below it in places, loose pieces on top
-        roll(lambda xs: (np.full(xs.shape, -.10), -.36 - .24 * n1(xs, 26, 5)), .13, lambda X, V, a, b, Z: mixc(a * .8 + b * .2, (.25, (.055, .047, .040)), (.6, (.150, .130, .110)), (.85, (.24, .22, .19))), .95, noise=.16)
-        asp = wall_mat('asp', (.080, .079, .082), (.045, .045, .048), 5, 1.0, .1); pav = wall_mat('pav', (.30, .28, .25), (.19, .175, .155), 3, .8, .2); x = -W / 2
-        while x < W / 2 - .02:
-            w = min(rng.uniform(.5, 2.1), W / 2 - x); w = w if W / 2 - x - w > .25 else W / 2 - x; box(x + w / 2, -.075 + rng.uniform(-.012, .012), .05, w - .022, .19, .36, pav if rng.random() < .16 else asp, .018, (0, 0, rng.uniform(-1.6, 1.6))); x += w
-        line = metal('line', (.52, .40, .11), .9, 0, bump=.8)
-        for q in range(9): x = -W / 2 + W * (q + .5) / 9; box(x, .016, .10, .42, .012, .12, line, .003)
-        st = stone_mat('s', ((.27, .255, .235), (.17, .16, .15), (.36, .34, .31))); bk = stone_mat('b', ((.32, .095, .045), (.22, .07, .04), (.40, .19, .12))); ms = [rock_mesh(i, st if i % 3 else bk, 3, .42) for i in range(6)]
-        for q in range(110): o = link(bpy.data.objects.new('s', ms[q % 6])); a = .012 + .07 * rng.random() ** 2.6; o.location = (rng.uniform(-W / 2 + .1, W / 2 - .1), .02 + a * .4, .18); o.scale = (a, a * .7, a); o.rotation_euler = tuple(rng.uniform(0, 6, 3))
-    s = bpy.context.scene; c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.ortho_scale = W; o = link(bpy.data.objects.new('c', c)); o.location = (0, L - H0 / 2, 30); s.camera = o; s.render.resolution_x, s.render.resolution_y = int(2048 * SCALE), int(192 * SCALE); s.render.filepath = f'{OUT}/cap-{name}.png'; bpy.ops.render.render(write_still=True)
-
-
-for q in NAMES:
-    reset(SPP); bpy.context.scene.cycles.max_bounces = 3
-    {'tiles': tile, 'walls': wall, 'caps': cap}[KIND](q)
-    print('done', q, flush=True)
+TILES = 'GREEN_soil GREEN_rock DESERT_soil DESERT_rock FROZEN_soil FROZEN_rock VOLCANO_soil VOLCANO_rock CITY_soil CITY_rock CITY_span CITY_house MOON_soil MOON_rock brick ice'.split(); CAPS = 'GREEN_VALLEY DESERT_WAR FROZEN_MOUNTAIN VOLCANO_ISLAND DESTROYED_CITY MOON_BASE'.split()
+if __name__ == '__main__':
+    for q in (TILES + CAPS if NAMES == 'all' else NAMES.split(',')):
+        rng = np.random.default_rng(sum(map(ord, q)) * 13)
+        if q in CAPS: globals()['cap_' + q](rng)
+        else:
+            c = globals()[q](rng)
+            if q.endswith('_rock'):  # bed rock stays calmer than the ground above it, so tanks and buttons stand out
+                k = c.mean((0, 1)); hot = (c[..., 0] > 140) & (c[..., 0] - c[..., 2] > 95) & (q == 'VOLCANO_rock'); c = np.where(hot[..., None], c, k + (c - k) * .62)
+            save('tile-' + q, c)
+        print('done', q, flush=True)
