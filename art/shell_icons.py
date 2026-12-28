@@ -26,14 +26,14 @@ def i_drill():
     pose(); lights(accent=((1, .45, .1), 70, (.9, -1.2, -.9))); cam4()
 def i_bounce(): m_bounce(); pose(0, 24, 40, 1.46, (.44, 0, .48)); lights(accent=((.2, 1, .6), 60, (-1, -1.2, -1.2))); cam4()
 def i_hole():
-    ball(0, 0, 0, .76, horizon()); o = diskmesh(.56, 1.34, swirl_mat(9), .03); o.scale = (1.42, 1.42, 1.42); o.rotation_euler = (R(38), R(-22), 0); pose(); s = stone((.20, .15, .30))
+    ball(0, 0, 0, .82, horizon()); o = diskmesh(.56, 1.34, swirl_mat(9), .03); o.scale = (1.55, 1.55, 1.55); o.rotation_euler = (R(38), R(-22), 0); pose(); s = stone((.20, .15, .30))
     for i, (x, y, z, r) in enumerate(((-1.45, -.3, 1.05, .17), (1.35, -.4, -1.15, .20), (-.85, -.6, -1.35, .12), (1.05, .2, 1.38, .13), (-1.72, -.2, .52, .08))): lump((x, y, z), r, s, i, amp=.14, sub=4)
     pose(); lights(accent=((.6, .15, 1), 220, (0, -1.4, .2))); cam4()
 def i_nuke():
     rng = np.random.default_rng(3); b = [(0, .6, -1.5 + i * .30, .34 - .03 * abs(i - 3)) for i in range(7)] + [(.98 * math.cos(a), .6 + .5 * math.sin(a), .88 + .06 * math.sin(3 * a), .60) for a in ring(7)] + [(0, .6, 1.22, .72)] + [(.75 * math.cos(a), .6 + .5 * math.sin(a), -1.62, .30) for a in ring(6, .3)]
-    volume(b, (1.7, .85), 11, (.62, .40, .28), ((1, .13, .01), (1, .55, .10), 7.0, .04), 2.4, .10); m_nuke(); pose(0, -34, 22, .78, (-.55, -2.6, -.72)); lights(accent=((1, .4, .08), 260, (0, -.6, .1))); cam4()
+    volume(b, (1.7, .85), 11, (.44, .29, .21), ((1, .13, .01), (1, .55, .10), 5.0, .07), 2.4, .10); m_nuke(); pose(0, -34, 22, .78, (-.55, -2.6, -.72)); lights(accent=((1, .4, .08), 260, (0, -.6, .1))); cam4()
 def i_air():
-    for x, z, y, s in ((-.92, .60, .4, .92), (.18, .98, .9, .80), (.55, -.02, -.4, 1.05)): m_bomb(); pose(20, -62, 16, s, (x, y, z))
+    for x, z, y, s in ((-.92, .46, .4, .86), (.14, .74, .9, .76), (.58, -.10, -.4, .98)): m_bomb(); pose(20, -62, 16, s, (x, y, z))
     r = glow((1, .04, .06), 7); c = Vector((.1, .3, -1.42)); T = Matrix.Translation(c) @ Matrix.Rotation(R(18), 4, 'X')
     for o in (torus((0, 0, 0), (0, 0, 1), 1.55, .06, r), torus((0, 0, 0), (0, 0, 1), .85, .05, r), *[box(1.55 * math.cos(a), 1.55 * math.sin(a), 0, .55, .10, .08, r, .02, (0, 0, math.degrees(a))) for a in ring(4)]): bpy.context.view_layer.update(); o.matrix_world = T @ o.matrix_world
     pose(); lights(accent=((1, .1, .08), 160, (.1, -1, -1.1))); cam4()
@@ -44,7 +44,7 @@ def i_storm():
     zig(BOLT, -1.2, .30, glow((1, .50, .03), 8)); zig([(x * .62 - .02, z * .86 - .06) for x, z in BOLT], -1.42, .06, glow((1, .88, .40), 12)); b = glow((.45, .75, 1), 16); bolt((-.95, -.6, .3), (-1.35, -.6, -1.15), b, 4, .06, .26, 8, 1); bolt((1.0, -.6, .3), (1.42, -.6, -.95), b, 8, .055, .26, 8, 1)
     pose(); lights(accent=((.45, .65, 1), 420, (0, -1.6, -.3))); cam4()
 def i_poison():
-    volume([(-1.0, .9, -.7, .72), (-.35, 1.1, -1.05, .72), (.5, 1, -1.0, .74), (1.1, 1, -.5, .62), (-1.15, 1, .15, .55), (1.0, 1.2, .35, .52), (-.6, 1.3, .8, .5)], (1.7, .95), 6, (.22, .52, .04), None, 2.4, .22); m_gas(); pose(0, 42, 24, 1.24, (.05, -.6, .12)); lights(accent=((.4, 1, .1), 260, (0, .1, -1.6))); cam4()
+    volume([(-1.0, .9, -.7, .72), (-.35, 1.1, -1.05, .72), (.5, 1, -1.0, .74), (1.1, 1, -.5, .62), (-1.15, 1, .15, .55), (1.0, 1.2, .35, .52), (-.6, 1.3, .8, .5)], (1.7, .95), 5, (.38, .66, .10), None, 2.4, .22); m_gas(); pose(0, 42, 24, 1.24, (.05, -.6, .12)); lights(accent=((.4, 1, .1), 260, (0, .1, -1.6))); cam4()
 def i_meteor(): m_meteor(12); pose(20, -30, 0, 1.12, (.62, 0, -.62)); lights(accent=((1, .35, .05), 90, (-.8, -1.5, .8))); cam4()
 
 # ------------------------------------------------------------------ items
@@ -77,7 +77,7 @@ def portal_mat():
     m, k = new_mat('glow'); P = (k('ShaderNodeTexCoord'), 3); z = k('ShaderNodeSeparateXYZ', {0: P}); r = k('ShaderNodeVectorMath', {0: P}, operation='LENGTH'); a = k.math('ADD', k.math('ARCTAN2', (z, 1), (z, 0)), k.math('MULTIPLY', k.math('LOGARITHM', k.math('ADD', (r, 1), .06), 2.718), 2.6)); w = k.math('ADD', k.math('MULTIPLY', k.math('SINE', k.math('MULTIPLY', a, 4)), .5), .5)
     n = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': 3.0, 'Detail': 6.0}); s = k.math('ADD', k.math('MULTIPLY', w, .62), k.math('MULTIPLY', n, .45)); f = k('ShaderNodeMapRange', {0: (r, 1), 1: .0, 2: .75, 3: .55, 4: 0.0}); c = k.ramp(k.math('ADD', s, f), (.18, (.035, .004, .16)), (.48, (.30, .03, .85)), (.78, (.80, .30, 1)), (1.0, (1, .88, 1))); finish(k, k('ShaderNodeEmission', {'Color': c, 'Strength': 1.5})); return m
 def i_double():
-    m_shell(); pose(0, 62, 16, 1.22, (-.62, .8, .45)); m_shell(); pose(0, 118, -16, 1.22, (.62, 1.3, .45)); g = paint((1.0, .80, .30), .25, .0, .9, 0, .15); text('×2', 2.7, .20, g, .07); [setattr(o, 'location', (0, -.92, -.70)) for o in [bpy.context.scene.objects[-1]]]; bpy.data.curves[-1].offset = .05
+    m_shell(); pose(0, 62, 16, 1.22, (-.62, .8, .45)); m_shell(); pose(0, 118, -16, 1.22, (.62, 1.3, .45)); g = paint((1.0, .90, .56), .25, .0, .9, 0, .15); text('×2', 2.7, .20, g, .07); [setattr(o, 'location', (0, -.92, -.70)) for o in [bpy.context.scene.objects[-1]]]; bpy.data.curves[-1].offset = .05
     t = text('×2', 2.7, .16, paint((.30, .004, .008), .25, .2, .8), .20); t.location = (0, -.62, -.70); pose(); lights(accent=((1, .12, .04), 160, (0, -2, -1.6))); cam4()
 def curl(z, x0, x1, r, up, mat, w=.13, y=0):
     """A gust: a straight stroke that rolls up at the end."""
@@ -126,7 +126,7 @@ def i_over():
     for x, s in ((-.78, .84), (.40, 1.12)): v = [(-.62, 1.32), (.02, 1.32), (.95, 0), (.02, -1.32), (-.62, -1.32), (.26, 0)]; prism('chev', v, -.24, .24, g, .10, 5); prism('core', [(-.28, 1.12), (-.06, 1.12), (.70, 0), (-.06, -1.12), (-.28, -1.12), (.44, 0)], -.30, -.2, e, .03); pose(0, 0, -20, s, (x, -.3 * s, 0))
     lights(accent=((1, .35, .05), 120, (-1.6, -1.5, -.8))); cam4()
 def i_cloak():
-    m = cloth((.060, .022, .155), trans=.0); bm = bmesh.new(); N, M = 96, 60; Z = np.linspace(-1.75, 1.62, M)
+    m = cloth((.085, .034, .20), trans=.0); bm = bmesh.new(); N, M = 96, 60; Z = np.linspace(-1.75, 1.62, M)
     def rad(z): return np.interp(z, [-1.75, -1.2, -.75, -.35, .1, .6, 1.05, 1.4, 1.62], [1.62, 1.50, 1.12, .96, 1.02, .98, .74, .36, .04])
     g = [[bm.verts.new((r * math.sin(a) * (1 + .05 * math.sin(a * 9 + z) * max(0, .3 - z)), -r * math.cos(a) * .85 + .22 * max(0, z) ** 1.5, z + .10 * math.cos(a) * (z > .4))) for a in ring(N)] for z in Z for r in (float(rad(z)),)]
     for i in range(M - 1):
@@ -145,8 +145,8 @@ def i_pulse():
     L = [lathe([(-1.5, 0), (-1.5, .80), (-1.30, .80), (-1.18, .56), (-1.05, .50), (-1.05, 0)], d, .05), band(-1.4, .06, .83, glow((.1, .5, 1), 7)), lathe([(-1.05, 0), (-1.05, .22), (.55, .16), (.55, 0)], paint((.05, .11, .35), .3), .02), *[torus((-.92 + i * .185, 0, 0), (1, 0, 0), .42 - i * .014, .095, c) for i in range(8)], lathe([(.50, 0), (.50, .34), (.62, .34), (.62, 0)], d, .03), ball(.95, 0, 0, .50, glow((.10, .45, 1), 6)), torus((.95, 0, 0), (1, 0, 0), .52, .07, s), torus((.95, 0, 0), (0, 1, 0), .52, .05, s), torus((.95, 0, 0), (0, 0, 1), .52, .05, s)]; bpy.context.view_layer.update()
     for o in L: o.matrix_world = T @ o.matrix_world
     for i, a in enumerate((20, 78, 135, 172, 48, 108)): v = Vector((math.cos(R(a)), -.35, math.sin(R(a)))); bolt(Vector((0, 0, .95)) + v * .42, Vector((0, 0, .95)) + v * (1.25 if i < 4 else .95), b, i + 21, .06, .26, 7, 1)
-    pose(-10, 0, 0, 1.12, (0, 0, -.12)); w = glow((.12, .55, 1), 9)
-    for r, t, z in ((1.08, .10, -.62), (1.66, .075, -.80)): torus((0, 0, z), (0, -.36, 1), r, t, w)
+    pose(-10, 0, 0, .98, (0, 0, -.24)); w = glow((.12, .55, 1), 9)
+    for r, t, z in ((1.08, .10, -.66), (1.66, .075, -.86)): torus((0, 0, z), (0, -.36, 1), r, t, w)
     pose(); lights(accent=((.2, .55, 1), 260, (0, -1.4, .9))); cam4()
 def i_flame():
     d = gun(); g = brass(); r = paint((.72, .05, .012), .3, 1, .4); lathe([(-1.6, 0), (-1.6, .22), (-.95, .22), (-.90, .34), (-.10, .36), (.0, .30), (.25, .30), (.60, .46), (.70, .46), (.70, .36), (.45, .22), (.45, 0)], d, .03); band(-.50, .50, .38, r, .03); band(-.02, .08, .37, g); band(-.92, .10, .37, g); [band(x, .05, .315, g) for x in (.10, .20)]

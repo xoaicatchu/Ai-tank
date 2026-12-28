@@ -4,7 +4,7 @@ from PIL import Image, ImageFilter
 RAW, DEST = sys.argv[1:3]; os.makedirs(DEST, exist_ok=True)
 SIZE = {'shell': (160, 104), 'icon': (128, 128), 'gear-crate': (192, 192), 'gear-chute': (320, 260), 'gear-plane': (960, 300)}
 load = lambda p: np.asarray(Image.open(p).convert('RGBA'), np.float32) / 255
-def gm(n, r): d = np.arange(n); m = np.exp(-((d[:, None] - d) ** 2) / (2 * max(r, .3) ** 2)); return (m / (max(r, .3) * 2.5066)).astype(np.float32)
+def gm(n, r): d = np.arange(n); m = np.exp(-((d[:, None] - d) ** 2) / (2 * max(r, .3) ** 2)); return (m / m[n // 2].sum()).astype(np.float32)
 def blur(a, r): return np.einsum('ij,jkc->ikc', gm(a.shape[0], r), np.einsum('ijc,jk->ikc', a, gm(a.shape[1], r)))
 def over(top, bot): return top + bot * (1 - top[..., 3:4])  # both premultiplied
 
@@ -19,7 +19,7 @@ def finish(f):
     if os.path.exists(gp): im = bloom(im, load(gp), 1.0)
     a = np.maximum(im[..., 3:4], 1e-4); im = np.concatenate([np.clip(im[..., :3] / a, 0, 1), im[..., 3:4]], 2); y = im[..., :3] @ [.3, .59, .11]
     im[..., :3] = np.clip(y[..., None] + (im[..., :3] - y[..., None]) * 1.08, 0, 1); im[..., :3] = im[..., :3] + (im[..., :3] - .5) * im[..., :3] * (1 - im[..., :3]) * .35  # a touch of colour and contrast
-    p = Image.fromarray((np.concatenate([im[..., :3] * im[..., 3:4], im[..., 3:4]], 2) * 255 + .5).astype('uint8'), 'RGBa').resize(size, Image.LANCZOS)
+    p = Image.fromarray((np.clip(np.concatenate([im[..., :3] * im[..., 3:4], im[..., 3:4]], 2), 0, 1) * 255 + .5).astype('uint8'), 'RGBa').resize(size, Image.LANCZOS)
     p = p.filter(ImageFilter.UnsharpMask(.8, 45, 0)); q = np.asarray(p).copy(); q[..., :3] = np.minimum(q[..., :3], q[..., 3:4]); return n, Image.fromarray(q, 'RGBa').convert('RGBA')
 
 
