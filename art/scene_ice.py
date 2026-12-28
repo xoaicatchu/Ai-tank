@@ -192,9 +192,87 @@ def fore(rng):
     foreground(rng, [tuft(i, g, 26, .6) for i in range(4)] + pines(True) + b, [(260, 6.5, 0, 4, .45), (46, 15, 4, 8, .02), (150, 9, 8, 11, .30)])
 
 
+# ---------------------------------------------------------------- the painted version (what the game shows)
+K = 1.
+SNOW = ('#c3d8f2', '#6f97cd')
+PINES = dict(far=[('#35588f', '#3f689c', '#5079aa', '#6c93bd'), ('#34568c', '#41699e', '#5580b0', '#7599c2')], mid=[('#15305a', '#1f426f', '#2f5c88', '#5786ad'), ('#173360', '#244a78', '#386592', '#608fb4')], near=[('#0a1a38', '#122a4c', '#1f4366', '#3f6f8e'), ('#0c1e3e', '#163154', '#264c70', '#4a7a98')])
+def pals(k, snow=SNOW): from paint_04 import pal; return [pal(*c, *snow) for c in PINES[k]]
+
+
+def paint_sky(out, dest):
+    """Blue hour: stars, calm folded aurora, thin banks of cloud, a horned range with the last pink light on its lit planes."""
+    from paint_04 import View, mountain, pal, ramp, streaks, down, lay, store, crisp, hexc, aurora, aa
+    w, h = int(5120 * K), int(3200 * K); c = ramp(h, w, [(0, '#081a45'), (.20, '#0f3170'), (.38, '#2560a0'), (.50, '#6a92bd'), (.60, '#d9a9a4'), (1, '#8fb4d8')]); r = np.random.default_rng(5)
+    for n, q, b in ((900, 1.4, .55), (220, 2.2, .85), (40, 3.4, 1.)):
+        for x, y in zip(r.uniform(0, w, n), r.random(n) ** 1.3 * h * .46):
+            q2 = q * K * r.uniform(.8, 1.3) * 1.6; g = int(q2 * 4) + 2; i, j = int(x), int(y); Y, X = np.mgrid[max(0, j - g):min(h, j + g), max(0, i - g):min(w, i + g)]; d = np.hypot(X - x, Y - y); s = np.clip(q2 - d + .5, 0, 1); s = np.maximum(s, (n < 50) * np.clip(1.2 - np.minimum(abs(X - x), abs(Y - y)), 0, 1) * np.clip(1 - d / (q2 * 3.6), 0, 1)); s = s * b * ss(.47, .30, y / h); c[Y, X] = lay(c[Y, X], hexc(r.choice(['#ffffff', '#cfe0ff', '#ffe6cc'])), s)
+    aurora(c, [(-.15, 1.75, .33, .17, .075, .20, .85, 1), (-.10, .80, .20, .10, .05, .13, .55, 7), (.70, 1.75, .24, .30, .06, .16, .6, 12)]); streaks(c, .30, .56, hexc('#b9c6e6'), .55, 6, 0., .16); streaks(c, .40, .60, hexc('#f0c2b8'), .5, 9, 0., .20)
+    def up(X, Y): return .04 + .45 * bump1(X, Y, -34, 42, 8, 12, 1.4) + .30 * bump1(X, Y, -17, 48, 8, 12, 1.5) + .20 * bump1(X, Y, 6, 44, 9, 14) + .5 * bump1(X, Y, 27, 44, 7, 11, 1.4) + .2 * bump1(X, Y, 42, 40, 9, 14)
+    X, Y, hh, A = mountains(up, 80, -10, 15, res=(1408, 800), talus=2.0, k=.05, soft=.05, drops=30000, band=1.2, hard=.4); hh = hh * 24 / hh.max(); v = View(X, Y, hh, (38, -3, 8), w, int(w * 38 / W), form=9)
+    m = mountain(v, pal('#2d4a80', '#3c5c94', '#6780b0', '#a48db0', '#c9a3b4'), pal('#4a70ae', '#6489c0', '#b9b6d8', '#f3d0cc'), line=5, band=.06, detail=.7, seed=9); m = m * (1 - .12 * v.ridge(1.2, 4)[..., None]); m = lay(m, hexc('#6f9ac8'), np.maximum(ss(13, 3, v.Z) * .85, ss(2.2, .6, v.Z))); top = int(h * .345); n = min(h - top, v.h); c[top:top + n] = lay(c[top:top + n], m[:n], v.mask[:n].astype(np.float32)); c[top + n:] = hexc('#6f9ac8')
+    store(f'{out}/sky-{NAME}.png', crisp(down(c)), dest and f'{dest}/sky-{NAME}.webp', 90)
+
+
+def rgba(m, v): from paint_04 import f32, down; im = f32(np.concatenate([m * v.mask[..., None], v.mask[..., None]], -1)); im = down(im); im[..., :3] /= np.maximum(im[..., 3:], 1e-3); return f32(im)
+
+
+def paint1(out, dest):
+    """Horned peaks around a snow valley, firs in clear stands, a glacier tongue that ends in an ice cliff."""
+    from paint_04 import View, mountain, pal, lay, store, crisp, hexc, aa, spruce, stand, forest, close
+    mid = lambda Y: 6 + 10 * np.sin(Y / 24 - .4)
+    def up(X, Y): d = np.abs(wrapx(X - mid(Y))); v = np.maximum(ss(6, 18, d), .8 * ss(48, 66, Y)); return v * (.03 + .28 * bump1(X, Y, -31, 34, 10, 18) + .22 * bump1(X, Y, -48, 24, 10, 16) + .34 * bump1(X, Y, 38, 36, 9, 18, 1.6) + .12 * bump1(X, Y, 24, 60, 9, 14) + .16 * bump1(X, Y, -12, 58, 9, 12) + .11 * bump1(X, Y, 8, 76, 9, 10) + .03 * ss(20, 70, Y))
+    x, y, h, A = mountains(up, 100, -20, 27, res=(1408, 1000), talus=1.8, k=.055, soft=.05, band=2.0, hard=.5, drops=50000); h = h * 21.5 / h.max(); X, Y = np.meshgrid(x, y); h = h + 1.2 * fbm(X, Y, 0, 9, 5) + 2 * ss(-20, 0, Y)
+    d = np.abs(wrapx(X - mid(Y))); ice = ss(9, 7.5, d + 3 * fbm(X, Y, 0, 12, 4)) * ss(8, 9, Y) * (Y < 66); a, b = worley(X + 1.2 * fbm(X, Y, 0, 30, 3), Y * 1.25, 0, 26, 5); h = h + ice * ((.5 - a) * .8 - .8 * ss(.12, .02, b - a) + 1.2)
+    v = View(x, y, h, H_['1'], int(6144 * K), int(2040 * K), form=8); m = mountain(v, pal('#1f3564', '#2b4577', '#45639a', '#7f86b2', '#b79fb4'), pal('#4570b0', '#5a84c0', '#8fb0dc', '#b9c6e6'), line=-4, seed=31, band=.10); i = v.take(ice); crk = v.take(ss(.14, .04, b - a)); m = lay(m, mix2('#4aa3cf', '#8fd2ea', aa(v.L, .45)), aa(i, .5) * np.clip(aa(crk, .45) + .25 * aa(-v.L, -.45), 0, 1)); m = lay(m, hexc('#24406f'), v.ridge(1.0, 5) * .5); m = lay(m, hexc('#6f98cc'), ss(20, 90, v.Y) * .35)
+    im = rgba(m, v); rng = np.random.default_rng(7); T = ss(.0, .10, v.noise(13, 4, .55, seed=77) + .03) * ss(13, 10, v.Z + 2 * v.noise(9, 3, seed=8)) * ss(1.8, 1.2, v.slope) * (i < .2); forest(im, v, T, 1300, 72 * K, stand(spruce, [int(q * K) for q in (26, 38, 52, 70, 90)], 5, 3, snow=1), pals('far', ('#a9c2e8', '#6b93cb')), rng, far=.5); close(im, '#5a86bf', v); store(f'{out}/land-{NAME}-1.png', crisp(im), dest and f'{dest}/land-{NAME}-1.webp')
+def mix2(a, b, k): from paint_04 import hexc; return hexc(a) + (hexc(b) - hexc(a)) * k[..., None]
+
+
+def drifts(up, depth, near, seed, frame_, talus, lift, w, hpx, extra=None):
+    """Snow hills: form, planes, colours. Returns the view and its picture at final size."""
+    from paint_04 import View, mountain, pal, lay, hexc
+    x, y, h, A = mountains(up, depth, near, seed, res=(1408, int(1408 * depth / W)), talus=talus, k=.05, soft=.12, drops=20000); X, Y = np.meshgrid(x, y); h = h * .66 + lift * ss(near, near + 18, Y) + fbm(X, Y, 0, 7, 4) * 1.6
+    if extra: h = extra(X, Y, h)
+    return View(x, y, h, frame_, w, hpx, form=7)
+
+
+def paint2(out, dest):
+    """Snow hills with firs, the ship held by the ice on the left, a shelf wall of blue ice on the right."""
+    from paint_04 import mountain, pal, lay, store, crisp, hexc, spruce, stand, forest, row, close, landmark, paste
+    def up(X, Y): return .012 + .09 * bump1(X, Y, -40, 20, 15, 13) + .05 * bump1(X, Y, -8, 28, 12, 9) + .05 * bump1(X, Y, 48, 26, 10, 10)
+    v = drifts(up, 58, -16, 33, H_['2'], 1.0, 3.4, int(6144 * K), int(1860 * K)); m = mountain(v, pal('#1a2f5a', '#26406e', '#3f5f8f', '#6c86ae', '#8fa3c0'), pal('#3f6cad', '#5380c0', '#7ea6d8', '#a2c0e4'), line=-20, detail=.5, seed=12); m = lay(m, hexc('#35609c'), v.ridge(.8, 5) * .45); im = rgba(m, v); rng = np.random.default_rng(7); sp = stand(spruce, [int(q * K) for q in (52, 70, 92, 120)], 5, 5, snow=1)
+    away = ss(.50, .45, v.X / W + .5) + ss(.93, .97, v.X / W + .5); T = ss(.0, .10, v.noise(11, 4, .55, seed=70) + .03) * ss(1.7, 1.2, v.slope); back = ss(3, 7, v.Y); forest(im, v, T * back * away, 800, 92 * K, sp, pals('mid'), rng, far=.3)
+    if K == 1:
+        o = landmark(f'{out}/wall/{NAME}-2.npz', 1.7, (.98, 1., 1.), part=(.535, .99, .10, .425), keep=lambda X, Y, Z: (Y < 30) * (X > 4.9 + .25 * np.sin(Z * 2)) * 1., planes=14, air=('#5a86bf', .12), foot=.13); paste(im, o, .52 * 3072, 118)
+        f = f'{out}/ship/{NAME}-2.npz'
+        o = landmark(f, 1.9, (1.05, 1., 1.), part=(.23, .49, 0, .46), keep=lambda X, Y, Z: (Y < 7) * (np.abs(X - SX) < 12.4) * ss(11.6, 12.1, Z) * 1., air=('#4a74b2', .30), foot=.10); paste(im, o, .235 * 3072, 24); row(im, {k: a for k, a in sp.items() if k < 80}, .24, .47, 452, 60, pals('mid'), rng)
+    forest(im, v, T * (1 - back), 200, 118 * K, sp, pals('mid'), rng, far=.2); close(im, '#4673b2', v); store(f'{out}/land-{NAME}-2.png', crisp(im), dest and f'{dest}/land-{NAME}-2.webp')
+
+
+def paint3(out, dest):
+    """Near slope: tall snowed-in firs and the cable station with its lit windows."""
+    from paint_04 import mountain, pal, lay, store, crisp, hexc, spruce, stand, forest, row, close, landmark, paste
+    def up(X, Y): return .012 + .11 * bump1(X, Y, 46, 6, 13, 12) + .05 * bump1(X, Y, -12, 10, 15, 9) + .09 * bump1(X, Y, -40, 6, 11, 10)
+    v = drifts(up, 34, -14, 61, H_['3'], .9, 4, int(6144 * K), int(1680 * K)); m = mountain(v, pal('#0f1d3c', '#182b50', '#2c4570', '#536b94', '#7888a8'), pal('#284f8c', '#38629f', '#5a86be', '#7fa5d2'), line=-20, detail=.5, seed=19); m = lay(m, hexc('#28508c'), v.ridge(.8, 5) * .45); im = rgba(m, v); rng = np.random.default_rng(9); sp = stand(spruce, [int(q * K) for q in (80, 115, 150, 195, 240)], 4, 5, snow=1); near = pals('near', ('#a5c2e6', '#466fae'))
+    clear = np.minimum(1, np.hypot(wrapx(v.X - 18) / 8, (v.Y + 3) / 7)) ** 6; T = (ss(.0, .16, v.noise(9, 4, seed=44) + .05) + .02) * ss(-13, -9, v.Y); back = ss(-1, 2, v.Y); forest(im, v, T * back, 300, 190 * K, sp, near, rng, far=.2); f = f'{out}/hut/{NAME}-3.npz'
+    if K == 1: o = landmark(f, 1.7, (1.05, 1., .98), part=(.60, .80, .30, .72), keep=lambda X, Y, Z: ((np.abs(X - 17) < 4.2) | (np.abs(X - 24.5) < .82) | (Z > 11)) * (np.abs(X - 20.5) < 7.6) * (Y < 2.8) * 1., foot=.26); paste(im, o, .60 * 3072, .30 * 840)
+    row(im, {k: a for k, a in sp.items() if k < 120}, .672, .735, 565 * K, 75 * K, near, rng, -20 * K)
+    forest(im, v, T * (1 - back) * clear, 170, 165 * K, sp, near, rng, far=.1); close(im, '#28508c', v); store(f'{out}/land-{NAME}-3.png', crisp(im), dest and f'{dest}/land-{NAME}-3.webp')
+
+
+def paintfore(out, dest):
+    """Dark fir tops with snow at the two ends of the strip, sharp."""
+    from paint_04 import pal, store, spruce, stamp, grass
+    im = np.zeros((420, 2048, 4), np.float32); rng = np.random.default_rng(3); pl = pal('#081428', '#0d2140', '#163258', '#2a4f78', '#7f9fcb', '#38598f'); sp = [spruce(z, z, 1.) for z in (260, 330, 400)]
+    for _ in range(22): x = rng.normal(0, .10) % 1; k = ss(24, 50, abs((x - .5) * W)); stamp(im, sp[rng.integers(3)], x * 2048, 420 + 250 - 190 * k + rng.uniform(-20, 30), pl)
+    grass(im, 420, 80, pal('#1c3358', '#2b4a78', '#4a6d9e'), rng, lambda r: (r.normal(0, .2) if r.random() < .7 else r.random()) % 1, lambda x: 1.0); store(f'{out}/fore-{NAME}.png', im, dest and f'{dest}/fore-{NAME}.webp')
+
+
 H_ = {'fore': (21, 1.0, 4), 'range': (38, -3, 8), '1': (34, -4, 11), '2': (31, -6.5, 10), '3': (28, -4, 8)}
 if __name__ == '__main__':
-    out, parts = sys.argv[1], sys.argv[2].split(','); scale = float(sys.argv[3]) if len(sys.argv) > 3 else 1; spp = int(sys.argv[4]) if len(sys.argv) > 4 else 32
+    out, parts = sys.argv[1], sys.argv[2].split(','); scale = float(sys.argv[3]) if len(sys.argv) > 3 else 1; spp = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 32
+    if parts[0].startswith('paint'):  # python scene_ice.py OUT paint[,sky,1,2,3,fore] [size] [DEST]
+        K = scale; dest = sys.argv[4] if len(sys.argv) > 4 else ''; f = {'sky': paint_sky, '1': paint1, '2': paint2, '3': paint3, 'fore': paintfore}; [f[q](out, dest) for q in (parts[1:] or f)]; sys.exit()
     for q in parts:
         from kit import reset
         rng = np.random.default_rng(7)

@@ -256,7 +256,9 @@ def load(path):
 def render(path, samples, hide=()):
     """Two passes: light (linear EXR) and world position, so the haze can be tuned afterwards without rendering again."""
     import bpy; from kit import new_mat, finish
-    s = bpy.context.scene; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; s.cycles.samples = samples; s.cycles.max_bounces = 4; s.cycles.diffuse_bounces = 2; s.cycles.transparent_max_bounces = 12; s.cycles.sample_clamp_indirect = 4; s.render.filepath = path + '-c.exr'; bpy.ops.render.render(write_still=True)
+    s = bpy.context.scene
+    if os.environ.get('CROP'): a, b, t, u = map(float, os.environ['CROP'].split(',')); r = s.render; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = a, b, 1 - u, 1 - t  # only a landmark: shares of the picture, from the top left
+    s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; s.cycles.samples = samples; s.cycles.max_bounces = 4; s.cycles.diffuse_bounces = 2; s.cycles.transparent_max_bounces = 12; s.cycles.sample_clamp_indirect = 4; s.render.filepath = path + '-c.exr'; bpy.ops.render.render(write_still=True)
     m, k = new_mat('pos'); g = k('ShaderNodeSeparateXYZ', {0: (k('ShaderNodeNewGeometry'), 0)}); finish(k, k('ShaderNodeEmission', {0: k('ShaderNodeCombineColor', {0: k.math('ADD', (g, 0), 200.), 1: k.math('ADD', (g, 1), 200.), 2: k.math('ADD', (g, 2), 200.)}), 1: 1.0})); bpy.context.view_layer.material_override = m
     for o in hide: o.hide_render = True
     s.cycles.samples = 12; s.cycles.use_denoising = False; s.cycles.max_bounces = 0; s.cycles.sample_clamp_direct = 0; s.render.image_settings.color_depth = '32'; s.render.filepath = path + '-p.exr'; bpy.ops.render.render(write_still=True); a = load(path + '-c.exr'); b = load(path + '-p.exr'); np.savez(path + '.npz', c=a.astype(np.float16), p=(b[..., :3] / np.maximum(b[..., 3:], 1e-3) - 200).astype(np.float32)); os.remove(path + '-c.exr'); os.remove(path + '-p.exr')
