@@ -23,7 +23,7 @@ def aurora(w, h):
     """Folded curtains: every curve is walked in tiny steps and each step throws a thin ray upwards, so folds become bright by themselves."""
     im = np.zeros((h, w, 3)); r = np.random.default_rng(3); Vx, Vy = w * .60, -h * 2.4
     for q, (x0, x1, y0, y1, amp, L, power, seed) in enumerate([(-200, 2150, 470, 210, 120, 330, 1.0, 1), (-100, 1300, 250, 130, 90, 240, .55, 2), (900, 2300, 420, 330, 70, 250, .50, 3)]):
-        t = np.linspace(0, 1, 26000); n = lambda f, k: fbm(t * W, q * 9., 0, f, 4, .5, 0, seed * 10 + k); X = x0 + (x1 - x0) * t + 520 * n(4, 1) + 150 * n(11, 2); Y = y0 + (y1 - y0) * t + amp * 2.6 * n(3, 3) + 60 * n(9, 4); I_ = np.clip(.40 + 2.2 * n(5, 5), .05, 2) * np.clip(.7 + 1.3 * n(90, 6) + .5 * n(300, 9), .15, 2.1) * np.clip(np.sin(np.clip(t, 0, 1) * math.pi) * 3, 0, 1); Ln = L * np.clip(1 + 1.1 * n(26, 7), .35, 2)
+        t = np.linspace(0, 1, 26000); n = lambda f, k: fbm(t * W, q * 9., 0, f, 4, .5, 0, seed * 10 + k); X = x0 + (x1 - x0) * t + 520 * n(4, 1) + 150 * n(11, 2); Y = y0 + (y1 - y0) * t + amp * 2.6 * n(3, 3) + 60 * n(9, 4); I_ = np.clip(.55 + 1.7 * n(5, 5), .08, 2) * np.clip(.8 + .85 * n(90, 6) + .35 * n(300, 9), .15, 2.1) * np.clip(np.sin(np.clip(t, 0, 1) * math.pi) * 3, 0, 1); Ln = L * np.clip(1 + 1.1 * n(26, 7), .35, 2)
         for v0 in np.linspace(-.05, 1.6, 420):
             v = v0 + r.random(t.size) * 1.65 / 420
             py = Y - v * Ln; k = (Y - py) / (Y - Vy); px = X + (Vx - X) * k; e = I_ * (ss(-.05, .035, v) * np.exp(-np.maximum(v, 0) * 2.5)) * Ln / 420 * power; m = (px >= 0) & (px < w - 1) & (py >= 0) & (py < h - 1); ix = px[m].astype(int); iy = py[m].astype(int); fx = px[m] - ix; e = e[m]; u = np.clip(v0, 0, 1)
@@ -46,7 +46,7 @@ def sky():
     f = fbm(x * 38, y * 190, 4, 10, 7, .58, 0, 6); g = fbm(x * 38, y * 190 - 2.2, 4, 10, 7, .58, 0, 6); m = ss(.02, .42, f + .10) * ss(.26, .44, y) * ss(.62, .50, y); lit = np.clip(.45 + 2.2 * (f - g), 0, 1)[..., None]  # thin banks of cloud, lit from above
     c = over(c, np.array([.045, .11, .22]) * (1 - lit) + np.array([.26, .34, .46]) * lit, (m * .72)[..., None])
     return c
-AUR = .25
+AUR = .13
 
 
 def layer0():
@@ -62,9 +62,9 @@ def glacier(X, Y, seed, cells=26):
 def layer1(rng):
     """Horned peaks, and a glacier that comes down between them and ends in a glowing wall of ice."""
     mid = lambda Y: 6 + 10 * np.sin(Y / 24 - .4)
-    def up(X, Y): d = np.abs(wrapx(X - mid(Y))); v = np.maximum(ss(6, 18, d), .8 * ss(48, 66, Y)); return v * (.03 + .28 * bump1(X, Y, -31, 34, 10, 18) + .22 * bump1(X, Y, -48, 24, 10, 16) + .34 * bump1(X, Y, 38, 36, 9, 18, 1.6) + .12 * bump1(X, Y, 24, 60, 9, 14) + .16 * bump1(X, Y, -12, 58, 9, 12) + .20 * bump1(X, Y, 8, 74, 9, 12) + .03 * ss(20, 70, Y))
-    x, y, h, A = mountains(up, 100, -20, 27, res=(1408, 1000), talus=1.8, k=.055, band=2.0, hard=.5, drops=100000); h = h * 21.5 / h.max(); X, Y = np.meshgrid(x, y); d = np.abs(wrapx(X - mid(Y))); g0, cr = glacier(X, Y, 5, 24); wall = 9 + 3 * fbm(X, Y * 0, 0, 9, 4); ice = ss(10.5, 7.5, d + 3 * fbm(X, Y, 0, 12, 4)) * ss(wall - .5, wall + .3, Y) * (Y < 60); body = 6.4 + .022 * (Y - wall) + 2.2 * ss(26, 34, Y + 4 * fbm(X, Y, 0, 8, 3)) + 3.2 * ss(46, 60, Y) + g0 * .55 + .8 * fbm(X, Y, 0, 9, 3)
-    h = np.where(ice > .5, np.maximum(body, h), h * (1 - ss(12, 8, d) * ss(wall + 4, wall, Y) * .9)); c, s, g = paint(x, y, h, 31); I2 = (ice > .5)[..., None]; bl = np.array([.26, .52, .70]) * (1 + .25 * fbm(X, Y, h * 3, 20, 5))[..., None]; c = np.where(I2, over(c, bl, np.clip(ss(.7, 2.2, s) * .85 + cr * .6, 0, 1)[..., None]), c); gl = np.where(I2[..., 0], np.clip(ss(1.2, 3., s) * .10 + cr * .10, 0, .2), 0)
+    def up(X, Y): d = np.abs(wrapx(X - mid(Y))); v = np.maximum(ss(6, 18, d), .8 * ss(48, 66, Y)); return v * (.03 + .28 * bump1(X, Y, -31, 34, 10, 18) + .22 * bump1(X, Y, -48, 24, 10, 16) + .34 * bump1(X, Y, 38, 36, 9, 18, 1.6) + .12 * bump1(X, Y, 24, 60, 9, 14) + .16 * bump1(X, Y, -12, 58, 9, 12) + .11 * bump1(X, Y, 8, 76, 9, 10) + .03 * ss(20, 70, Y))
+    x, y, h, A = mountains(up, 100, -20, 27, res=(1408, 1000), talus=1.8, k=.055, band=2.0, hard=.5, drops=100000); h = h * 21.5 / h.max(); X, Y = np.meshgrid(x, y); d = np.abs(wrapx(X - mid(Y))); g0, cr = glacier(X, Y, 5, 46); wall = 9 + 3 * fbm(X, Y * 0, 0, 9, 4); ice = ss(10.5, 7.5, d * (.8 + .012 * np.clip(Y - wall, 0, 60)) + 3 * fbm(X, Y, 0, 12, 4)) * ss(wall - .5, wall + .3, Y) * (Y < 66); base = 4.6 + .03 * (Y - wall) + 1.8 * ss(24, 32, Y + 4 * fbm(X, Y, 0, 8, 3)) + 2.4 * ss(42, 56, Y + 5 * fbm(X, Y, 0, 7, 3)) ; body = base - 1.6 * ss(3.5, 11.5, d) + g0 * .42 + .8 * fbm(X, Y, 0, 9, 3); side = base - .4 - .16 * np.clip(d - 8, 0, None) + 1.6 * fbm(X, Y, 0, 26, 6, .55, 1, 6) - .8
+    h = np.where(ice > .5, np.maximum(body, h), np.maximum(h * (1 - ss(12, 8, d) * ss(wall + 4, wall, Y) * .9), np.where((Y > wall) & (Y < 70), side, 0))); c, s, g = paint(x, y, h, 31); I2 = (ice > .5)[..., None]; bl = np.array([.26, .52, .70]) * (1 + .25 * fbm(X, Y, h * 3, 20, 5))[..., None]; c = np.where(I2, over(c, bl, np.clip(ss(.7, 2.2, s) * .85 + cr * .6, 0, 1)[..., None]), c); gl = np.where(I2[..., 0], np.clip(ss(1.2, 3., s) * .10 + cr * .10, 0, .2), 0)
     P = land('far', x, y, h, c, ground_mat(bump=.6, scale=2.2, glow=(.05, .38, .70)), .7, 30, glow=gl); T = ss(-.2, .2, fbm(X, Y, 0, 16, 5, .55, 0, 77) + .08) * ss(13, 8, h + 2.5 * g) * (ice < .1) * ss(1.7, 1.0, s); pts, z, k = plant(rng, x, y, P, T, 30000, .9, (0, 4), 1.8); scatter(pts, z, k, pines(), 3)
 
 
@@ -140,9 +140,9 @@ def ship(cx, cy, z, k=1.0, yaw=-14, roll=11, pitch=-7):
 SX, SY = -15, 3
 def layer2(rng):
     """Frozen sea: the ship among pressure ice on the left, a shelf wall of glowing ice on the right."""
-    x = np.arange(1408) * W / 1408 - W / 2; y = -16 + np.arange(800) * 58 / 799; X, Y = np.meshgrid(x, y); h = 9.4 + 2.2 * ss(-16, 6, Y) + 1.0 * fbm(X, Y, 0, 8, 6, .5) + .5 * fbm(X, Y, 0, 14, 5, .5, 1, 3) - 2.0 * ss(-4, -16, Y)
+    x = np.arange(1408) * W / 1408 - W / 2; y = -80 + np.arange(1250) * 122 / 1249; X, Y = np.meshgrid(x, y); h = 9.4 + 2.2 * ss(-16, 6, Y) + 1.0 * fbm(X, Y, 0, 8, 6, .5) + .5 * fbm(X, Y, 0, 14, 5, .5, 1, 3) - 2.0 * ss(-4, -16, Y)
     p1, crk = worley(X + 2 * fbm(X, Y, 0, 9, 3), Y * 1.6, 0, 20, 9); h += (ss(.10, .0, crk - p1) * .55 * ss(-.1, .3, fbm(X, Y, 0, 6, 3)))
-    g0, cr = glacier(X, Y, 11, 34); wl = 3.5 + 9 * ss(26, 2, np.abs(wrapx(X - 29))) * -1 + 9 + 3.2 * fbm(X, Y * 0, 0, 10, 5); hi = ss(27, 17, np.abs(wrapx(X - 27)) + 2 * fbm(X, Y, 0, 9, 4)); ice = hi * ss(wl, wl + .35, Y); body = 10.6 + 5.6 * hi ** .5 * (1 - .32 * ss(30, 44, X) + .10 * np.sin(X * .33)) + 1.6 * fbm(X, Y, 0, 6, 4) + g0 * .8 - 7 * ss(wl + 5, wl + 15, Y); hill = 11.5 + 4.5 * ss(8, 30, Y) * (.6 + fbm(X, Y, 0, 7, 6)); h = np.maximum(h, np.where(Y > 6, hill * (1 - hi), 0)); h = np.where(ice > .5, np.maximum(h, body), h).astype(np.float32)
+    g0, cr = glacier(X, Y, 11, 46); wl = 3.5 + 9 * ss(26, 2, np.abs(wrapx(X - 29))) * -1 + 9 + 3.2 * fbm(X, Y * 0, 0, 10, 5); hi = ss(27, 17, np.abs(wrapx(X - 27)) + 2 * fbm(X, Y, 0, 9, 4)); ice = hi * ss(wl, wl + .35, Y); body = 10.8 + 6.6 * hi ** .5 * (1 - .32 * ss(30, 44, X) + .10 * np.sin(X * .33)) + 3.4 * fbm(X, Y, 0, 7, 4) + g0 * .7 - 7 * ss(wl + 5, wl + 15, Y); hill = 11.5 + 4.5 * ss(8, 30, Y) * (.6 + fbm(X, Y, 0, 7, 6)); h = np.maximum(h, np.where(Y > 6, hill * (1 - hi), 0)); h = np.where(ice > .5, np.maximum(h, body), h).astype(np.float32)
     c, s, g = paint(x, y, h, 12, (1.1, 1.7)); I2 = (ice > .4)[..., None]; low = np.clip((body - h) / 5, 0, 1); bl = np.array([.22, .50, .69]) * (1 + .35 * fbm(X * .3, Y * .3, h * 4, 26, 5))[..., None]; c = np.where(I2 | (hi[..., None] > .3) & (s[..., None] > 1.6), over(c, bl, np.clip(ss(.8, 2.4, s) * .9 + cr * .6, 0, 1)[..., None]), c); gl = np.where(hi > .3, np.clip(ss(1.4, 3.5, s) * (.07 + .22 * ss(.05, .5, fbm(X, Y * .3, h * .5, 14, 4) + .1)) + (ice > .4) * cr * .14, 0, .35), 0)
     P = land('mid', x, y, h, c, ground_mat(bump=.6, scale=2.6, glow=(.05, .38, .70)), .75, 26, glow=gl); at = ground_at(x, y, P); T = ss(-.1, .2, fbm(X, Y, 0, 11, 5, .55, 0, 70)) * (hi < .05) * ss(9, 14, Y) * ss(1.2, .8, s); pts, z, k = plant(rng, x, y, P, T, 2600, 1.8, (0, 4), 1.2); scatter(pts, z, k, pines(), 5)
     ship(SX, SY, at(SX, SY), .80); slabs(rng, at, [(SX - 8, SY - 2.6, 26, 2.4, .9), (SX, SY - 3.2, 34, 4, .8), (SX + 9, SY - 2.4, 30, 2.2, 1.1), (18, -2, 26, 9, .8), (40, -3, 20, 8, .9), (-40, -2, 18, 7, .7)], slab_mat())
@@ -179,7 +179,7 @@ def grade(out, q):
     d = np.clip(Y + 20, 0, None); f = 1 - (1 - base) * np.exp(-d * per); n = fbm(X, Y * .8, Z * 1.6, 7, 6, .55, 0, 61); m = low * np.exp(-np.clip(Z - floor + 1.8 * n, 0, None) / mh) * ss(-.55, .35, n + .012 * d); g = np.clip(1 - (1 - f) * (1 - m), 0, .96)[..., None]
     r = over(sat(r, 1.12) * {'1': 1., '2': .88, '3': .72}[q], over(np.array([.085, .20, .40]), np.array([.28, .47, .64]), np.clip(m * 1.2, 0, 1)[..., None]), g); hot = np.clip(r - 1.4, 0, 6) * a * (r[..., :1] > r[..., 2:] * 1.5); w = r.shape[1]
     def soft(v, k): v = v[::4, ::4]; t = np.stack([blur(v[..., i], k) for i in range(3)], -1); return np.stack([np.asarray(Image.fromarray(t[..., i].astype(np.float32)).resize((w, r.shape[0]), Image.BICUBIC)) for i in range(3)], -1)
-    gl = soft(hot, 5) * .55 + soft(hot, 16) * .75; r = r + gl * a + gl * (1 - a); a = np.clip(a + (gl.max(-1, keepdims=True) * .6) * (1 - a), 0, 1); save(f'{out}/land-{NAME}-{q}.png', film(r, 1.25), a)
+    gl = soft(hot, 5) * .55 + soft(hot, 16) * .75; r = r + gl; r, a = skirt(r, a, {'1': (.24, .40, .56), '2': (.26, .42, .58), '3': (.10, .19, .32)}[q]); a = np.clip(a + (gl.max(-1, keepdims=True) * .6) * (1 - a), 0, 1) * ss(0, 14, np.arange(len(a)))[:, None, None]; save(f'{out}/land-{NAME}-{q}.png', film(r, 1.25), a)
 
 
 def far(out):
@@ -198,5 +198,5 @@ if __name__ == '__main__':
     for q in parts:
         from kit import reset
         rng = np.random.default_rng(7)
-        if q == 'grade': [grade(out, a) for a in '123' if os.path.exists(f'{out}/{NAME}-{a}.npz')]; far(out); os.path.exists(f'{out}/{NAME}-fore.npz') and grade_fore(out, NAME, (.62, .85, 1.15)); continue
+        if q == 'grade': [grade(out, a) for a in '123' if os.path.exists(f'{out}/{NAME}-{a}.npz')]; far(out); os.path.exists(f'{out}/{NAME}-fore.npz') and grade_fore(out, NAME, (.62, .85, 1.15), exposure=.42); continue
         reset(); light(1.9, MOON, COOL, .55, (.10, .24, .70), (.30, .50, .85), 3, rim=.35); {'range': layer0, '1': lambda: layer1(rng), '2': lambda: layer2(rng), '3': lambda: layer3(rng), 'fore': lambda: fore(rng)}[q](); frame(96 if q == 'range' else W, *H_[q], scale); render(f'{out}/{NAME}-{q}', spp)

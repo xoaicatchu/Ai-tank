@@ -340,24 +340,24 @@ class Masonry:
         for z in (-1, 1):
             for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)): j = r.uniform(-.025, .025, 3); s.V.append((c[0] + u[0] * a * l + w[0] * b * d + j[0], c[1] + u[1] * a * l + w[1] * b * d + j[1], c[2] + z * h + j[2])); s.C.append((*q, 1))
         s.F += [(n, n + 3, n + 2, n + 1), (n + 4, n + 5, n + 6, n + 7), (n, n + 1, n + 5, n + 4), (n + 1, n + 2, n + 6, n + 5), (n + 2, n + 3, n + 7, n + 6), (n + 3, n, n + 4, n + 7)]
-    def wall(s, a, b, z, h, th=.7, top=None, L=.46, H=.25, merlon=True, holes=()):
+    def wall(s, a, b, z, h, th=.7, top=None, L=.40, H=.19, merlon=True, holes=()):
         """top(t) gives the share of the height still standing at t (0..1). holes: (t, z, half width, height) with a round arch."""
         a, b = np.array(a, float), np.array(b, float); D = np.linalg.norm(b - a); u = (b - a) / D; w = np.array([u[1], -u[0]]); n = max(1, int(D / L)); top = top or (lambda t: 1.)
-        for j in range(int(h / H) + (3 if merlon else 0)):
+        for j in range(int(h / H) + (4 if merlon else 0)):
             for i in range(n + 1):
                 t = (i + (.5 if j % 2 else 0)) / n; zz = (j + .5) * H
-                if t > 1 or zz > h * top(t) + s.r.uniform(-.5, .2) * H * 1.5 + (3 * H if top(t) > .97 else 0): continue
+                if t > 1 or zz > h * top(t) + s.r.uniform(-.5, .2) * H * 1.5 + (4 * H if top(t) > .97 else 0): continue
                 if zz > h and (int(t * D / .75) % 2): continue
                 if any(abs(t - q) * D < hw * (1 if zz - z0 < hh - hw else math.sqrt(max(0, 1 - ((zz - z0 - hh + hw) / hw) ** 2))) and z0 < zz < z0 + hh for q, z0, hw, hh in holes): continue
                 c = a + (b - a) * t; s.stone((c[0], c[1], z + zz), u, w, D / n, th, H)
-    def tower(s, x, y, z, r, h, top=None, H=.26, flare=.18, merlon=True, holes=()):
+    def tower(s, x, y, z, r, h, top=None, H=.19, flare=.18, merlon=True, holes=()):
         """top(angle) gives the share still standing; holes: (angle, height, half width)."""
-        n = 2 * max(5, int(math.tau * r / .84)); top = top or (lambda a: 1.)
-        for j in range(int(h / H) + (3 if merlon else 0)):
-            zz = (j + .5) * H; rr = r * (1 + .16 * max(0, 1 - zz / (h * .25))) + (flare if zz > h - 2 * H else 0)
+        n = 2 * max(5, int(math.tau * r / .62)); top = top or (lambda a: 1.)
+        for j in range(int(h / H) + (4 if merlon else 0)):
+            zz = (j + .5) * H; rr = r * (1 + .16 * max(0, 1 - zz / (h * .25))) + (flare if zz > h - 3 * H else 0)
             for i in range(n):
                 a = (i + (j % 2) * .5) / n * math.tau
-                if zz > h * top(a) + s.r.uniform(-.6, .3) * H + (3 * H if top(a) > .97 else 0) or (zz > h + H and i % 2): continue
+                if zz > h * top(a) + s.r.uniform(-.6, .3) * H + (4 * H if top(a) > .97 else 0) or (zz > h + H and i % 2): continue
                 if any(abs((a - q + math.pi) % math.tau - math.pi) * r < hw and abs(zz - z0) < hw * 2 for q, z0, hw in holes): continue
                 u = np.array([-math.sin(a), math.cos(a)]); w = np.array([math.cos(a), math.sin(a)]); s.stone((x + w[0] * rr, y + w[1] * rr, z + zz), u, w, math.tau * rr / n, .45, H)
     def rubble(s, x, y, z, n, spread):
@@ -395,13 +395,18 @@ MIST = []  # feet of the waterfalls (x, y, z, width)
 def note(out, name, q, frame_):
     import json
     h, foot, a = frame_; json.dump([((x + W / 2) * 20, (h + foot - z * math.cos(math.radians(a)) - y * math.sin(math.radians(a))) * 20, w * 20) for x, y, z, w in MIST], open(f'{out}/{name}-{q}.json', 'w')); MIST.clear()
-def spray(r, path, col, size=2.6):
+def spray(r, path, col, size=1.9):
     """Mist that rises where a waterfall hits the rock; follows the picture around the seam."""
     import json
     if not os.path.exists(path): return r
     h, w = r.shape[:2]; x, y = np.meshgrid(np.arange(w), np.arange(h)); n = fbm(x * W / w, y * W / w * 1.4, 0, 40, 5, .55, 0, 3)
-    for fx, fy, s in json.load(open(path)): d = (x - fx + w / 2) % w - w / 2; s = s * size; a = np.exp(-(d / s) ** 2 - ((y - fy + s * .25) / (s * .75)) ** 2) * np.clip(.75 + 1.1 * n, 0, 1); r = over(r, np.array(col), np.clip(a, 0, .9)[..., None])
+    for fx, fy, s in json.load(open(path)): d = (x - fx + w / 2) % w - w / 2; s = s * size; a = np.exp(-(d / s) ** 2 - ((y - fy + s * .25) / (s * .75)) ** 2) * np.clip(.75 + 1.1 * n, 0, 1); r = over(r, np.array(col), np.clip(a, 0, .7)[..., None])
     return r
+
+
+def skirt(r, a, col):
+    """The land ends before the picture does: below it lies only mist, so no gap opens when the camera climbs."""
+    h = r.shape[0]; y = np.arange(h)[:, None]; last = h - 1 - np.argmax(a[::-1, :, 0] > .98, 0); k = np.clip((y - last + 26) / 24, 0, 1)[..., None]; return over(r, np.array(col), k), np.where((y > last - 3)[..., None], 1., a)
 
 
 def film(x, exposure=1.0):
@@ -442,7 +447,7 @@ def view(src, name, out, w=1366, h=768, shift=(0, 0, 0), alt=0, ground=True):
 if __name__ == '__main__':
     if sys.argv[1] == 'view': view(sys.argv[2], sys.argv[3], sys.argv[4], ground='bare' not in sys.argv)
     else:
-        Q = {'sky': 82, 'land': 80, 'fore': 70}
+        Q = {'sky': 82, 'land': 72, 'fore': 45}
         for n in [f'{a}-{m}{b}' for m in ('GREEN_VALLEY', 'FROZEN_MOUNTAIN') for a, b in (('sky', ''), ('land', '-1'), ('land', '-2'), ('land', '-3'), ('fore', ''))]:
             f = f'{sys.argv[1]}/{n}.png'
-            if os.path.exists(f): o = f'{sys.argv[2]}/{n}.webp'; Image.open(f).save(o, quality=Q[n.split('-')[0]], method=6, alpha_quality=85); print(n, os.path.getsize(o) // 1024, 'KB')
+            if os.path.exists(f): o = f'{sys.argv[2]}/{n}.webp'; Image.open(f).save(o, quality=Q[n.split('-')[0]] - 12 * (n == 'land-FROZEN_MOUNTAIN-3'), method=6, alpha_quality=85); print(n, os.path.getsize(o) // 1024, 'KB')

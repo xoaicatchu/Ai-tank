@@ -62,7 +62,7 @@ def grade(out, q):
     sh = ss(-.02, .45, fbm(X + (Z + Y * .2) * 1.15, 0, 0, 9, 4, .6, 0, 12)); hz = over(np.array([.27, .47, .78]) * blue + np.array([.80, .80, .76]) * (1 - blue), np.array([.95, .87, .70]), np.clip(m * 1.1, 0, 1)[..., None]) * (.86 + .34 * sh * ss(0, .6, g))[..., None]
     r = over(sat(r, 1.18), hz, np.clip(g, 0, .96)[..., None]); px, py = np.meshgrid(np.arange(r.shape[1]), np.arange(r.shape[0])); u = px * W / r.shape[1] - py * W / r.shape[1] * .95; u = u - py * .004
     be = ss(-.10, .42, fbm(u, 0, 0, 11, 4, .55, 0, 15)) * np.sin(np.clip((px / r.shape[1] - .02) / .72, 0, 1) * math.pi) * ss(1., .25, py / r.shape[0]); r = r * (1 - .12 * be)[..., None] + np.array([1, .86, .60]) * (be * {'1': .24, '2': .13, '3': .04}[q])[..., None]
-    r = spray(r, f'{out}/{NAME}-{q}.json', (.80, .86, .90)); save(f'{out}/land-{NAME}-{q}.png', film(r, 1.06), a)
+    r = spray(r, f'{out}/{NAME}-{q}.json', (.80, .86, .90)); r, a = skirt(r, a, {'3': (.10, .16, .10)}.get(q, (.74, .74, .68))); save(f'{out}/land-{NAME}-{q}.png', film(r, 1.06), a)
 
 
 def layer0():
@@ -124,7 +124,7 @@ def layer3(rng):
     def up(X, Y): return .012 + .11 * bump1(X, Y, -46, 6, 13, 12) + .06 * bump1(X, Y, 8, 10, 15, 9) + .09 * bump1(X, Y, 36, 6, 11, 10)
     x, y, h, A = mountains(up, 34, -14, 61, res=(1408, 560), talus=.9, k=.05, soft=.06, drops=90000); X, Y = np.meshgrid(x, y); h = h * .7 + 4 * ss(-14, -2, Y) + fbm(X, Y, 0, 10, 5) * 1.0
     c, s, g, q = paint(x, y, h, A, 19, (90, 2), 99, (.62, 1.0), ((.040, .075, .010), (.115, .155, .026)), (.22, .195, .165)); P = land('near', x, y, h, c, ground_mat(bump=.7, scale=3.2), .8, 40); at = ground_at(x, y, P)
-    tx, ty = -18, -1; tz = at(tx, ty); M = Masonry(9); M.tower(tx, ty, tz - .8, 1.7, 8.2, lambda a: 1 - .55 * math.exp(-((a - 5.6) / 1.1) ** 2), H=.4, holes=[(4.5, 5.2, .26)]); M.wall((tx + 1.6, ty - .2), (tx + 7, ty + .6), at(tx + 5, ty) - 1.2, 3.4, top=lambda t: 1 - .8 * t); [M.rubble(tx + a, ty - 2.2, at, 40, 2.4) for a in (0, 3)]; M.build(stone_mat(amount=.75))
+    tx, ty = -18, -1; tz = at(tx, ty); M = Masonry(9); M.tower(tx, ty, tz - .8, 1.7, 8.2, lambda a: 1 - .55 * math.exp(-((a - 5.6) / 1.1) ** 2), H=.24, holes=[(4.5, 5.2, .26)]); M.wall((tx + 1.6, ty - .2), (tx + 7, ty + .6), at(tx + 5, ty) - 1.2, 3.4, top=lambda t: 1 - .8 * t); [M.rubble(tx + a, ty - 2.2, at, 40, 2.4) for a in (0, 3)]; M.build(stone_mat(amount=.75))
     clear = np.minimum(1, np.hypot(wrapx(X - tx - 2) / 7, (Y - ty + 4) / 6)) ** 6; T = (ss(-.05, .22, fbm(X, Y, 0, 9, 4, .5, 0, 44) + .05) + .03) * clear * ss(-13, -9, Y); pts, z, k = plant(rng, x, y, P, T, 1100, 4.6, (0, 7), 1.2); k = np.where(fbm(pts[:, 0], pts[:, 1], 0, 6, 3, .5, 0, 91) > .02, k, k % 4); z = np.where(k > 3, z * .85, z); scatter(pts, z, k, forest_meshes(True), 8, (.95, 1.25))
     pts, z, k = plant(rng, x, y, P, (1 - T) * .5 + .1, 2600, .75, (4, 7), 1.0); scatter(pts, z, k, forest_meshes(), 9, (.6, .8))
 
