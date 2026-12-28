@@ -51,7 +51,7 @@ export function buildAtlas(scene: Phaser.Scene) {
   ].sort((a, b) => b.h - a.h);
   const W = 2048;
   const tex = scene.textures.createCanvas('fx', W, 2048)!;
-  const c = tex.getContext();
+  const c = tex.getContext(); c.imageSmoothingQuality = 'high';
   let x = 2, y = 2, row = 0;
   for (const d of defs) {
     if (x + d.w + 2 > W) { x = 2; y += row + 4; row = 0; }

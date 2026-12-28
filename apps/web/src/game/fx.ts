@@ -14,7 +14,7 @@ interface Flash { img: Phaser.GameObjects.Image; age: number; life: number; s0: 
 interface ClipOpt { delay?: number; tint?: number; rot?: number; flip?: boolean; z?: number; rise?: number; sy?: number; blend?: boolean; foot?: boolean; pace?: number; a?: number; grow?: number }
 interface Clip { img: Phaser.GameObjects.Image; next: Phaser.GameObjects.Image | null; name: ClipName; age: number; life: number; s: number; delay: number; rise: number; sy: number; a: number; pace: number; grow: number; on: boolean }
 interface Bolt { x0: number; y0: number; x1: number; y1: number; pts: number[][]; age: number; life: number; w: number; color: number; re: number; rough: number }
-interface Hole { x: number; y: number; r: number; until: number; age: number; swirl: Phaser.GameObjects.Image; far: Phaser.GameObjects.Image; core: Phaser.GameObjects.Image }
+interface Hole { x: number; y: number; r: number; until: number; age: number; swirl: Phaser.GameObjects.Image; far: Phaser.GameObjects.Image; core: Phaser.GameObjects.Image; back: Phaser.GameObjects.Image }
 /** A burning or smoking lump that draws its own trail through the air. */
 interface Comet { x: number; y: number; vx: number; vy: number; g: number; age: number; life: number; kind: CometKind; s: number; left: number }
 type CometKind = 'fire' | 'soil' | 'ember' | 'void' | 'ice';
@@ -32,7 +32,7 @@ export class Fx {
   private holes: Hole[] = [];
   private comets: Comet[] = [];
   private waves: { x: number; y: number; r: number; age: number; life: number }[] = [];
-  private portals: { x: number; y: number; age: number; life: number; a: Phaser.GameObjects.Image; b: Phaser.GameObjects.Image }[] = [];
+  private portals: { x: number; y: number; age: number; life: number; a: Phaser.GameObjects.Image; b: Phaser.GameObjects.Image; back: Phaser.GameObjects.Image }[] = [];
   private storms: { x: number; y: number; age: number; life: number }[] = [];
   private gfx: Phaser.GameObjects.Graphics;
   private soil: number; private soilDark: number; private soilLight: number;
@@ -48,6 +48,9 @@ export class Fx {
   private get rich() { return this.o.density > 0.45; }
   private n(k: number) { const v = k * this.o.density; return Math.floor(v) + (Math.random() < v % 1 ? 1 : 0); }
   private many(k: number, f: (i: number) => PDef) { for (let i = 0, n = this.n(k); i < n; i++) this.p.emit(f(i)); }
+
+  /** Steps down for a slow device; what is beyond the new limit goes away for good. */
+  tune(density: number, max: number) { this.o.density = density; this.o.distort = false; this.p.limit(max); }
 
   // ------------------------------------------------ building blocks
   flash(x: number, y: number, size: number, color: number, life = 0.25, alpha = 1, frame = 'fx-glow', grow = 1.25, q: FlashOpt = {}) {
@@ -237,7 +240,7 @@ export class Fx {
   private nuke(x: number, y: number, r: number) {
     this.hitStop(0.07); this.kick = 1;
     // a second sun, then the cloud
-    this.flash(x, y, r * 5, 0xffffff, 0.38, 1, 'fx-glow', 1.1); this.flash(x, y, r * 3.2, 0xff9a3a, 2.4, 0.6, 'fx-glow', 1.15, { hold: 0.15 }); this.star(x, y, r * 2.4, 0xfff6dc, 0.32);
+    this.flash(x, y, r * 2.8, 0xffe6bd, 0.3, 0.7, 'fx-glow', 1.15); this.flash(x, y, r * 2.8, 0xff9a3a, 2.4, 0.42, 'fx-glow', 1.15, { hold: 0.1 }); this.star(x, y, r * 1.9, 0xffe9c0, 0.26);
     this.ring(x, y, r * 2.4, 0xffffff, 0.7, 1); this.ring(x, y + 20, r * 4.2, 0xffe0b0, 1.5, 0.75, 0.2, 0.05); this.ring(x, y, r * 3.6, 0xffc890, 1.5, 0.5, 1, 0.12); this.wave(x, y, r * 3.6, 1);
     this.clip('mush', x, y + 34, r * 2.1, 4.8, { blend: true, foot: true, pace: 0.82, grow: 0.12, z: 11.4 });
     this.dirt(x, y + 40, r * 1.15, 1.9, this.soilLight, 10.6, 0.5, 0);
@@ -259,10 +262,11 @@ export class Fx {
   strike(x: number, y0: number, y: number) { this.bolt(x + R(-30, 30), y0, x, y, 6, 0xa9ccff, 0.42, 0.09); this.bolt(x + R(-30, 30), y0, x, y, 3, 0x6f9dff, 0.55, 0.12); this.veil(x, (y0 + y) / 2, 260, 0x101c48, 0.6, 0.45); this.flash(x, (y0 + y) / 2, 340, 0x5f8cff, 0.2, 0.4); this.flash(x, y0, 190, 0xa9c8ff, 0.3, 0.7, 'fx-glow', 1.3, { sy: 0.5 }); this.kick = Math.max(this.kick, 0.5); }
   pulse(x: number, y: number, r: number) { this.zap(x, y, r, 0x7fe3ff, 0.7); this.ring(x, y, r, 0xffffff, 0.45, 0.9); this.flash(x, y, r * 1.2, 0x3fb4ff, 0.4); for (let i = 0; i < 12; i++) { const t = (i / 12) * TAU; this.bolt(x, y, x + Math.cos(t) * r * 0.9, y + Math.sin(t) * r * 0.6, 2.4, 0x8fdcff, 0.4); } }
   storm(x: number, y: number, life: number) { this.storms.push({ x, y, age: 0, life }); }
-  portal(x: number, y: number, life: number) { const mk = (tint: number) => this.scene.add.image(x, y, 'fx', 'fx-swirl').setDepth(4).setBlendMode(Phaser.BlendModes.ADD).setTint(tint).setScale(0); this.portals.push({ x, y, age: 0, life, a: mk(0xffa030), b: mk(0xff3c00) }); }
+  portal(x: number, y: number, life: number) { const mk = (tint: number) => this.scene.add.image(x, y, 'fx', 'fx-swirl').setDepth(4).setBlendMode(Phaser.BlendModes.ADD).setTint(tint).setScale(0); // the dark mouth keeps the fire readable on a bright sky
+    const back = this.scene.add.image(x, y, 'fx', 'fx-core').setDepth(3.9).setTint(0x2a0803).setScale(0); this.portals.push({ x, y, age: 0, life, back, a: mk(0xffa030), b: mk(0xff3c00) }); }
   hole(x: number, y: number, r: number, life: number) {
     const mk = (f: string, z: number) => this.scene.add.image(x, y, 'fx', f).setDepth(z).setScale(0), sw = (z: number, c: number) => mk('fx-swirl', z).setBlendMode(Phaser.BlendModes.ADD).setTint(c);
-    this.holes.push({ x, y, r, until: life, age: 0, far: sw(8.9, 0x5a2ad0), swirl: sw(9, 0xc98aff), core: mk('fx-hole', 10) }); this.flash(x, y, r * 0.6, 0xb566ff, 0.5); this.ring(x, y, r * 0.8, 0xd9a6ff, 0.5);
+    this.holes.push({ x, y, r, until: life, age: 0, back: mk('fx-core', 8.8).setTint(0x12042e), far: sw(8.9, 0x5a2ad0), swirl: sw(9, 0xc98aff), core: mk('fx-hole', 10) }); this.flash(x, y, r * 0.6, 0xb566ff, 0.5); this.ring(x, y, r * 0.8, 0xd9a6ff, 0.5);
   }
   /** What bends the picture now: the strongest gravity lens (k > 0) or a pressure front (k < 0). */
   lens(): { x: number; y: number; r: number; k: number } | null {
@@ -297,7 +301,9 @@ export class Fx {
   land(x: number, y: number, k: number) { this.dust(x, y, 34 + 30 * k, 8 + 10 * k, 0.55); if (k > 0.5) { this.debris(x, y, 20, 10); this.dirt(x, y + 4, 22 + 16 * k, 0.9); } }
   splash(x: number, y: number) {
     const c = THEMES[this.map].hazard, t = hexNum(c.top), g = hexNum(c.glow);
-    this.dirt(x, y + 6, 62, 1.5, shade(g, 0.25), 11, 1.2); this.dirt(x, y + 6, 40, 1.2, shade(t, 0.35), 11.1, 1.7, 0.06);
+    const hot = this.map === 'VOLCANO_ISLAND', wet = c.alpha < 0.9; if (hot) { this.flash(x, y - 20, 150, 0xff6a1a, 1, 0.9); this.embers(x, y - 30, 60, 26); } // clear liquids turn white where they are torn apart
+    for (const [w, l, tint, sy, d] of [[190, 1.3, hot ? 0xff6a1c : shade(g, wet ? 0.7 : 0.25), 0.85, 0], [105, 1.15, hot ? 0xffc04a : shade(wet ? g : t, wet ? 0.85 : 0.35), 1.75, 0.05]]) this.clip('dirt', x, y + 6, w, l, { tint, sy, delay: d, foot: true, pace: 0.8, a: wet ? 0.72 : 1, grow: 0.05, z: 11 });
+    this.many(34, () => { const q = R(-2.2, -0.94), v = R(220, 560); return { frame: 'fx-spark', x: x + R(-14, 14), y, vx: Math.cos(q) * v * 0.6, vy: Math.sin(q) * v, g: 620, life: R(0.7, 1.5), s0: R(0.4, 0.9), s1: 0.2, sy: 1.1, face: true, a0: 0.9, c0: shade(g, 0.7), c1: g }; });
     this.many(50, () => { const q = R(-2.4, -0.7), v = R(120, 480); return { frame: 'fx-core', x: x + R(-16, 16), y, vx: Math.cos(q) * v * 0.6, vy: Math.sin(q) * v, g: 620, life: R(0.6, 1.4), s0: R(0.06, 0.2), s1: 0.03, a0: 0.9, c0: shade(g, 0.4), c1: t }; }); this.ring(x, y, 110, g, 0.7, 0.6, 0.25); this.ring(x, y, 70, g, 0.9, 0.5, 0.25, 0.2); this.smoke(x, y - 10, 46, 9, shade(g, 0.4), t, 1.8, 40, 0.5);
   }
   teleport(x: number, y: number) { this.ring(x, y - 18, 90, 0xc084fc, 0.5, 1); this.zap(x, y - 18, 64, 0xd8b0ff, 0.5); this.flash(x, y - 18, 120, 0xa855f7, 0.5); this.star(x, y - 18, 50, 0xffffff, 0.2); this.many(38, () => ({ frame: 'fx-spark', x: x + R(-26, 26), y: y - R(0, 40), vy: -R(60, 320), drag: 1, life: R(0.4, 1), s0: R(0.2, 0.5), s1: 0.1, sy: 0.7, face: true, c0: 0xf0d9ff, c1: 0x7c3aed, add: true })); }
@@ -305,9 +311,9 @@ export class Fx {
   zone(z: ZoneState, dt: number) {
     if (z.kind === 'fire') for (const q of z.points) {
       // overlapping loops of one flame sheet; each one lives for about a second, so the fire never repeats
-      if (Math.random() < dt * 4.2 * Math.min(1, this.o.density + 0.35)) this.p.emit({ frame: 'fx-flame', x: q.x + R(-9, 9), y: q.y + 5, oy: 0.95, wind: 0.6, life: R(0.8, 1.5), s0: R(0.34, 0.72), s1: R(0.26, 0.5), sy: R(0.95, 1.25), a0: 1, a1: 0, fadeIn: 0.2, z: Math.random() < 0.5 ? 10.8 : 11 });
+      if (Math.random() < dt * 4.2 * Math.min(1, this.o.density + 0.35)) this.p.emit({ frame: 'fx-flame', x: q.x + R(-9, 9), y: q.y + 5, oy: 0.95, wind: 0.6, life: R(0.8, 1.5), s0: R(0.42, 0.86), s1: R(0.32, 0.6), sy: R(0.95, 1.25), a0: 1, a1: 0, fadeIn: 0.2, z: Math.random() < 0.5 ? 10.8 : 11 });
       if (Math.random() < dt * 5) this.many(1, () => ({ frame: 'fx-glow', x: q.x, y: q.y - 6, life: R(0.2, 0.45), s0: 0.95, s1: 1.05, a0: 0.26, a1: 0, fadeIn: 0.08, c0: 0xff7a1f, add: true, z: 10.7 }));
-      if (Math.random() < dt * 1.3) this.smoke(q.x, q.y - 34, 22, 1, 0x3a312e, 0x181516, 2.8, 62, 0.5, { lit: 0xd87a3a }); if (Math.random() < dt * 2.6) this.embers(q.x, q.y - 14, 12, 1);
+      if (Math.random() < dt * 1.5) this.smoke(q.x, q.y - 40, 40, 1, 0x3a312e, 0x181516, 2.6, 62, 0.3, { lit: 0xb8693a }); if (Math.random() < dt * 2.6) this.embers(q.x, q.y - 14, 12, 1);
     }
     else for (const q of z.points) {
       if (Math.random() < dt * 13) this.many(1.2, (i) => { const t = R(0, TAU), d = Math.sqrt(Math.random()) * z.r; return { frame: i % 2 ? 'fx-smoke1' : 'fx-smoke2', x: q.x + Math.cos(t) * d, y: q.y + Math.sin(t) * d * 0.55, vx: R(-14, 14), vy: R(-10, 5), wind: 1.4, life: R(2, 3.8), s0: 0.8, s1: R(1.3, 1.9), sy: 0.6, a0: 0.3, a1: 0, fadeIn: 0.7, rot: R(-0.5, 0.5), vr: R(-0.2, 0.2), c0: Math.random() < 0.3 ? 0xeaff9e : 0xc8ec60, c1: 0x8fb838 }; });
@@ -331,8 +337,8 @@ export class Fx {
     if (t >= 1 || (c.age > 0.12 && this.solid(c.x, c.y))) { if (t < 1 && c.kind === 'fire') this.many(1.2, () => ({ frame: 'fx-flame', x: c.x, y: c.y + 4, oy: 0.95, life: R(0.5, 1.2), s0: 0.24 * c.s, s1: 0.16, a0: 1, fadeIn: 0.08 })); if (t < 1 && c.kind === 'soil') this.dust(c.x, c.y, 13 * c.s, 2, 0.45); return false; }
     // one puff every few pixels of way, so the trail is a ribbon and not a row of dots
     c.left -= Math.hypot(c.vx, c.vy) * dt; const fade = 1 - t * 0.75, s = c.s * fade;
-    for (let i = 0; c.left <= 0 && i < 4; i++) {
-      c.left += (4 + 4 * s) / Math.min(1.2, this.o.density + 0.2); const q = (i / 4 + Math.random() * 0.25) * dt, x = c.x - c.vx * q, y = c.y - c.vy * q, base = { frame: 'fx-smoke1', x, y, vx: c.vx * 0.08, vy: c.vy * 0.08, wind: 2.4, rot: R(0, 6), vr: R(-0.8, 0.8) };
+    for (let i = 0; c.left <= 0 && i < 6; i++) {
+      c.left += (1.8 + 5.5 * s) / Math.min(1.2, this.o.density + 0.2); const q = (i / 6 + Math.random() * 0.17) * dt, x = c.x - c.vx * q, y = c.y - c.vy * q, base = { frame: 'fx-smoke1', x, y, vx: c.vx * 0.08, vy: c.vy * 0.08, wind: 2.4, rot: R(0, 6), vr: R(-0.8, 0.8) };
       if (c.kind === 'fire' || c.kind === 'ember') this.p.emit({ ...base, life: R(0.5, 1.2) * (0.5 + 0.5 * fade), s0: 0.17 * s, s1: 0.34 * s, a0: 0.55, c0: 0xffa050, c1: 0x3a3331, cp: 4, z: 10.9 });
       else this.p.emit({ ...base, life: R(0.4, 1) * (0.5 + 0.5 * fade), s0: 0.16 * s, s1: 0.32 * s, a0: 0.55, z: 10.9, ...(c.kind === 'void' ? { c0: 0xc890ff, c1: 0x24123a, cp: 3 } : c.kind === 'ice' ? { c0: 0xffffff, c1: 0xa8dff2 } : { c0: this.soilLight, c1: this.soil }) });
     }
@@ -371,14 +377,14 @@ export class Fx {
     }
     this.holes = this.holes.filter((h) => {
       h.age += dt; const k = Math.min(1, h.age * 2.6) * Math.min(1, Math.max(0, (h.until - h.age) * 5)), s = (h.r / 128) * k, e = 1 + Math.sin(h.age * 23) * 0.02;
-      h.far.setScale(s * 1.15).setRotation(-h.age * 2.2).setAlpha(0.6); h.swirl.setScale(s * 0.74).setRotation(-h.age * 5.5).setAlpha(0.95); h.core.setScale(s * 0.62 * e).setRotation(-0.22);
+      h.back.setScale(s * 4.2).setAlpha(0.72); h.far.setScale(s * 1.15).setRotation(-h.age * 2.2).setAlpha(0.6); h.swirl.setScale(s * 0.74).setRotation(-h.age * 5.5).setAlpha(0.95); h.core.setScale(s * 0.62 * e).setRotation(-0.22);
       // light is torn into threads, earth is lifted out of the ground
       this.many(dt * 120, () => { const t = R(0, TAU), d = R(0.5, 1.05) * h.r; return { frame: 'fx-spark', x: h.x + Math.cos(t) * d, y: h.y + Math.sin(t) * d, vx: (-Math.cos(t) - Math.sin(t) * 0.8) * d * 1.6, vy: (-Math.sin(t) + Math.cos(t) * 0.8) * d * 1.6, life: 0.55, s0: R(0.3, 0.8), s1: 0.1, sy: 0.7, face: true, c0: 0xf2ddff, c1: 0x7b2cbf, add: true }; });
       this.many(dt * 34, () => { const q = R(-0.8, 0.8) * h.r, l = Math.max(60, Math.abs(q)); return { frame: `earth-${(Math.random() * 8) | 0}`, x: h.x + q, y: h.y + R(20, 60), vx: -q * 1.3, vy: -R(20, 90) - l * 0.2, life: R(0.5, 0.8), s0: R(0.05, 0.14), s1: 0.01, a0: 1, a1: 0.4, rot: R(0, 6), vr: R(-9, 9), c0: shade(this.soil, 0.1) }; });
-      if (h.age >= h.until) { h.swirl.destroy(); h.far.destroy(); h.core.destroy(); return false; }
+      if (h.age >= h.until) { h.swirl.destroy(); h.far.destroy(); h.back.destroy(); h.core.destroy(); return false; }
       return true;
     });
-    this.portals = this.portals.filter((q) => { q.age += dt; const k = Math.min(1, q.age * 2) * Math.min(1, Math.max(0, (q.life - q.age) * 3)); q.a.setScale(1.35 * k, 0.62 * k).setRotation(Math.sin(q.age) * 0.1).setAlpha(0.9); q.b.setScale(0.95 * k * (1 + Math.sin(q.age * 19) * 0.04), 0.44 * k); if (Math.random() < dt * 30) this.many(1, () => ({ frame: 'fx-fire', x: q.x + R(-110, 110) * k, y: q.y + R(-30, 30) * k, vy: R(10, 90), life: R(0.4, 0.9), s0: 0.2, s1: 0.6, a0: 0.7, rot: R(0, 6), c0: 0xffc060, c1: 0xd62800, add: true })); if (Math.random() < dt * 24) this.embers(q.x, q.y, 100, 1); if (q.age >= q.life) { q.a.destroy(); q.b.destroy(); return false; } return true; });
-    this.storms = this.storms.filter((s) => { s.age += dt; if (s.age < s.life - 0.6) { this.many(dt * 56, (i) => ({ frame: i % 2 ? 'fx-smoke2' : 'fx-smoke1', x: s.x + R(-130, 130), y: s.y + R(-22, 14), vx: R(-12, 12), vy: R(-4, 4), life: R(1, 1.9), s0: 0.7, s1: R(1, 1.4), sy: 0.7, a0: 0.88, fadeIn: 0.3, c0: i % 3 ? 0x59637a : 0x7e8aa6, c1: 0x2a3142, rot: R(0, 6), vr: R(-0.3, 0.3) })); if (Math.random() < dt * 7) { const x = s.x + R(-100, 100); this.bolt(x, s.y + R(-14, 10), x + R(-90, 90), s.y + R(-14, 14), 1.8, 0x9fc4ff, 0.16, 0.2); this.flash(x, s.y, 90, 0x9fc4ff, 0.2, 0.7); } } return s.age < s.life; });
+    this.portals = this.portals.filter((q) => { q.age += dt; const k = Math.min(1, q.age * 2) * Math.min(1, Math.max(0, (q.life - q.age) * 3)); q.back.setScale(6 * k, 2.7 * k).setAlpha(0.88); q.a.setScale(1.35 * k, 0.62 * k).setRotation(Math.sin(q.age) * 0.1).setAlpha(0.9); q.b.setScale(0.95 * k * (1 + Math.sin(q.age * 19) * 0.04), 0.44 * k); if (Math.random() < dt * 30) this.many(1, () => ({ frame: 'fx-fire', x: q.x + R(-110, 110) * k, y: q.y + R(-30, 30) * k, vy: R(10, 90), life: R(0.4, 0.9), s0: 0.2, s1: 0.6, a0: 0.7, rot: R(0, 6), c0: 0xffc060, c1: 0xd62800, add: true })); if (Math.random() < dt * 24) this.embers(q.x, q.y, 100, 1); if (q.age >= q.life) { q.a.destroy(); q.b.destroy(); q.back.destroy(); return false; } return true; });
+    this.storms = this.storms.filter((s) => { s.age += dt; if (s.age < s.life - 0.6) { this.many(dt * 60, (i) => { const u = R(-1, 1), h = Math.sqrt(1 - u * u), v = R(-1, 0.7); return { frame: `smoke-${3 + (i + Math.floor(R(0, 4))) % 4}`, x: s.x + u * 150, y: s.y + v * h * 34, vx: R(-14, 14), vy: R(-3, 3), life: R(1.2, 2.2), s0: 0.62 + 0.35 * h, s1: 0.85 + 0.5 * h, sy: 0.72, a0: 0.62, fadeIn: 0.45, c0: v < -0.3 ? 0x8c97b0 : 0x596379, c1: v < -0.3 ? 0x5a647c : 0x2f374a, rot: R(-0.5, 0.5), vr: R(-0.15, 0.15), z: v < -0.3 ? 10.8 : 11 }; }); if (Math.random() < dt * 7) { const x = s.x + R(-100, 100); this.bolt(x, s.y + R(-14, 10), x + R(-90, 90), s.y + R(-14, 14), 1.8, 0x9fc4ff, 0.16, 0.2); this.flash(x, s.y, 90, 0x9fc4ff, 0.2, 0.7); } } return s.age < s.life; });
   }
 }

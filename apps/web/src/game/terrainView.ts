@@ -100,7 +100,8 @@ export class TerrainView {
       }
     }
     // the back of a cave comes out of the dark over some distance from its mouth
-    for (let y = 0; y < h; y++) for (const s of [1, -1]) for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (this.cap[i] > BACK) { v = Math.min(150, v + 7); this.cap[i] = BACK + (s > 0 ? v : Math.min(v, this.cap[i] - BACK)); } else v = pm[i] ? 150 : 0; }
+    const worn = noise(); // its rim is bent and worn, not a straight curtain
+    for (let y = 0; y < h; y++) for (const s of [1, -1]) { const from = -1 - worn[((y >> 1) & 511) * N + 60 + 40 * s] * 1.1 - worn[((y * 2) & 511) * N + 200] * 0.12; for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (this.cap[i] > BACK) { v = v ? Math.min(150, v + 7) : from; const q = Math.max(1, v); this.cap[i] = BACK + (s > 0 ? q : Math.min(q, this.cap[i] - BACK)); } else v = pm[i] ? 150 : 0; } }
     // blend sideways, so the foot of a rock does not end in a straight line
     this.depth = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) { const o = y * w; let s = 0, n = 0; for (let x = -16; x < w; x++) { const a = x + 16, b = x - 17; if (a < w && depth[o + a]) { s += depth[o + a]; n++; } if (b >= 0 && depth[o + b]) { s -= depth[o + b]; n--; } if (x >= 0 && depth[o + x]) this.depth[o + x] = s / n; } }
@@ -111,6 +112,9 @@ export class TerrainView {
     this.repaint({ x: 0, y: 0, w, h });
   }
   destroy() { for (const c of this.chunks) if (c) { c.img.destroy(); this.scene.textures.remove(c.tex); } for (const g of [...this.glows]) this.cool(g); this.chunks = []; }
+
+  /** Only the chunks in the picture are drawn. */
+  cull(x0: number, y0: number, x1: number, y1: number) { for (const c of this.chunks) if (c) { const { x, y } = c.img; c.img.visible = x < x1 && y < y1 && x + C + 2 > x0 && y + C + 2 > y0; } }
 
   replace(t: Terrain) { this.t = t; this.repaint({ x: 0, y: 0, w: t.width, h: t.height }); }
 

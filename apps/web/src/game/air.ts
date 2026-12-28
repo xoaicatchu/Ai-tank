@@ -78,6 +78,7 @@ export class Air {
       this.motes.push({ img, k, x: R(0, 9e3), y: R(0, 9e3), vx: R(k.v[0], k.v[1]), vy: R(k.v[2], k.v[3]), d, s: R(k.s[0], k.s[1]) * d, ph: R(0, TAU) });
     }
   }
+  lite() { this.motes = this.motes.filter((m, i) => i % 3 === 0 && m.k.f !== 'puff' && m.k.f !== 'bokeh' || (m.img.destroy(), false)); }
   update({ W, H, z, mx, my, wind, dt, t }: View) {
     const w = W / z + 260, h = H / z + 260, dir = wind < 0 ? -1 : 1, u = Math.max(0.75, H / z / 900);
     for (const m of this.motes) {
@@ -114,6 +115,7 @@ export class Atmosphere {
     if (has('meteor')) this.star = scene.add.image(0, 0, 'air', 'streak').setBlendMode(ADD).setDepth(-38).setVisible(false);
     for (const l of th.lamps ?? []) this.lamps.push({ img: add('air-glow', -39.5 + l.layer * 5, hexNum(l.color)), ph: R(0, 9) });
   }
+  lite() { for (const r of this.rays) r.destroy(); this.rays = []; this.vig?.destroy(); this.vig = null; }
   update(v: View, place: Place, at: Locate, foot: number[]) {
     const { W, H, t, dt, wind } = v, th = this.th, sun = at(0, th.sun.x, th.sun.y), n = (f: number, p: number) => Math.sin(t * f + p) * 0.5 + Math.sin(t * f * 2.3 + p * 3) * 0.3 + Math.sin(t * f * 5.1 + p) * 0.2;
     this.haze.forEach((h, i) => place(h, W / 2, foot[i], (W * 1.04) / 4, (H * [0.34, 0.3, 0.26][i]) / 128));

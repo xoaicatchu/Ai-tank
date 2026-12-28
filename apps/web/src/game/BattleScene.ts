@@ -25,6 +25,8 @@ export const QUALITY: Record<Exclude<Quality, 'auto'>, { density: number; max: n
   high: { density: 1, max: 900, dpr: 2, distort: true, low: false },
   ultra: { density: 1.5, max: 1500, dpr: 2.5, distort: true, low: false },
 };
+/** A browser without a graphics card paints every pixel on the processor. */
+const software = (gl?: WebGLRenderingContext) => { const x = gl?.getExtension('WEBGL_debug_renderer_info'); return !gl || (!!x && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)))); };
 export const autoQuality = (): Exclude<Quality, 'auto'> => {
   const cores = navigator.hardwareConcurrency ?? 4, touch = matchMedia('(pointer: coarse)').matches;
   return cores <= 2 ? 'low' : touch || cores <= 4 ? 'medium' : 'high';
@@ -61,13 +63,13 @@ export class BattleScene extends Phaser.Scene {
     this.session = d.session;
     this.tanks.clear(); this.state.clear(); this.crates.clear(); this.keys.clear(); this.engines.clear();
     this.shells = []; this.zones = []; this.planes = []; this.queue = []; this.popups = []; this.pend = []; this.gaugeText = [];
-    this.lens = null; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
+    this.lens = null; this.coarse = false; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
   }
 
   create() {
     active = this;
     const p = usePrefs.getState();
-    this.quality = p.quality === 'auto' ? autoQuality() : p.quality;
+    this.quality = p.quality === 'auto' ? (software((this.renderer as Phaser.Renderer.WebGL.WebGLRenderer).gl) ? 'low' : autoQuality()) : p.quality;
     const q = QUALITY[this.quality];
     buildAtlas(this);
     this.fx = new Fx(this, this.session.snapshot().config.map, { density: q.density, max: q.max, flash: p.reduceFlash ? 0.3 : 1, distort: q.distort }, (x, y) => this.terrain.solid(x, y));
@@ -81,7 +83,7 @@ export class BattleScene extends Phaser.Scene {
     music('battle');
     sound()?.loop('wind', 'wind');
     this.scale.on('resize', this.fit, this);
-    this.fit();
+    this.fit(); if ((this.registry.get('dpr') as number) > q.dpr) resizeBattle(q.dpr);
     this.events.once('destroy', () => this.cleanup());
     this.events.once('shutdown', () => { this.scale.off('resize', this.fit, this); this.view.destroy(); });
   }
@@ -164,6 +166,7 @@ export class BattleScene extends Phaser.Scene {
     this.camera(dt);
     this.back.update(dt, this.cameras.main, h.wind * 2.5, this.tanks.values(), this.tall() ? this.stage() : undefined);
     const c = this.cameras.main, W = c.width / c.zoom, H = c.height / c.zoom;
+    this.view.cull(this.cx - W / 2 - 40, this.cy - H / 2 - 40, this.cx + W / 2 + 40, this.cy + H / 2 + 40);
     this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), dt, h.wind * 2.5);
     this.drawGauge();
     this.updateLens();
@@ -177,17 +180,22 @@ export class BattleScene extends Phaser.Scene {
     const left = Math.max(0, (h.endsAt - this.session.now()) / 1000); useHud.setState({ left });
     const s = Math.ceil(left); if (s <= 5 && s > 0 && s !== this.tickSec && h.myTurn) sound()?.sfx('tick'); this.tickSec = s;
   }
+  private coarse = false;
   private autoTune(dt: number) {
     this.fpsT += dt; this.fpsN++;
-    if (this.fpsT < 3) return;
+    if (this.fpsT < (this.quality === 'low' ? 3 : 1.5)) return;
     const fps = this.fpsN / this.fpsT; this.stats.fps = Math.round(fps); this.fpsT = this.fpsN = 0;
-    if (usePrefs.getState().quality !== 'auto') return;
-    // shed particles first, resolution second
-    if (fps < 42) { this.fx.o.density = Math.max(0.25, this.fx.o.density * 0.75); if (fps < 32 && this.quality !== 'low') { this.quality = this.quality === 'high' || this.quality === 'ultra' ? 'medium' : 'low'; resizeBattle(QUALITY[this.quality].dpr); } }
+    if (usePrefs.getState().quality !== 'auto' || fps >= 42) return;
+    if (this.quality !== 'low' && fps < 34) {
+      // a clear miss goes straight to the bottom instead of stuttering through every step
+      this.quality = fps < 24 || this.quality === 'medium' ? 'low' : 'medium'; const q = QUALITY[this.quality];
+      this.fx.tune(q.density, q.max); if (q.low) this.back.lite(); resizeBattle(q.dpr);
+    } else if (this.quality === 'low' && fps < 26 && !this.coarse) { this.coarse = true; resizeBattle(0.75); } // fewer pixels, the text of the panels stays sharp
+    else this.fx.o.density = Math.max(0.25, this.fx.o.density * 0.75);
   }
   private updateLens() {
-    if (!this.fx.o.distort) return;
-    const l = this.fx.lens(), cam = this.cameras.main;
+    if (!this.fx.o.distort && !this.lens) return;
+    const l = this.fx.o.distort ? this.fx.lens() : null, cam = this.cameras.main;
     if (l && !this.lens) { cam.setPostPipeline('Lens'); this.lens = (Array.isArray(cam.getPostPipeline('Lens')) ? (cam.getPostPipeline('Lens') as LensPipeline[])[0] : cam.getPostPipeline('Lens')) as LensPipeline; }
     if (!l && this.lens) { cam.removePostPipeline('Lens'); this.lens = null; }
     if (l && this.lens) { this.lens.cx = ((l.x - this.cx) * cam.zoom) / cam.width + 0.5; this.lens.cy = ((l.y - this.cy) * cam.zoom) / cam.height + 0.5; this.lens.radius = (l.r * cam.zoom) / cam.height; this.lens.strength = l.k; }

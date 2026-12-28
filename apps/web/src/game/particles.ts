@@ -45,7 +45,9 @@ export class Particles {
     }
     const st = STRIPS[d.frame] ?? null, u = st?.unit ?? 1;
     Object.assign(p, { x: d.x, y: d.y, vx: d.vx ?? 0, vy: d.vy ?? 0, g: d.g ?? 0, drag: d.drag ?? 0, wind: d.wind ?? 0, life: d.life, delay: d.delay ?? 0, s0: d.s0 * u, s1: d.s1 * u, a0: d.a0 ?? 1, a1: d.a1 ?? 0, fadeIn: d.fadeIn ?? 0, rot: d.rot ?? 0, vr: d.vr ?? 0, face: !!d.face, c0: d.c0 ?? 0xffffff, c1: d.c1 ?? d.c0 ?? 0xffffff, cp: d.cp ?? 1, add: !!d.add, bounce: !!d.bounce, sy: d.sy ?? 1, pop: !!d.pop, age: 0, on: true, strip: st, at: 0, from: st?.loop ? Math.floor(Math.random() * st.frames.length) : 0 });
-    p.img.setFrame(st ? st.frames[p.from] : d.frame).setOrigin(d.ox ?? 0.5, d.oy ?? 0.5).setBlendMode(d.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL).setDepth(d.z ?? (d.add ? 12 : 11)).setVisible(false);
+    p.img.setFrame(st ? st.frames[p.from] : d.frame).setOrigin(d.ox ?? 0.5, d.oy ?? 0.5).setBlendMode(d.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL).setVisible(false);
+    // Phaser sorts every object of the scene again when a depth is written, even the same one
+    const z = d.z ?? (d.add ? 12 : 11); if (p.img.depth !== z) p.img.setDepth(z);
   }
 
   update(dt: number) {
@@ -74,5 +76,6 @@ export class Particles {
     }
     this.active = n;
   }
+  limit(max: number) { this.max = max; for (const p of this.pool.splice(max)) p.img.destroy(); this.cursor = 0; }
   clear() { for (const p of this.pool) { p.on = false; p.img.setVisible(false); } }
 }

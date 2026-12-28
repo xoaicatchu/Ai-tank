@@ -40,6 +40,9 @@ export class Backdrop {
     this.air = new Air(scene, map, low ? 0.4 : 1);
   }
 
+  /** For a device that cannot keep up: everything that covers much of the screen and only adds atmosphere goes. */
+  lite() { for (const i of [...this.fore, ...this.glints]) i.destroy(); this.fore = []; this.glints = []; this.shine?.destroy(); this.shine = null; this.sky.lite(); this.air.lite(); }
+
   /** Scenery stands in small groups with open ground between them, tall things in the middle and at the back. */
   private plant(r: Rng) {
     const { terrain, map, scene } = this, th = THEMES[map], dense = propScale(scene); let flags = 0, last = -1;
@@ -107,15 +110,16 @@ export class Backdrop {
     }
     this.sky.update({ W, H, full: F, z, mx, my, wind, dt, t: this.t }, place, (l, x, y) => { const p = spot[l]; let px = p.x + x * p.w; if (l) while (px > W + p.w / 2) px -= p.w; return { x: px, y: p.y + y * p.h }; }, foot);
     this.air.update({ W, H: F, z, mx, my, wind, dt, t: this.t });
-    this.sway(dt, wind, near);
     const x0 = mx - W / 2 / z - 20, x1 = mx + W / 2 / z + 20, y1 = my + F / 2 / z + 20;
+    this.sway(dt, wind, near, x0, x1);
     if (this.bands) this.drawBands(this.bands, x0, x1, y1); else this.liquid(x0, x1, y1, W, z);
     if (this.fore.length) this.foreground(place, W, F, z, dx, alt, mx, my, dt, near);
   }
 
-  private sway(dt: number, wind: number, tanks: { x: number; y: number }[]) {
+  private sway(dt: number, wind: number, tanks: { x: number; y: number }[], x0: number, x1: number) {
     const push = Phaser.Math.Clamp(wind / 15, -1, 1);
     for (const p of this.props) {
+      const seen = p.x > x0 - 90 && p.x < x1 + 90; p.img.visible = seen; p.cloth?.setVisible(seen); if (!seen && !p.falling) continue;
       if (p.falling) {
         p.vy += 500 * dt; p.y += p.vy * dt; p.img.y += p.vy * dt; p.img.rotation += dt * 1.6; p.cloth?.setVisible(false);
         if (this.terrain.solid(p.x, p.y) || p.y > this.hazardY) { this.onPropLost(p.x, p.y); p.img.destroy(); p.cloth?.destroy(); p.name = ''; }
