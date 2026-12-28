@@ -68,8 +68,8 @@ def tower(sp, w, d, floors, fh=.8, bay=.8, style='glass', cut=(.0, 0, 0), bites=
                     M = Matrix.Rotation(roll, 3, Vector((N[0], N[1], 0))) @ Matrix.Rotation(tilt, 3, Vector((-N[1], N[0], 0))) if tilt or roll else None
                     sp.add(x0 + N[0] * (b + out) + T[0] * (u + du), y0 + N[1] * (b + out) + T[1] * (u + du), z + dz, la if T[0] else th, la if T[1] else th, lz, mat, M, soot, tn)
                 if lost:
-                    if g < -.1 and r.random() < .45 and g > -2.4:
-                        if style in ('glass', 'ribbon'): pc(r.uniform(-.2, .2) * a, r.uniform(.05, .3), fh * r.uniform(-.2, .5), a * .92, .035, fh * .9, PANEL if r.random() < .4 else GLASS, r.uniform(-.7, .1), roll=r.uniform(-.5, .5)); pc(-a / 2, r.uniform(0, .1), fh * r.uniform(-.1, .5), .05, .05, fh * r.uniform(.5, 1.4), STEEL, r.uniform(-.4, .1))
+                    if g < -.1 and r.random() < .40 and g > -2.4:
+                        if style in ('glass', 'ribbon'): t_ = r.choice((.04, .10, .22, .50)); l_ = fh * r.uniform(.7, .95); pc(0, math.sin(t_) * l_ / 2 + .04, fh - math.cos(t_) * l_ / 2, a * .94, .05, l_, PANEL if r.random() < .5 else GLASS, -t_, tn=tone, roll=r.choice((0, 0, 0, .10, -.12))); pc(-a / 2, .02, fh * .5, .05, .05, fh, STEEL)  # a loose sheet still hangs by its upper edge from the floor above
                         else: pc(r.uniform(-.2, .2) * a, 0, fh * .2, a * r.uniform(.3, .9), .16, fh * r.uniform(.2, .5), CONC if style == 'grid' else BRICK)
                     if g < -.4 and burn(ci, cj, k): pc(0, -a * .6, fh * .4, a * .85, .1, fh * .55, FIRE)
                     continue

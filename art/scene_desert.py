@@ -215,8 +215,10 @@ def shoot(path, h_px, scale, pitch, cz, near, far, w_px=2048, samples=32):
     """Beauty picture, then the distance of every pixel (0 near .. 1 far) in a .npy beside it for the haze."""
     s = bpy.context.scene; camera(0, cz, w_px / 20, h_px / 20, 20 * scale, 0, pitch); s.camera.location = s.camera.location + s.camera.matrix_world.to_3x3() @ Vector((0, 0, 90)); s.camera.data.clip_end = 900
     s.view_settings.view_transform = 'AgX'; looks = [l.identifier for l in s.view_settings.bl_rna.properties['look'].enum_items]; s.view_settings.look = next((l for l in looks if 'Look - High' in l or l.endswith('High Contrast') and 'Medium' not in l and 'Very' not in l), 'None'); s.cycles.max_bounces = 3; s.cycles.samples = samples; t = time.time(); shot(path + '.png'); print('beauty', round(time.time() - t), 's', flush=True)
-    m, k = new_mat('dist'); p = k('ShaderNodeSeparateXYZ', {0: (k('ShaderNodeNewGeometry'), 0)}); finish(k, k('ShaderNodeEmission', {0: k('ShaderNodeMapRange', {0: (p, 1), 1: float(near), 2: float(far)})})); s.view_layers[0].material_override = m; s.cycles.samples = 4; s.cycles.use_denoising = False; s.view_settings.view_transform = 'Raw'; s.view_settings.look = 'None'; s.render.image_settings.color_depth = '16'; shot(path + '-d.png')
-    im = bpy.data.images.load(path + '-d.png'); im.colorspace_settings.name = 'Non-Color'; a = np.array(im.pixels[:], np.float32).reshape(im.size[1], im.size[0], 4)[::-1]; np.save(path + '.npy', (a[..., 0]).astype(np.float16)); os.remove(path + '-d.png')
+    # second picture for the painter's finish in pack_05.py: which way every pixel faces (x, z) and how far away it is
+    m, k = new_mat('form'); g = k('ShaderNodeNewGeometry'); p = k('ShaderNodeSeparateXYZ', {0: (g, 0)}); n = k('ShaderNodeSeparateXYZ', {0: (g, 1)}); half = lambda i: k.math('ADD', k.math('MULTIPLY', (n, i), .5), .5)
+    finish(k, k('ShaderNodeEmission', {0: k('ShaderNodeCombineXYZ', {0: half(0), 1: half(2), 2: k('ShaderNodeMapRange', {0: (p, 1), 1: float(near), 2: float(far)})})})); s.view_layers[0].material_override = m; s.cycles.samples = 6; s.cycles.use_adaptive_sampling = False; s.cycles.use_denoising = False; s.view_settings.view_transform = 'Raw'; s.view_settings.look = 'None'; s.render.image_settings.color_depth = '16'; shot(path + '-d.png')
+    im = bpy.data.images.load(path + '-d.png'); im.colorspace_settings.name = 'Non-Color'; a = np.array(im.pixels[:], np.float32).reshape(im.size[1], im.size[0], 4)[::-1]; np.save(path + '.npy', (a[..., :3]).astype(np.float16)); os.remove(path + '-d.png')
 
 
 # ------------------------------------------------------------------ the pictures
@@ -228,13 +230,13 @@ def scene(layer):
         return dict(h=400, w=1920, pitch=5, cz=8.5, near=-10, far=60)
     fall = lambda Y, a, k: k * np.clip(a - Y, 0, None)  # the ground drops away towards the viewer, so the range fills its picture
     if layer == '1':
-        mt = rock_mat(); old = rock_mat('stone', (.66, .43, .24), (.80, .58, .35), (.42, .24, .13), bed=.8, dust=(.62, .85), varnish=.5, scale=1.6); x, y, X, Y = grid(-46, 64, .17); H = dunes(rng, X, Y, 5, 2.4, 9) * (1 - .6 * ss(0, 30, Y)) - fall(Y, 0, .30); field('sand', H, x, y, sand_mat(ripple=.7, freq=1.3)); z = lambda a, b: at(H, x, y, a, b)
+        mt = rock_mat(); old = rock_mat('stone', (.66, .43, .24), (.80, .58, .35), (.42, .24, .13), bed=.8, dust=(.62, .85), varnish=.5, scale=1.6); x, y, X, Y = grid(-46, 64, .17); H = dunes(rng, X, Y, 5, 2.4, 9) * (1 - .6 * ss(0, 30, Y)) - fall(Y, 0, .30); field('sand', H, x, y, sand_mat(ripple=.4, freq=1.7)); z = lambda a, b: at(H, x, y, a, b)
         put(arch(mat=mt), 17, 6, z(17, 6) - 1.0, .78, 9); put(statue(mat=old), -16, 2, z(-16, 2) + .9, 1.12, 30, (4, 9)); put(hand(mat=old), -3.6, 0, z(-3.6, 0) - .9, .95, -10, (6, -16))
         for a, b, s, args in [(-42, 26, 1, (51, 7.5, 5, 12.5)), (-31, 36, 1, (52, 2.2, 2.0, 12.5, .42)), (47, 34, 1, (54, 6.5, 4.5, 10)), (37.5, 48, 1, (55, 2.0, 2.0, 10.5, .4)), (4, 56, 1, (56, 8, 4, 4.5)), (27, 58, 1, (57, 7, 4, 4))]: put(mesa(*args, mat=mt, vox=.11), a, b, z(a, b) - .8, s)
         rocks = [boulder(i, mat=mt) for i in range(5)]; scatter(rng, rocks, H, x, y, 300, 1.3, lambda a, b: .9 * math.exp(-((a - 17) / 15) ** 2 - ((b - 2) / 5) ** 2) + .7 * math.exp(-((a + 42) / 11) ** 2 - ((b - 16) / 6) ** 2) + .3 * math.exp(-((a + 14) / 9) ** 2 - ((b + 2) / 4) ** 2) + .01)
         return dict(pitch=8, cz=1.7, near=-20, far=62)
     if layer == '2':
-        old = rock_mat('stone', (.62, .40, .22), (.76, .54, .32), (.44, .26, .14), bed=.8, dust=(.62, .85), varnish=.5, scale=1.6); x, y, X, Y = grid(-34, 40, .11); H = dunes(rng, X, Y, 4, 3.0, 11) * (.30 + .70 * np.clip(np.abs(X - 0) / 30, 0, 1)) - fall(Y, 2, .42); field('sand', H, x, y, sand_mat()); z = lambda a, b: at(H, x, y, a, b)
+        old = rock_mat('stone', (.62, .40, .22), (.76, .54, .32), (.44, .26, .14), bed=.8, dust=(.62, .85), varnish=.5, scale=1.6); x, y, X, Y = grid(-34, 40, .11); H = dunes(rng, X, Y, 4, 3.0, 11) * (.30 + .70 * np.clip(np.abs(X - 0) / 30, 0, 1)) - fall(Y, 2, .42); field('sand', H, x, y, sand_mat(ripple=.34, freq=1.7)); z = lambda a, b: at(H, x, y, a, b)
         cols = [column(i, h, mat=old, capital=c) for i, h, c in ((1, 9.9, True), (2, 9.9, True), (3, 6.6, False), (4, 4.4, False), (5, 8, False))]
         for i, (c, a, b, t) in enumerate([(0, 30, 6, (0, 1)), (1, 35.4, 6.4, (1, -1)), (2, 40.8, 6.8, (0, 2)), (4, 46.4, 7.2, (-2, 6)), (3, 33, 14, (0, 0)), (2, 38, 14.6, (0, -4)), (3, -48, 7, (3, 14)), (2, -40, 6, (0, -7)), (3, 24.5, 5.6, (0, 5))]): put(cols[c], a, b, .4, 1, i * 40, t)
         put(lintel(3, 8.6, mat=old), 32.8, 6.2, 10.75, 1, 4, (0, 1)); put(column(9, 9, mat=old, base=False), 19, 1, z(19, 1) + .5, 1, 20, (0, 82)); put(lintel(5, 6, mat=old), 43, 0, z(43, 0) + .3, 1, -25, (18, 14)); put(column(8, 5, mat=old, base=False), -31, 1, z(-31, 1) + .4, 1, -30, (0, 78))
@@ -247,7 +249,7 @@ def scene(layer):
             for i in range(n):
                 q = a + rng.normal(0, .8); p = [np.array((q, 0, z(q, 0) - .2))]; d = np.array((rng.normal(0, .5), 0, 1.)); [(d.__iadd__(rng.normal(0, .22, 3) * (1, 0, .4)), p.append(p[-1] + d * l / 7 * rng.uniform(.5, 1))) for _ in range(6)]; tube(p, rng.uniform(.03, .08), twig)
         return dict(pitch=6, cz=5.6, near=-14, far=60)
-    mt = rock_mat(scale=1.4); x, y, X, Y = grid(-30, 22, .10); H = dunes(rng, X, Y, 4, 4.4, 9) - fall(Y, 1, .45); field('sand', H, x, y, sand_mat()); z = lambda a, b: at(H, x, y, a, b)
+    mt = rock_mat(scale=1.4); x, y, X, Y = grid(-30, 22, .10); H = dunes(rng, X, Y, 4, 4.4, 9) - fall(Y, 1, .45); field('sand', H, x, y, sand_mat(ripple=.34, freq=1.6)); z = lambda a, b: at(H, x, y, a, b)
     for a, b, args in [(-34, 4, (71, 6, 2.6, 10, .15)), (-24, 7, (72, 3, 2, 8, .15)), (39, 5, (73, 5, 2.5, 9.5, .15))]: put(mesa(*args, mat=mt, vox=.09), a, b, z(a, b) - 4)
     rocks = [boulder(i, mat=mt) for i in range(5)]; scatter(rng, rocks, H, x, y, 130, 1.5, lambda a, b: (.8 * math.exp(-((a + 30) / 9) ** 2) + .8 * math.exp(-((a - 38) / 7) ** 2)) * math.exp(-((b - 2) / 5) ** 2) + .004)
     return dict(pitch=10, cz=-3.2, near=-14, far=60)
