@@ -21,6 +21,12 @@ const Key = ({ k }: { k: string }) => <kbd className="key">{k}</kbd>;
 /** Rendered icon; the drawn sign stands in until its picture exists. */
 const Pic = ({ name, children }: { name: string; children: ReactNode }) => { const u = iconUrl(name); return u ? <img src={u} alt="" draggable={false} className="ico pic" /> : <>{children}</>; };
 
+/** What fits under an icon on a phone; the full name stays the accessible one. */
+const SHORT: Record<string, { vi: string; en: string }> = {
+  REPAIR: { vi: 'Sửa xe', en: 'Repair' }, SHIELD: { vi: 'Lá chắn', en: 'Shield' }, TELEPORT: { vi: 'Dịch xe', en: 'Teleport' }, DOUBLE: { vi: 'Nhân đôi', en: 'Double' }, WIND_STOP: { vi: 'Lặng gió', en: 'No wind' }, VISION: { vi: 'Dự đoán', en: 'Vision' }, FUEL: { vi: 'Xăng', en: 'Fuel' }, AMMO: { vi: 'Đạn', en: 'Ammo' },
+  BALLISTIC_EYE: { vi: 'Mắt đạn', en: 'Eye' }, SHIELD_WALL: { vi: 'Khiên', en: 'Wall' }, OVERDRIVE: { vi: 'Tăng tốc', en: 'Boost' }, CLOAK: { vi: 'Tàng hình', en: 'Cloak' }, PULSE: { vi: 'Xung', en: 'Pulse' }, FLAME_LINE: { vi: 'Lửa', en: 'Flame' },
+};
+
 const cap = (e: PE) => { try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* synthetic events */ } };
 /** Press and hold button that survives multi-touch. */
 function Hold({ down, up, className = 'cap', children, label, disabled }: { down: () => void; up: () => void; className?: string; children: ReactNode; label: string; disabled?: boolean }) {
@@ -111,16 +117,16 @@ function Shells({ self }: { self: HudTank }) {
   return <div className="shells"><Key k="Q" />{TANKS[self.type].shells.map((id) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} data-lock={lock || undefined} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className="shell-btn" style={css({ '--a': w.colors[0], '--b': w.colors[1] })} onClick={() => { click(); if (myTurn) battle()?.select(id); }}><Pic name={`icon-w-${id}`}><ShellPic id={id} w={phone ? 42 : 56} className="ico" /></Pic>{lock ? <span className="shell-lock"><Icon n="lock" />{t('round')} {w.unlockRound}</span> : <span className={`shell-n num ${n === 0 ? 'none' : ''}`}>{n < 0 ? '\u221e' : `x${n}`}</span>}</button>; })}<Key k="E" /></div>;
 }
 /** A support button. While it recharges, a dark sweep uncovers it turn by turn. */
-const Sup = ({ kind = '', color, name, tip, k, on, off, wait = 0, of = 1, jam, count = 0, use, children }: { kind?: string; color: string; name: string; tip: string; k: string; on?: boolean; off: boolean; wait?: number; of?: number; jam?: boolean; count?: number; use: () => void; children: ReactNode }) => <button type="button" className={`sup ${kind} ${on ? 'on' : ''}`} style={css({ '--k': color })} aria-pressed={on} aria-label={name} title={tip} disabled={off} onClick={() => { click(); use(); }}>
-  {children}<b>{name}</b><i className="k">{k}</i>{count > 1 && <i className="n num">{count}</i>}{(wait > 0 || jam) && <span className="cd num" style={css({ '--cd': `${Math.min(1, jam ? 1 : wait / of) * 360}deg` })}>{jam ? <Icon n="lock" /> : wait}</span>}</button>;
+const Sup = ({ kind = '', color, name, short = name, tip, k, on, off, wait = 0, of = 1, jam, count = 0, use, children }: { kind?: string; color: string; name: string; short?: string; tip: string; k: string; on?: boolean; off: boolean; wait?: number; of?: number; jam?: boolean; count?: number; use: () => void; children: ReactNode }) => <button type="button" className={`sup ${kind} ${on ? 'on' : ''}`} style={css({ '--k': color })} aria-pressed={on} aria-label={name} title={tip} disabled={off} onClick={() => { click(); use(); }}>
+  {children}<b>{short}</b><i className="k">{k}</i>{count > 1 && <i className="n num">{count}</i>}{(wait > 0 || jam) && <span className="cd num" style={css({ '--cd': `${Math.min(1, jam ? 1 : wait / of) * 360}deg` })}>{jam ? <Icon n="lock" /> : wait}</span>}</button>;
 /** Fly, the tank's own skill and every carried item, always in sight: one press uses it. */
 function Support({ self }: { self: HudTank }) {
-  const { items, itemUsed, myTurn, config, flying, teleporting } = usePick((s) => ({ items: s.items, itemUsed: s.itemUsed, myTurn: s.myTurn, config: s.config, flying: s.flying, teleporting: s.teleporting })), { l, t } = useT(), scene = battle(), skill = TANKS[self.type].skill;
+  const { items, itemUsed, myTurn, config, flying, teleporting } = usePick((s) => ({ items: s.items, itemUsed: s.itemUsed, myTurn: s.myTurn, config: s.config, flying: s.flying, teleporting: s.teleporting })), { l, t } = useT(), scene = battle(), skill = TANKS[self.type].skill, phone = ['low', 'tall-s'].includes(useShape()), brief = (id: string) => (phone ? l(SHORT[id]) : undefined);
   const jam = self.statuses.some((s) => s.kind === 'emp'), free = config?.mode === 'practice', own = config?.items ? (Object.keys(items) as ItemId[]) : [];
   return <div className={`support ${own.length > 4 ? 'many' : ''}`} data-hit>
     <Sup kind="sup-fly" color="#4cc6ff" name={t('fly')} tip={t('flyHint')} k="F" on={flying} off={!myTurn || self.flyCd > 0} wait={self.flyCd} of={FLY_COOLDOWN} use={() => scene?.fly()}><Pic name="icon-fly"><Icon n="fly" className="ico" /></Pic></Sup>
-    <Sup kind="sup-skill" color="#b79bff" name={l(skill.name)} tip={`${l(skill.name)}: ${l(skill.desc)}`} k="G" off={!myTurn || self.skillCd > 0 || jam} wait={self.skillCd} of={skill.cooldown} jam={jam} use={() => scene?.skill()}><Pic name={`icon-s-${skill.id}`}><SkillIcon id={skill.id} className="ico" /></Pic></Sup>
-    {own.map((i, n) => <Sup key={i} color={ITEMS[i].color} name={l(ITEMS[i].name)} tip={`${l(ITEMS[i].name)}: ${l(ITEMS[i].desc)}`} k={`${n + 1}`} on={i === 'TELEPORT' ? teleporting : undefined} off={!myTurn || !items[i] || (itemUsed && !free)} count={items[i]! < 90 ? items[i] : 0} use={() => scene?.item(i)}><Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic></Sup>)}
+    <Sup kind="sup-skill" color="#b79bff" name={l(skill.name)} short={brief(skill.id)} tip={`${l(skill.name)}: ${l(skill.desc)}`} k="G" off={!myTurn || self.skillCd > 0 || jam} wait={self.skillCd} of={skill.cooldown} jam={jam} use={() => scene?.skill()}><Pic name={`icon-s-${skill.id}`}><SkillIcon id={skill.id} className="ico" /></Pic></Sup>
+    {own.map((i, n) => <Sup key={i} color={ITEMS[i].color} name={l(ITEMS[i].name)} short={brief(i)} tip={`${l(ITEMS[i].name)}: ${l(ITEMS[i].desc)}`} k={`${n + 1}`} on={i === 'TELEPORT' ? teleporting : undefined} off={!myTurn || !items[i] || (itemUsed && !free)} count={items[i]! < 90 ? items[i] : 0} use={() => scene?.item(i)}><Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic></Sup>)}
   </div>;
 }
 /** The one thing to press: a domed cap in a steel bezel. The bezel is a gauge that fills while the shot charges. */
@@ -138,7 +144,7 @@ function Edge() {
 
 export function Hud() {
   // everything but what changes every frame; those parts read it themselves
-  const h = usePick(({ power: _p, left: _l, wind: _w, ...s }) => s), { t, l } = useT(), p = usePrefs(), app = useApp(), scene = battle(), form = useShape();
+  const h = usePick(({ power: _p, left: _l, wind: _w, ...s }) => s), { t, l } = useT(), p = usePrefs(), app = useApp(), scene = battle(), form = useShape(), tall = form.startsWith('tall');
   const self = h.tanks.find((k) => k.id === h.self) ?? h.tanks[0];
   if (!h.ready || !self) return null;
   // two people on one screen keep their sides; otherwise you are always on the left
@@ -147,8 +153,11 @@ export function Hud() {
   // opposite you stands the rival whose turn it is, otherwise the first one still in the fight
   const rival = foes.find((k) => k.id === h.current && k.alive) ?? foes[0], rest = h.tanks.filter((k) => k.team !== left.team && k !== rival);
   const watch = !h.mine.length, fuel = Math.max(0, h.fuel), gun = WEAPONS[h.weapon], dock = h.myTurn || h.charging ? 'dock' : 'dock away';
+  // upright, both leave the thumb rows: one stands beside the mini map, the other shares the line of the fuel gauge
+  const home = h.free && <Cap label={t('recenter')} className="lit back" onClick={() => scene?.recenter()}><Icon n="target" /><Key k="C" /></Cap>;
+  const mode = <button type="button" className="fire-mode" onClick={() => { click(); p.set({ fireMode: p.fireMode === 'hold' ? 'drag' : 'hold' }); }}>{t(p.fireMode)}</button>;
   return <div className={`hud ${watch ? '' : dock.endsWith('away') ? 'idle' : ''}`}>
-    <div className="hud-tl"><Side t={left} turn={h.current === left.id} /><Mates list={mates} current={h.current} /><div className="under">{form !== 'low' && <MiniMap />}
+    <div className="hud-tl"><Side t={left} turn={h.current === left.id} /><Mates list={mates} current={h.current} /><div className="under">{form !== 'low' && <MiniMap />}{tall && !watch && home}
       {h.config?.mode === 'practice' && <Practice />}
       {h.kind !== 'local' && h.config?.mode !== 'practice' && <Chat />}</div></div>
     <TopCenter />
@@ -160,17 +169,16 @@ export function Hud() {
         <Cap label={t('settings')} onClick={() => useHud.setState({ menu: true })}><Icon n="gear" /></Cap></div>
       </div>
     </div>
-    {form.startsWith('tall') && <Edge />}
+    {tall && <Edge />}
     {h.banner && <div key={h.banner.key} className="banner"><b>{h.banner.text}</b>{h.banner.sub && <span>{h.banner.sub}</span>}</div>}
     {h.flying && h.myTurn && <div className="tip"><div className="tip-in">{t('flyHint')}</div></div>}
     {(h.teleporting || h.placing) && <div className="tip"><div className="tip-in">{t(h.placing ? 'placeTarget' : 'pickSpot')}</div><Cap label={t('cancel')} className="wide" onClick={() => useHud.setState({ teleporting: false, placing: false })}>{t('cancel')}</Cap></div>}
 
     {!watch && <>
       <div className={`hud-bl ${dock}`}>
-        <div className="keys"><Cap label={t('flip')} disabled={!h.myTurn} onClick={() => scene?.flip()}><Icon n="flip" /><Key k="X" /></Cap>
-          {h.free && <Cap label={t('recenter')} className="lit" onClick={() => scene?.recenter()}><Icon n="target" /><Key k="C" /></Cap>}</div>
+        <div className="keys"><Cap label={t('flip')} disabled={!h.myTurn} onClick={() => scene?.flip()}><Icon n="flip" /><Key k="X" /></Cap>{!tall && home}</div>
         <div className="keys pads"><Hold label="←" className="cap pad" disabled={!h.myTurn} down={() => scene?.setMove(-1)} up={() => scene?.setMove(0)}><Icon n="left" /><Key k="A" /></Hold><Hold label="→" className="cap pad pad-r" disabled={!h.myTurn} down={() => scene?.setMove(1)} up={() => scene?.setMove(0)}><Icon n="right" /><Key k="D" /></Hold></div>
-        <div className={`fuel ${fuel > 30 ? '' : 'low'}`} title={t('fuel')}><ItemIcon id="FUEL" /><div><i style={{ width: `${Math.min(100, fuel)}%` }} /></div><span className="num">{Math.round(fuel)}</span></div>
+        <div className={`fuel ${fuel > 30 ? '' : 'low'}`} title={t('fuel')}><ItemIcon id="FUEL" /><div><i style={{ width: `${Math.min(100, fuel)}%` }} /></div><span className="num">{Math.round(fuel)}</span></div>{tall && mode}
       </div>
 
       <div className={`hud-bc ${dock}`}>
@@ -187,9 +195,7 @@ export function Hud() {
           <Hold label={`${t('angle')} -`} disabled={!h.myTurn} down={() => scene?.holdAngle(-1)} up={() => scene?.holdAngle(0)}><Icon n="down" /><Key k="S" /></Hold>
           <div className="fine">{[-0.1, 0.1].map((d) => <Hold key={d} label={`${d}°`} disabled={!h.myTurn} down={() => scene?.holdAngle(d)} up={() => scene?.holdAngle(0)}>{d > 0 ? '+.1' : '-.1'}</Hold>)}</div>
         </div>
-        <div className="trigger"><Fire />
-          <button type="button" className="fire-mode" onClick={() => { click(); p.set({ fireMode: p.fireMode === 'hold' ? 'drag' : 'hold' }); }}>{t(p.fireMode)}</button>
-        </div></div>
+        <div className="trigger"><Fire />{!tall && mode}</div></div>
       </div></>}
     {h.kind === 'replay' && <div className="hud-bc !w-auto"><Btn className="btn-fire" onClick={() => app.go(app.room ? 'room' : 'home')}><Icon n="close" />{t('close')}</Btn></div>}
     {watch && h.kind === 'online' && <div className="hud-bc !w-auto"><div className="read">{t('spectators')}</div></div>}

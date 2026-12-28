@@ -208,8 +208,8 @@ export class BattleScene extends Phaser.Scene {
         if (me) { useHud.setState({ self: e.tankId }); this.adopt(); S?.sfx('turn'); S?.sfx('load', { gain: 0.6 }); }
         if (h.config?.mode !== 'practice' || e.turnId === 1) this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round === 5 && h.round < 5 ? tr('nukeOpen') : undefined);
         this.mode = 'tank';
-        // upright, a rival outside the picture is shown for a moment before aiming starts; any control ends the look
-        if (this.tall() && me && (h.config?.mode !== 'practice' || e.turnId === 1)) { const foe = this.rival(T!); if (foe && !this.both(T!, foe)) { this.mode = 'point'; this.point = { x: foe.x, y: foe.y, until: this.clock + 1400 }; } }
+        // upright, a rival outside the picture is shown for a moment before the first aiming; later the arrow and the mini map do that; any control ends the look
+        if (this.tall() && me && (h.config?.mode === 'practice' ? e.turnId === 1 : e.round === 1)) { const foe = this.rival(T!); if (foe && !this.both(T!, foe)) { this.mode = 'point'; this.point = { x: foe.x, y: foe.y, until: this.clock + 1400 }; } }
         const w = Math.abs(e.wind) / MAX_WIND; S?.loop('wind', 'wind').set(w, MAPS[h.config!.map].maxWind ? 0.08 + w * 0.5 : 0.02);
         break;
       }
@@ -385,7 +385,7 @@ export class BattleScene extends Phaser.Scene {
     return this.winCss;
   }
   /** Where the ground line should run in that window, in canvas px. It sinks a little while the controls are away. */
-  private line(idle = true) { const { t, b } = this.win(), h = useHud.getState(), low = idle || h.myTurn || h.charging ? b : (b + window.innerHeight) / 2; return (t + (low - t) * 0.63) * this.dpr(); }
+  private line(idle = true) { const { t, b } = this.win(), h = useHud.getState(), low = idle || h.myTurn || h.charging ? b : (b + window.innerHeight) / 2; return (t + (low - t) * 0.72) * this.dpr(); }
   /** The scenery is composed for a landscape picture with its ground line at 58 %. */
   private stage() { return Math.min(this.scale.height, this.line() / 0.58); }
   private baseZoom() { const w = window.innerWidth, view = this.tall() ? clamp(w * 1.65, 600, 1150) : this.small() ? 1160 : clamp(w * 0.92, 1180, 1720); return (w / view) * this.dpr(); }
@@ -397,8 +397,10 @@ export class BattleScene extends Phaser.Scene {
     const cam = this.cameras.main, h = useHud.getState(), base = this.baseZoom(), H = this.scale.height;
     let x = this.cx, y = this.cy, z = base * this.userZoom, speed = 3.6;
     const flying = this.shells.filter((s) => !s.drill);
-    if (this.mode === 'point' && this.point.until <= this.clock) this.mode = 'tank';
-    if (this.mode === 'shell' && !this.shells.length) this.mode = this.point.until > this.clock ? 'point' : 'shell';
+    // until the next turn starts the picture stays where the shell came down, instead of dashing home and out again
+    if (this.mode === 'point' && this.point.until <= this.clock) this.mode = h.phase === 'resolving' ? 'shell' : 'tank';
+    if (this.mode === 'shell' && !this.shells.length && this.point.until > this.clock) this.mode = 'point';
+    const hold = this.mode === 'shell' && !this.shells.length;
     if (this.mode === 'shell' && this.shells.length) {
       const m = this.shells.find((s) => s.main) ?? this.shells[0]; x = m.img.x; y = m.img.y;
       const n = flying.length; if (n > 1) { x = flying.reduce((a, s) => a + s.img.x, 0) / n; y = flying.reduce((a, s) => a + s.img.y, 0) / n; }
@@ -406,6 +408,7 @@ export class BattleScene extends Phaser.Scene {
       // wide while high, tighter as it comes down on the target
       z = base * clamp(1.02 - alt / 1500, 0.5, 1.02) * (remain < 0.7 && !m.drill ? 1 + (0.7 - remain) * 0.3 : 1); y += Math.min(alt * 0.35, 230); speed = 6.5;
     } else if (this.mode === 'point' && this.point.until > this.clock) { x = this.point.x; y = this.point.y; z = base * 0.98; speed = 4; }
+    else if (hold) z = this.zoom;
     else if (this.mode === 'free') { if (this.point.until === Infinity) { x = this.point.x; y = this.point.y; } speed = 8; }
     else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { [x, y, z] = this.frame(t, base); if (!this.tall()) z *= this.userZoom; } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; if (this.tall()) y -= (this.line(false) - H / 2) / z; } speed = 3.4; }
     // the controls have stepped aside while something flies, so keep the ground low there too
@@ -413,7 +416,7 @@ export class BattleScene extends Phaser.Scene {
     const minZ = Math.max(this.scale.width / (this.terrain.width + 260), base * 0.42); z = clamp(z, minZ, base * 2.4);
     const e = 1 - Math.exp(-dt * speed);
     this.zoom += (z - this.zoom) * (1 - Math.exp(-dt * 3));
-    this.cx += (x - this.cx) * e; this.cy += (y - lift / this.zoom - this.cy) * e;
+    if (!hold) this.cx += (x - this.cx) * e; if (!hold) this.cy += (y - lift / this.zoom - this.cy) * e;
     const hw = this.scale.width / this.zoom / 2, hh = H / this.zoom / 2;
     this.cx = hw * 2 > this.terrain.width + 240 ? this.terrain.width / 2 : clamp(this.cx, hw - 120, this.terrain.width - hw + 120);
     this.cy = Math.min(this.cy, this.terrain.height + (tall ? H - this.win().b * this.dpr() + 60 : panel * 1.5) / this.zoom - hh);
@@ -449,7 +452,7 @@ export class BattleScene extends Phaser.Scene {
     const d = this.dpr(), W = this.scale.width, H = this.scale.height, two = this.both(t, foe), z = Math.max(READABLE * d, (two ? Math.min(two, base) : base) * this.userZoom), side = foe ? Math.sign(foe.x - t.x) || t.dir : t.dir;
     const x = two && foe ? (t.x + foe.x) / 2 : t.x + (side * W * 0.2) / z, line = this.line(false), { t: top, b: end } = this.win(), at = (px: number) => (px - H / 2) / z;
     let ground = 0; const n = 6; for (let i = 0; i < n; i++) ground += Math.min(this.hazardY, this.terrain.scanDown(clamp(Math.round(x + ((i + 0.5) / n - 0.5) * (W / z)), 1, this.terrain.width - 2), 0)) / n;
-    let y = (ground + 2 * t.y) / 3 - at(line); const low = line + (line - top * d) * 0.36;
+    let y = (ground + 2 * t.y) / 3 - at(line); const low = line + (line - top * d) * 0.18;
     // the tracks above the controls; the shooter with its dial below the mini map, a rival at least below the clock
     for (const v of two && foe ? [foe, t] : [t]) y = clamp(y, v.y - at(low), v.y - at(Math.min(low, (v === t ? Math.min(top + 160, end - 40) : top + 70) * d)));
     return [x, y, z];
@@ -459,7 +462,7 @@ export class BattleScene extends Phaser.Scene {
     const h = useHud.getState(), t = this.tanks.get(h.self ?? ''); if (!this.tall() || !t || h.result || this.shells.length) return null;
     const foe = this.rival(t), d = this.dpr(), W = this.scale.width; if (!foe) return null;
     const px = (foe.x - this.cx) * this.zoom + W / 2, { t: top, b } = this.win(); if (px > 0 && px < W) return null;
-    return { right: px > 0, far: Math.abs(foe.x - t.x) / DISTANCE_UNIT, team: this.state.get(foe.s.id)!.team, at: { x: foe.x, y: foe.y }, y: clamp(((foe.y - this.cy) * this.zoom + this.scale.height / 2) / d, top + 130, b - 34) };
+    return { right: px > 0, far: Math.abs(foe.x - t.x) / DISTANCE_UNIT, team: this.state.get(foe.s.id)!.team, at: { x: foe.x, y: foe.y }, y: clamp(((foe.y - this.cy) * this.zoom + this.scale.height / 2) / d, Math.min(top + 130, b - 96), b - (h.teleporting || h.placing || h.flying ? 96 : 34)) };
   }
   /** what the mini map needs, without telling where cloaked enemies are */
   overview() {
