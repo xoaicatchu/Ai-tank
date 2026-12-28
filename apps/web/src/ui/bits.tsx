@@ -2,7 +2,7 @@ import { ITEM_PATHS, SKILL_PATHS, UI_PATHS } from '@tl/assets';
 import type { ItemId, MapId, SkillId, TankTypeId, WeaponId } from '@tl/shared';
 import { WEAPONS } from '@tl/shared';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { hasArt, loadNamed, art, loadMap, loadTank, tankReady, mapReady, paintMap, sheet, wholeTank } from '../game/art';
+import { hasArt, loadNamed, art, loadMap, loadTank, tankReady, mapReady, sceneReady, loadScene, paintMap, sheet, wholeTank } from '../game/art';
 import { click } from '../game/sound';
 import { useT } from '../i18n';
 import { useApp, type Screen } from '../store';
@@ -49,6 +49,8 @@ export const Row = ({ label, children }: { label: string; children: ReactNode })
 
 /** True once the scenery of this map is here; starts fetching it when it is not. */
 export const useMap = (id: MapId) => useLoaded(mapReady(id), () => loadMap(id), id);
+/** The same for the full scenery, which only a large picture needs. Waits a moment, so that swiping past a map does not fetch it. */
+export function useScene(id: MapId, on: boolean) { const [, set] = useState(0), ok = sceneReady(id); useEffect(() => { if (!on || ok) return; let live = true; const t = setTimeout(() => void loadScene(id).then(() => { if (live) set((n) => n + 1); }, () => {}), 220); return () => { live = false; clearTimeout(t); }; }, [id, on]); return on && ok; } // eslint-disable-line
 /** Fetches pictures when they are first shown and draws again when they have arrived. */
 function useLoaded(ok: boolean, load: () => Promise<void>, key: string) { const [, set] = useState(0); useEffect(() => { let on = true; if (!ok) void load().then(() => { if (on) set((n) => n + 1); }, () => {}); return () => { on = false; }; }, [key]); return ok; } // eslint-disable-line
 
