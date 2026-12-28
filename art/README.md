@@ -11,7 +11,7 @@ python -m venv .venv && .venv/bin/pip install bpy numpy pillow
 P=.venv/bin/python; R=/tmp/raw; D=apps/web/src/art; mkdir -p $R
 
 # xe: từng lớp cho trận đấu và ảnh lớn cho menu
-$P art/tanks.py $R/tanks all && $P art/pack_tanks.py $R/tanks $D
+$P art/tanks.py $R/tanks hero && $P art/pack_tanks.py $R/tanks $D && $P art/tank_paint.py $R/battle $D
 
 # đạn, thùng tiếp tế, biểu tượng (shell_icons.py và shell_fx.py là phần của shells.py)
 for g in shells gear icons; do $P art/shells.py $R/shells $g; done; $P art/pack_shells.py $R/shells $D
