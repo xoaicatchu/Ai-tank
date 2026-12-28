@@ -12,6 +12,8 @@ wants a **2D** battle without 3D effects, really **sharp**, drawn with great car
 - **No** depth of field, bloom, fog veil, lens flare, light shafts over the play layer, film grain or blurred foreground. Distance is
   shown with colour and contrast only; edges of far mountains stay clean.
 - Tank, shells and ground edge must read at once at arm's length on the phone.
+- **The ground stands out from the scenery** ("hình nền lẫn với địa hình", 28 December): the three ranges are drawn towards one quiet colour per map
+  (`haze` in themes.ts), light behind dark ground and dark behind light ground; the ground has a dark contour. Check every new map for it.
 - Weight comes second: whole art folder at most 12 MB, one map at most 1.5 MB.
 
 One picture, one light, one lens. Every asset and every screen has to look like it came out of the same high-budget

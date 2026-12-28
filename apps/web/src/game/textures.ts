@@ -76,7 +76,10 @@ export const allTankTypes = TANK_IDS;
 export const LIQUID_W = 1024;
 export function buildScene(scene: Phaser.Scene, map: MapId, low: boolean) {
   add(scene, `bg-${map}-0`, () => { const w = low ? 960 : 1280, h = low ? 540 : 720; return hasArt(`sky-${map}`) ? (low ? sheet(w, h, (c) => c.drawImage(art(`sky-${map}`), 0, 0, w, h)) : art(`sky-${map}`)) : sheet(w, h, (c) => paintSky(c, map, w, h)); });
-  for (const i of [1, 2, 3]) add(scene, `bg-${map}-${i}`, () => art(`land-${map}-${i}`));
+  for (const i of [1, 2, 3]) add(scene, `bg-${map}-${i}`, () => {
+    const im = art(`land-${map}-${i}`), [color, k] = THEMES[map].haze[i - 1];
+    return sheet(im.width, im.height, (c) => { c.drawImage(im, 0, 0); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = k; c.fillStyle = color; c.fillRect(0, 0, im.width, im.height); });
+  });
   if (THEMES[map].cloud.count) for (let i = 0; i < 3; i++) add(scene, `cloud-${map}-${i}`, () => cloud(i, map));
   const sea = `prop-${LIQUID[map]}-0`; if (!hasArt(sea)) return;
   add(scene, `sea-${map}`, () => art(sea));

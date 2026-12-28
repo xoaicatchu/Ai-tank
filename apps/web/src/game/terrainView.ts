@@ -320,8 +320,8 @@ export class TerrainView {
         if (al > 0) {
           r = src[a]; gr = src[a + 1]; bl = src[a + 2];
           if (!(lava && !wall && r > 140 && r - bl > 95)) {
-            // a contour in the colour of the ground, then a lit or a shaded plane with a clear edge
-            const l = s > 7 ? 1 : s < 1.1 ? (lit > 0.35 ? 0.8 : 0.5) : lit > 0.25 ? (s < 3.2 + crumb * 0.012 ? 1 + (wall ? 0.22 : 0.42) * lit * look.edge : 1) : lit < -0.25 && s < 4.5 + crumb * 0.01 ? 1 + 0.38 * lit : 1;
+            // a dark contour that cuts the ground out of the scenery, then a lit or a shaded plane with a clear edge
+            const l = s > 7 ? 1 : s < 3 ? (lit > 0.35 ? 0.42 : 0.26) : lit > 0.25 ? (s < 6 + crumb * 0.012 ? 1 + (wall ? 0.22 : 0.42) * lit * look.edge : 1) : lit < -0.25 && s < 7 + crumb * 0.01 ? 1 + 0.38 * lit : 1;
             r *= mr * l; gr *= mg * l; bl *= mb * (l > 1 ? 1 + (l - 1) * 0.7 : 1 + (l - 1) * 0.85);
           }
           if (glowR) { r += 215 * glowR; gr += 74 * glowR; bl += 16 * glowR; }
