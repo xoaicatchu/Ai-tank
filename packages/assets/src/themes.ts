@@ -26,7 +26,7 @@ export const THEMES: Record<MapId, SceneTheme> = {
     sky: [[0, '#1f6fc4'], [0.4, '#5aa6e2'], [0.75, '#aed6f0'], [1, '#d9ecf2']], light: '#fff4cf',
     terrain: { soil: '#8a6038', rock: '#4a3220', burn: '#1d1410' },
     cloud: { light: '#fffaf0', shade: '#8fb0d2', alpha: 0.85, count: 0 }, hazard: { top: '#3f8fb0', deep: '#0b3247', glow: '#c9ecf6', alpha: 0.84 },
-    air: 'pollen', haze: [['#dcebf0', 0.5], ['#cfe3e6', 0.42], ['#b9d4cf', 0.28]], sun: { x: 0.1, y: 0.1, r: 0.8, color: '#ffe0a0', bloom: 0.17, rays: 0.26 }, life: ['birds'],
+    air: 'pollen', haze: [['#8fc0d2', 0.12], ['#6fa8a0', 0.1], ['#4d8a70', 0.08]], sun: { x: 0.1, y: 0.1, r: 0.8, color: '#ffe0a0', bloom: 0.1, rays: 0.01 }, life: ['birds'],
     groups: [['tree', 'tree', 'bush', 'rock'], ['tree', 'bush', 'bush'], ['rock', 'bush', 'rock'], ['bush', 'tree'], ['sandbag', 'crates', 'banner'], ['trap', 'bush']],
   }),
   DESERT_WAR: theme({
@@ -40,7 +40,7 @@ export const THEMES: Record<MapId, SceneTheme> = {
     sky: [[0, '#0c1f4d'], [0.35, '#1f4a8c'], [0.7, '#5f9acb'], [1, '#a9cfe6']], light: '#c9efff',
     terrain: { soil: '#a9c0da', rock: '#4d6282', burn: '#18222e' },
     cloud: { light: '#b4cbe8', shade: '#3d5784', alpha: 0.45, count: 0 }, hazard: { top: '#8fd6ee', deep: '#123f63', glow: '#e8fbff', alpha: 0.85 },
-    air: 'snow', haze: [['#9cc6e4', 0.4], ['#86b2da', 0.36], ['#7ba6d2', 0.26]], sun: { x: 0.5, y: 0.2, r: 0.8, color: '#7fe8d0', bloom: 0.1, rays: 0 }, life: ['aurora', 'meteor'],
+    air: 'snow', haze: [['#6f9ac8', 0.12], ['#5a86bf', 0.1], ['#4673b2', 0.08]], sun: { x: 0.5, y: 0.2, r: 0.8, color: '#7fe8d0', bloom: 0.05, rays: 0 }, life: ['aurora', 'meteor'],
     groups: [['pine', 'pine', 'icerock'], ['pine', 'pine', 'pine'], ['icerock', 'pine'], ['icerock', 'icerock'], ['crates', 'sandbag', 'banner'], ['trap', 'icerock']],
   }),
   VOLCANO_ISLAND: theme({

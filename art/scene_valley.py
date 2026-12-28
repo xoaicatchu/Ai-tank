@@ -136,9 +136,88 @@ def fore(rng):
     foreground(rng, [tuft(i, g) for i in range(4)] + [broadleaf(i, (L, bark), 2600, 13) for i in range(3)] + b, [(900, 8.5, 0, 4, .55), (70, 11, 4, 7, .06), (60, 8, 7, 10, .12)])
 
 
+# ---------------------------------------------------------------- the painted version (what the game shows)
+K = 1.  # share of the final size, for quick looks
+GREENS = dict(  # tree colours by tone: deep shade, half shade, light, tip (then snow lit and shaded)
+    far=[('#2b566c', '#386f7a', '#5a9488', '#93bd98'), ('#2d5a6c', '#3f7880', '#68a08c', '#a2c69a')], mid=[('#1a4240', '#28604f', '#4a8857', '#7dae66'), ('#1d4843', '#306b52', '#589658', '#9cc46e')], midleaf=[('#24503c', '#3a7446', '#6a9f4e', '#98bb66'), ('#2c573a', '#4a7f43', '#80aa50', '#aac46c')],
+    near=[('#0c2622', '#15402f', '#2f6b38', '#74a043'), ('#0e2a26', '#194733', '#3a7638', '#86ac48')], nearleaf=[('#143322', '#28562a', '#4f8034', '#98b84c'), ('#1c3a20', '#355e28', '#678c34', '#b4c056')])
+def pals(k): from paint_04 import pal; return [pal(*c, '#ffffff', '#a0b8d8') for c in GREENS[k]]
+
+
+def paint_sky(out, dest):
+    """Clear morning: deep blue above, warm at the horizon, one heaped cloud over a snow range drawn in cool, pale planes."""
+    from paint_04 import View, mountain, pal, ramp, cloud, streaks, down, lay, store, crisp, hexc, aa
+    w, h = int(5120 * K), int(3200 * K); c = ramp(h, w, [(0, '#1a5cb8'), (.16, '#2f7fd2'), (.34, '#6fb2e8'), (.50, '#b9dcf2'), (.62, '#f6e9cf'), (1, '#cfe3e0')]); x, y = np.meshgrid(np.arange(w, dtype=np.float32) / h, np.arange(h, dtype=np.float32) / h); d = np.hypot(x - .16, y - .10); c = np.clip(c + (np.exp(-d / .07)[..., None] * [.55, .45, .25] + np.exp(-d / .42)[..., None] * [.20, .15, .05]), 0, 1).astype(np.float32)
+    streaks(c, .02, .40, hexc('#ffffff'), .60, 5); H = h
+    white = pal('#a3c2e4', '#c9dcf0', '#f4f7f8', '#fffdf4'); low = pal('#a9c8e4', '#cfe0ee', '#f3f1e8', '#fffaf0')
+    for cx, cy, a, b, s in ((.10, .505, .30, .055, 3), (.42, .515, .34, .060, 4), (.80, .50, .30, .055, 5), (1.12, .515, .36, .06, 6), (1.47, .505, .34, .06, 7)): cloud(c, cx * H, cy * H, a * H, b * H, low, s, 9, .45)
+    for cx, cy, a, b, s, n, pk in ((.475, .375, .40, .175, 21, 7, .56), (.12, .43, .24, .075, 12, 6, .42), (1.16, .37, .60, .26, 23, 8, .52), (.80, .24, .20, .055, 14, 6, .5), (1.50, .28, .22, .07, 15, 6, .4)): cloud(c, cx * H, cy * H, a * H, b * H, white, s, n, pk)
+    def up(X, Y): return .04 + .30 * bump1(X, Y, -36, 40, 8, 13, 1.5) + .16 * bump1(X, Y, -49, 44, 9, 14) + .60 * bump1(X, Y, -14, 44, 7, 11, 1.4) + .20 * bump1(X, Y, 0, 48, 9, 12) + .34 * bump1(X, Y, 28, 42, 9, 14, 1.5) + .16 * bump1(X, Y, 42, 40, 9, 16)
+    X, Y, hh, A = mountains(up, 80, -10, 5, res=(1408, 800), talus=1.9, k=.05, soft=.05, drops=30000, band=1.2, hard=.4); hh = hh * 24 / hh.max(); v = View(X, Y, hh, (38, -3, 8), w, int(w * 38 / W), form=9)
+    m = mountain(v, pal('#5f8ab8', '#7099c4', '#86acd0', '#a9c4da', '#c8d6de'), pal('#92b6de', '#a8c8e8', '#d9e7f3', '#f4f3ee'), line=8.5, band=.05, detail=.7, seed=9); r = v.ridge(1.2, 4); m = m * (1 - .10 * r[..., None]); t = ss(13, 3, v.Z); m = lay(m, hexc('#a8cbe0'), np.maximum(t * .85, ss(2.2, .6, v.Z))); top = int(h * .345); n = min(h - top, v.h); c[top:top + n] = lay(c[top:top + n], m[:n], v.mask[:n].astype(np.float32)); c[top + n:] = hexc('#a8cbe0')
+    store(f'{out}/sky-{NAME}.png', crisp(down(c)), dest and f'{dest}/sky-{NAME}.webp', 90)
+
+
+def paint1(out, dest):
+    """Far range: two massifs with snow heads and waterfalls, forest in clear stands, an open valley with a river."""
+    from paint_04 import View, mountain, pal, down, lay, store, crisp, hexc, aa, spruce, stand, forest, close, box, f32
+    river = lambda Y: 3 + 9 * np.sin(Y / 15 + .6) * ss(-20, 20, Y)
+    def up(X, Y): d = np.abs(wrapx(X - river(Y))); v = ss(3, 17 + Y * .08, d); return v * (.03 + .24 * bump1(X, Y, -33, 40, 14, 26) + .27 * bump1(X, Y, 37, 32, 13, 22) + .13 * bump1(X, Y, -52, 20, 9, 18) + .05 * bump1(X, Y, -8, 66, 16, 16) + .05 * ss(20, 70, Y))
+    x, y, h, A = mountains(up, 100, -20, 21, res=(1408, 1000), talus=1.6, k=.055, soft=.05, band=2.2, hard=.5, drops=60000); h = h * 21 / h.max(); X, Y = np.meshgrid(x, y); d = np.abs(wrapx(X - river(Y))); fl = ss(6, 2, d); h = h * (1 - fl) + (.25 + .3 * fbm(X, Y, 0, 14, 4)) * fl; wt = ss(1.9, 1.7, d + .8 * fbm(X, Y, 0, 18, 3)); h = h * (1 - wt)
+    v = View(x, y, h, H_['1'], int(6144 * K), int(2040 * K), form=8); m = mountain(v, pal('#3f6079', '#4c7087', '#6b8b97', '#a3a99c', '#c9c2a8'), pal('#86acd4', '#a6c4e2', '#eaf0f3', '#fffaf0'), line=13.4, seed=31, band=.10, green=pal('#3a6d84', '#4b8490', '#86b39c'), tree=13.5)
+    wa = v.take(wt); m = lay(m, hexc('#5fa3c4'), aa(wa, .5)); m = lay(m, hexc('#d8eef2'), aa(wa, .5) * aa(v.noise(60, 3, seed=5, ky=4.), .25)); r = v.ridge(1.0, 5); m = lay(m, hexc('#33566f'), r * .55); far_ = ss(20, 90, v.Y); m = lay(m, hexc('#8dbad2'), far_ * .38)
+    im = f32(np.concatenate([m, v.mask[..., None]], -1)); im[..., :3] *= im[..., 3:]; im = down(im); im[..., :3] /= np.maximum(im[..., 3:], 1e-3); im = f32(im); rng = np.random.default_rng(7)
+    T = ss(-.02, .10, v.noise(15, 4, .55, seed=77) + .06) * ss(13.5, 11.5, v.Z + 2 * v.noise(9, 3, seed=8)) * ss(2.0, 1.5, v.slope) * (wa < .05); forest(im, v, T, 2600, 64 * K, stand(spruce, [int(q * K) for q in (24, 34, 46, 60, 80)], 5, 3), pals('far'), rng, far=.55); close(im, '#6f9c98', v); store(f'{out}/land-{NAME}-1.png', crisp(im), dest and f'{dest}/land-{NAME}-1.webp')
+
+
+def hills(up, depth, near, seed, frame_, talus, lift, w, hpx, extra=None, form=8):
+    from paint_04 import View
+    x, y, h, A = mountains(up, depth, near, seed, res=(1408, int(1408 * depth / W)), talus=talus, k=.05, soft=.06, drops=50000); X, Y = np.meshgrid(x, y); h = h * .66 + lift * ss(near, near + 18, Y) + fbm(X, Y, 0, 8, 5) * 1.2
+    if extra: h = extra(X, Y, h)
+    return View(x, y, h, frame_, w, hpx, form=form)
+def ground(v, rock, green, bare=1.0, seed=12, water=None):
+    from paint_04 import mountain, pal, lay, hexc
+    m = mountain(v, rock, green=green, tree=99, detail=.6, seed=seed, band=.12); r = v.ridge(.8, 6); return lay(m, green[0] * .8, r * .6)
+def rgba(m, v): from paint_04 import f32, down; im = f32(np.concatenate([m * v.mask[..., None], v.mask[..., None]], -1)); im = down(im); im[..., :3] /= np.maximum(im[..., 3:], 1e-3); return f32(im)
+
+
+def paint2(out, dest):
+    """Wooded hills with sunlit clearings; the fortress on its crag."""
+    from paint_04 import pal, lay, store, crisp, spruce, leafy, stand, forest, row, close, landmark, paste
+    def up(X, Y): return .012 + .10 * bump1(X, Y, -34, 16, 17, 13) + .055 * bump1(X, Y, -8, 24, 12, 9) + .10 * bump1(X, Y, 44, 20, 13, 13) + .03 * ss(0, 30, Y)
+    v = hills(up, 58, -16, 33, H_['2'], 1.0, 3.6, int(6144 * K), int(1860 * K)); im = rgba(ground(v, pal('#3e4a48', '#55625a', '#7b8068', '#b3a884', '#d3c69a'), pal('#2f6455', '#3f7a58', '#74a35c')), v); rng = np.random.default_rng(7); S = [int(q * K) for q in (48, 64, 84, 108)]; sp, lf = stand(spruce, S, 5, 5), stand(leafy, S, 4, 9)
+    T = ss(.0, .10, v.noise(11, 4, .55, seed=70) + .04) * ss(1.7, 1.2, v.slope); B = T * ss(.0, .08, v.noise(7, 3, seed=90)); back = ss(2, 6, v.Y); forest(im, v, T * back, 1500, 82 * K, sp, pals('mid'), rng, far=.35); forest(im, v, B * back, 420, 70 * K, lf, pals('midleaf'), rng, far=.3)
+    f = f'{out}/castle/{NAME}-2.npz'
+    if K == 1: o = landmark(f, 1.25, (1.04, 1., .95), part=(.57, .85, 0, .66), keep=lambda X, Y, Z: (np.abs(X - CX - .2) < 10.6 + 1.3 * np.sin(Z * 1.7) + .6 * np.sin(Z * 4.1)) * (Y < 14) * 1., air=('#8fb8b4', .20), foot=.16); paste(im, o, .485 * 3072, 0)  # stands where a player on an upright phone sees it from the right start
+    row(im, lf, .48, .76, 560 * K, 34 * K, pals('midleaf'), rng, -40 * K); row(im, sp, .50, .75, 610 * K, 44 * K, pals('mid'), rng, -40 * K)
+    forest(im, v, T * (1 - back), 480, 100 * K, sp, pals('mid'), rng, far=.2); forest(im, v, B * (1 - back), 230, 86 * K, lf, pals('midleaf'), rng, far=.2); close(im, '#3f6f4c', v); store(f'{out}/land-{NAME}-2.png', crisp(im), dest and f'{dest}/land-{NAME}-2.webp')
+
+
+def paintfore(out, dest):
+    """Dark leaves and grass at the two ends of the strip, sharp."""
+    from paint_04 import pal, store, leafy, stamp, grass, f32
+    im = np.zeros((420, 2048, 4), np.float32); rng = np.random.default_rng(3); e = lambda x: ss(26, 50, abs((x - .5) * W)); pl = pal('#0c1f16', '#143322', '#22502a', '#3f7434', '#ffffff', '#ffffff'); sp = [leafy(z, z) for z in (150, 200, 250)]
+    for _ in range(26): x = rng.uniform(0, 1); k = e(x); (k > .25) and stamp(im, sp[rng.integers(3)], x * 2048, 420 + 170 - 130 * k + rng.uniform(-20, 30), pl)
+    grass(im, 1500, 120, pal('#0d2417', '#153a20', '#1f4d26', '#2f6530'), rng, lambda r: (r.normal(0, .17) if r.random() < .8 else r.random()) % 1, lambda x: 1.0); store(f'{out}/fore-{NAME}.png', im, dest and f'{dest}/fore-{NAME}.webp')
+
+
+def paint3(out, dest):
+    """Near slope: big spruces and broad trees in groups, a broken watch tower."""
+    from paint_04 import pal, lay, store, crisp, spruce, leafy, stand, forest, row, close, landmark, paste
+    def up(X, Y): return .012 + .11 * bump1(X, Y, -46, 6, 13, 12) + .06 * bump1(X, Y, 8, 10, 15, 9) + .09 * bump1(X, Y, 36, 6, 11, 10)
+    v = hills(up, 34, -14, 61, H_['3'], .9, 4, int(6144 * K), int(1680 * K)); im = rgba(ground(v, pal('#28302e', '#3b4540', '#5f6150', '#968b68', '#b8aa7c'), pal('#1a4034', '#28563a', '#4f7d40'), seed=19), v); rng = np.random.default_rng(9); S = [int(q * K) for q in (70, 100, 135, 175, 215)]; sp, lf = stand(spruce, S, 4, 5), stand(leafy, S[:4], 4, 9)
+    clear = np.minimum(1, np.hypot(wrapx(v.X + 16) / 7, (v.Y + 3) / 6)) ** 6; T = (ss(.0, .16, v.noise(9, 4, seed=44) + .05) + .02) * ss(-13, -9, v.Y); B = T * ss(.0, .1, v.noise(6, 3, seed=91)); back = ss(-2, 1, v.Y); forest(im, v, T * back, 420, 165 * K, sp, pals('near'), rng, far=.2); forest(im, v, B * back * clear, 90, 130 * K, lf, pals('nearleaf'), rng, far=.2)
+    f = f'{out}/tower/{NAME}-3.npz'
+    if K == 1: o = landmark(f, 1.0, (1., .98, .94), part=(.27, .38, .34, .72), keep=lambda X, Y, Z: (np.abs(X + 18) < 1.95) * (Y < 2) * 1., air=('#4f7d60', .10), foot=.12); paste(im, o, .27 * 3072, .34 * 840)
+    row(im, lf, .305, .35, 640 * K, 34 * K, pals('nearleaf'), rng)
+    forest(im, v, T * (1 - back) * clear, 260, 150 * K, sp, pals('near'), rng, far=.1); forest(im, v, B * (1 - back) * clear, 90, 125 * K, lf, pals('nearleaf'), rng, far=.1); close(im, '#1d4030', v); store(f'{out}/land-{NAME}-3.png', crisp(im), dest and f'{dest}/land-{NAME}-3.webp')
+
+
 H_ = {'fore': (21, 1.0, 4), 'range': (38, -3, 8), '1': (34, -4, 11), '2': (31, -6.5, 10), '3': (28, -4, 8)}
 if __name__ == '__main__':
-    out, parts = sys.argv[1], sys.argv[2].split(','); scale = float(sys.argv[3]) if len(sys.argv) > 3 else 1; spp = int(sys.argv[4]) if len(sys.argv) > 4 else 32
+    out, parts = sys.argv[1], sys.argv[2].split(','); scale = float(sys.argv[3]) if len(sys.argv) > 3 else 1; spp = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 32
+    if parts[0].startswith('paint'):  # python scene_valley.py OUT paint[,sky,1,2,3] [size] [DEST]
+        K = scale; dest = sys.argv[4] if len(sys.argv) > 4 else ''; f = {'sky': paint_sky, '1': paint1, '2': paint2, '3': paint3, 'fore': paintfore}; [f[q](out, dest) for q in (parts[1:] or f)]; sys.exit()
     for q in parts:
         from kit import reset
         rng = np.random.default_rng(7)
