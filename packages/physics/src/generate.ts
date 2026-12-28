@@ -193,7 +193,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
         hill(c, w, 40); peak(c - l * w * 0.42, w * 0.44, 90 + 70 * k, 0.4 * l); peak(c + l * w * 0.4, w * 0.4, 74 + 58 * k, -0.4 * l); peak(c - l * w * 0.02, w * 0.2, 44 + 30 * k, 0);
         late.push(() => {
           const y = Math.min(at(c - w), at(c + w)) - 4; // two caves under the foot of the ridge, one wall apart: a drill or a heavy shell opens the way through
-          for (const d of [-1, 1]) { hole(c + d * w * 0.84, y - 6, 21, c + d * w * 0.42, y + 14); hole(c + d * w * 0.42, y + 14, 29, c + d * w * 0.17, y + 20); cave(c + d * w * 0.84, y - 50, c, y + 70); }
+          for (const d of [-1, 1]) { hole(c + d * w * 0.84, y - 6, 21, c + d * w * 0.42, y + 14); hole(c + d * w * 0.42, y + 14, 29, c + d * w * 0.17, y + 20); cave(c + d * w * 0.72, y - 50, c, y + 70); }
           for (const d of [-1, 1]) { const x = c + d * w * 0.5, yy = at(x) + 26; shelf(x, yy, 70 + 60 * k, 18, d, sd + d, ICE, 22); }
         });
         break;
@@ -221,7 +221,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
         break;
       }
       case 'basin': {
-        const w = 268 * k; crater(c, w, Math.min(70 + 52 * k, w * 0.5), 26 + 16 * k); if (k > 0.6) hill(c, w * 0.3, 40 + 26 * k);
+        const w = 268 * k; crater(c, w, Math.min(70 + 52 * k, w * 0.5), 26 + 16 * k); if (k > 0.6) hill(c, w * 0.42, 34 + 22 * k);
         late.push(() => { for (const d of [-1, 1]) { const x = c + d * w * 1.02; shelf(x, at(x) + 5, 54 + 56 * k, 21, -d, sd + d); } });
         break;
       }

@@ -110,7 +110,7 @@ def mixc(t, *stops):
 
 
 def tile(name):
-    rng = np.random.default_rng(sum(map(ord, name)) * 13); N = 700 if SCALE >= 1 else 380; e = (np.arange(N) + .5) / N * W - W / 2; X, Y = np.meshgrid(e, e)
+    rng = np.random.default_rng(sum(map(ord, name)) * 13); N = 700 if SCALE > .7 else 380; e = (np.arange(N) + .5) / N * W - W / 2; X, Y = np.meshgrid(e, e)
     wx = (fbm(rng, X, Y, 3, octv=4) - .5); wy = (fbm(rng, X, Y, 3, octv=4) - .5); big = fbm(rng, X, Y, 2, octv=4); mid = fbm(rng, X, Y, 6, octv=6, gain=.55); fine = fbm(rng, X, Y, 28, octv=5, gain=.65); pass
     glow = None; rough = .92
     def crack(n, w, warp=1.6):
@@ -140,11 +140,11 @@ def tile(name):
         h, c, f = beds(9, 2.6, .6); a, v = facets(5, 7, .5, 1.6); H = big * .8 + h * .40 + a * .22 + mid * .34 + fine * .06; col = mixc(c * .35 + mid * .5 + big * .25 + v * .1, (.15, (.13, .24, .40)), (.5, (.29, .44, .61)), (.9, (.56, .69, .80))); rough = .5
         sheet('g', H, col, rough); light(3.0, .75, (1, .93, .84), (.45, .66, 1)); ms = [rock_mesh(i, stone_mat('s', ((.10, .125, .165), (.065, .085, .12), (.22, .27, .34)))) for i in range(5)]; scatter(rng, H, ms, 11, (.16, .55), .3); scatter(rng, H, ms, 90, (.03, .11), .2, dens=smooth(.48, .66, big))
     elif name == 'FROZEN_rock':
-        h, c, f = beds(6, 3.2); a, v = facets(4, 6, 1.1); b, v2 = facets(10, 13, 1.0); d, v3 = facets(24, 30); H = h * .4 + a * .8 + b * .36 + d * .13 + mid * .25 + fine * .08; ice = smooth(.60, .74, fbm(rng, X, Y, 4, octv=6)); col = mixc(c * .25 + v * .25 + v2 * .15 + mid * .4 + fine * .15, (.2, (.034, .048, .072)), (.55, (.080, .104, .146)), (.95, (.165, .205, .27))); col = col + (np.array((.40, .58, .76)) - col) * (ice * .8)[..., None]; sheet('g', H, col, .7); light(3.0, .75, (1, .93, .84), (.45, .66, 1))
+        h, c, f = beds(6, 3.2); a, v = facets(4, 6, 1.1); b, v2 = facets(10, 13, 1.0); d, v3 = facets(24, 30); H = h * .4 + a * .8 + b * .36 + d * .13 + mid * .25 + fine * .08; ice = smooth(.635, .66, fbm(rng, X, Y, 4, octv=7, gain=.6)); col = mixc(c * .25 + v * .25 + v2 * .15 + mid * .4 + fine * .15, (.2, (.034, .048, .072)), (.55, (.080, .104, .146)), (.95, (.165, .205, .27))); col = col + (np.array((.30, .46, .62)) - col) * (ice * .8)[..., None]; sheet('g', H, col, .7); light(3.0, .75, (1, .93, .84), (.45, .66, 1))
     elif name == 'VOLCANO_soil':
         H = big * .7 + mid * .6 + fine * .2; col = mixc(mid * .6 + fine * .5, (.2, (.022, .014, .013)), (.5, (.060, .038, .034)), (.85, (.120, .078, .066))); sheet('g', H, col, rough); light(3.6, .5, (1, .82, .66), (.62, .60, .85)); ms = [rock_mesh(i, stone_mat('s', ((.055, .042, .042), (.10, .045, .032), (.13, .10, .095)), scale=2.6, bump=1.0), sharp=.6) for i in range(5)]; scatter(rng, H, ms, 16, (.18, .55), .25); scatter(rng, H, ms, 190, (.035, .13), .2, dens=smooth(.42, .6, big))
     elif name == 'VOLCANO_rock':
-        a, v = facets(5, 5, 1.1); b, v2 = facets(12, 12, 1.0); d, v3 = facets(28, 28); vein = fbm(rng, X, Y, 3, octv=6, gain=.45); line = 1 - smooth(0, .010, np.abs(vein - .5)); on = smooth(.50, .64, fbm(rng, X, Y, 3, octv=4)); H = a * .75 + b * .34 + d * .13 + mid * .35 + fine * .13 - (1 - smooth(0, .03, np.abs(vein - .5))) * .22 * on; col = mixc(mid * .5 + v * .25 + v2 * .15 + fine * .2, (.2, (.016, .012, .014)), (.55, (.046, .035, .037)), (.95, (.098, .074, .072))); glow = line * on * .8; sheet('g', H, col, .75, glow); light(3.8, .5, (1, .82, .66), (.62, .60, .85))
+        a, v = facets(5, 5, 1.1); b, v2 = facets(12, 12, 1.0); d, v3 = facets(28, 28); vein = fbm(rng, X, Y, 4, octv=6, gain=.5); line = 1 - smooth(0, .009, np.abs(vein - .5)); on = smooth(.50, .64, fbm(rng, X, Y, 3, octv=4)); H = a * .75 + b * .34 + d * .13 + mid * .35 + fine * .13 - (1 - smooth(0, .03, np.abs(vein - .5))) * .22 * on; col = mixc(mid * .5 + v * .25 + v2 * .15 + fine * .2, (.2, (.016, .012, .014)), (.55, (.046, .035, .037)), (.95, (.098, .074, .072))); glow = line * on * .8; sheet('g', H, col, .75, glow); light(3.8, .5, (1, .82, .66), (.62, .60, .85))
     elif name == 'CITY_soil':
         H = big * .6 + mid * .5 + fine * .18; col = mixc(mid * .6 + fine * .5, (.2, (.036, .028, .022)), (.5, (.088, .070, .056)), (.85, (.165, .138, .112))); sheet('g', H, col, rough); light(3.5, .55, (1, .86, .70)); ms = [rock_mesh(i, stone_mat('s', ((.27, .255, .235), (.17, .16, .15), (.36, .34, .31))), sharp=.42) for i in range(5)]; tk = scatter(rng, H, ms, 15, (.18, .66), .3, .6)
         bk = stone_mat('b', ((.32, .095, .045), (.22, .07, .04), (.40, .19, .12)), scale=3)

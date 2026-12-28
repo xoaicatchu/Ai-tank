@@ -36,7 +36,7 @@ function distance(mask: Uint8Array, w: number, h: number) {
 const LOOK: Record<MapId, { deep: [number, number, number]; stone: [number, number, number]; edge: number }> = {
   GREEN_VALLEY: { deep: [0.2, 0.22, 0.3], stone: [0.98, 0.96, 0.84], edge: 1 },
   DESERT_WAR: { deep: [0.27, 0.21, 0.26], stone: [1.36, 1.02, 0.66], edge: 1 },
-  FROZEN_MOUNTAIN: { deep: [0.17, 0.23, 0.36], stone: [0.9, 1, 1.1], edge: 0.8 },
+  FROZEN_MOUNTAIN: { deep: [0.2, 0.25, 0.33], stone: [0.9, 1, 1.1], edge: 0.8 },
   VOLCANO_ISLAND: { deep: [0.3, 0.2, 0.24], stone: [1, 1, 1], edge: 1.25 },
   DESTROYED_CITY: { deep: [0.24, 0.23, 0.29], stone: [1, 1, 1], edge: 1 },
   MOON_BASE: { deep: [0.16, 0.17, 0.25], stone: [1, 1, 1], edge: 1 },
@@ -83,15 +83,16 @@ export class TerrainView {
         if (!d) {
           const slope = (surf(x + 6, y) - surf(x - 6, y)) / 12, gap = y - ceil; cos = 1 / Math.sqrt(1 + slope * slope);
           // no turf in caves, on walls and on masonry; thin on steep faces
-          rowed = gap > 45 && cos > 0.42 && (m !== 3 || (city && this.blocks.some((b) => b.kind === 'span' && b.seed === 0 && x >= b.x && x < b.x + b.w && Math.abs(y - b.y) < 6)));
+          const inner = !first && gap < 900 && caves.some((b) => x >= b.x && x < b.x + b.w && y > b.y && y < b.y + b.h + 40), ledge = !first && !inner && y > h * 0.765; // a ledge low in a cliff is bare rock
+          rowed = !ledge && gap > 45 && cos > 0.42 && (m !== 3 || (city && this.blocks.some((b) => b.kind === 'span' && b.seed === 0 && x >= b.x && x < b.x + b.w && Math.abs(y - b.y) < 6)));
           dark = gap < 170 ? 130 * (1 - gap / 170) : 0;
           if (first) { run += 1 / Math.max(0.5, cos); this.along[x] = run; first = false; }
           if (rowed) for (let k = 1; k <= Math.min(AIR, y) && !pm[i - k * w]; k++) this.cap[i - k * w] = AIR + 1 - k;
-          rocky = m === 2 && gap > 900; d = rocky ? 130 : 0;
+          rocky = ledge || (m === 2 && gap > 900); d = rocky ? 130 : 0;
           if (gap < 130 && caves.length && caves.some((b) => x >= b.x && x < b.x + b.w && y > b.y && ceil < b.y + b.h)) for (let k = 1; k <= gap; k++) this.cap[i - k * w] = BACK + 1;
           cos /= Math.min(1, (cos - 0.3) / 0.35) * Math.min(1, (gap - 40) / 80);
         }
-        if (rocky && m !== 2) { rocky = false; d = 0; rowed = false; } // the foot of a rock, standing in soil
+        if (rocky && m !== 2 && y < h * 0.765) { rocky = false; d = 0; rowed = false; } // the foot of a rock, standing in soil
         d = Math.min(255, d + 1); depth[i] = d;
         const dd = rocky ? d - 130 : d, q = AIR + 1 + Math.floor((dd - 1) * cos);
         if (rowed && q <= CAP) this.cap[i] = q;
@@ -99,7 +100,7 @@ export class TerrainView {
       }
     }
     // the back of a cave comes out of the dark over some distance from its mouth
-    for (let y = 0; y < h; y++) for (const s of [1, -1]) for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (this.cap[i] > BACK) { v = Math.min(150, v + 3); this.cap[i] = BACK + (s > 0 ? v : Math.min(v, this.cap[i] - BACK)); } else v = pm[i] ? 150 : 0; }
+    for (let y = 0; y < h; y++) for (const s of [1, -1]) for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (this.cap[i] > BACK) { v = Math.min(150, v + 7); this.cap[i] = BACK + (s > 0 ? v : Math.min(v, this.cap[i] - BACK)); } else v = pm[i] ? 150 : 0; }
     // blend sideways, so the foot of a rock does not end in a straight line
     this.depth = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) { const o = y * w; let s = 0, n = 0; for (let x = -16; x < w; x++) { const a = x + 16, b = x - 17; if (a < w && depth[o + a]) { s += depth[o + a]; n++; } if (b >= 0 && depth[o + b]) { s -= depth[o + b]; n--; } if (x >= 0 && depth[o + x]) this.depth[o + x] = s / n; } }
@@ -200,7 +201,7 @@ export class TerrainView {
         if (cover < 2) continue;
       }
       const mat = m || (y + 1 < H && mask[mi + W]) || mask[mi + 1] || mask[mi - 1] || 1, si = m ? mi : loc[p + S] ? mi + W : loc[p + 1] ? mi + 1 : loc[p - 1] ? mi - 1 : mi;
-      const near = sb[p] / FULL, gx = (sb[p + 2] - sb[p - 2]) / FULL, gy = (sb[p + 2 * S] - sb[p - 2 * S]) / FULL, burnt = burn[si], e = edge[si];
+      const inner = sb[p] === FULL, near = inner ? 1 : sb[p] / FULL, gx = inner ? 0 : (sb[p + 2] - sb[p - 2]) / FULL, gy = inner ? 0 : (sb[p + 2 * S] - sb[p - 2 * S]) / FULL, burnt = burn[si], e = edge[si];
       const big = n[((y >> 1) & 511) * N + ((x >> 1) & 511)], crumb = n[((y * 3) & 511) * N + ((x * 3) & 511)];
       let Rr: number, G: number, Bl: number, wall = false;
       if (mat === 3) {
@@ -230,8 +231,9 @@ export class TerrainView {
       }
       // light on the cut faces: warm from the upper left, dark underneath, crumbs along the rim
       const lit = gx * 0.62 + gy * 0.78, rim = near < 0.98 ? 1 - near : 0, l = 1 + (lit > 0 ? lit * (wall ? 0.8 : 1.9) * look.edge : lit * 1.35) + rim * (crumb - 128) * 0.007;
-      const ember = pal.lava && !wall && Rr > 150 && G < Rr * 0.72 && Bl < 90, ee = wall ? 30 + (e >> 2) : e;
-      if (!ember) { Rr *= sr[ee] * l; G *= sg[ee] * (lit > 0 ? 1 + (l - 1) * 0.92 : l); Bl *= sbl[ee] * (lit > 0 ? 1 + (l - 1) * 0.78 : 1 + (l - 1) * 0.9); }
+      const ember = pal.lava && !wall && Rr > 140 && Rr - Bl > 95, ee = wall ? 30 + (e >> 2) : e;
+      if (inner) { if (!ember) { Rr *= sr[ee]; G *= sg[ee]; Bl *= sbl[ee]; } }
+      else if (!ember) { Rr *= sr[ee] * l; G *= sg[ee] * (lit > 0 ? 1 + (l - 1) * 0.92 : l); Bl *= sbl[ee] * (lit > 0 ? 1 + (l - 1) * 0.78 : 1 + (l - 1) * 0.9); }
       if (pal.lava) { const k = (y - H * 0.7) / (H * 0.24); if (k > 0) { const g = k * k * (rim * 1.5 + Math.max(0, -gy) * 2 + 0.06); Rr += 215 * g; G += 74 * g; Bl += 16 * g; } } // the lava lights the walls from below
       if (line > AIR && line <= CAP && m && burnt < 200) { const q = ((line - 1) * N + u) * 4, a = (capPx[q + 3] / 255) * (1 - burnt / 200), s = lit < 0 ? 1 + lit : 1; Rr += (capPx[q] * s - Rr) * a; G += (capPx[q + 1] * s - G) * a; Bl += (capPx[q + 2] * s - Bl) * a; }
       if (burnt > 1) { const k = (burnt / 255) * (0.72 + crumb / 700), q = k > 0.88 ? 0.88 : k, a = 1 + rim * (lit > 0 ? 1.4 : 0); Rr += (burnC[0] * a - Rr) * q; G += (burnC[1] * a - G) * q; Bl += (burnC[2] * a - Bl) * q; if (lit > 0.05) { const k2 = lit * (crumb * 0.42); Rr += k2; G += k2 * 0.86; Bl += k2 * 0.72; } }
