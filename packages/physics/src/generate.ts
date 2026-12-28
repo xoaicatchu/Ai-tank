@@ -97,14 +97,17 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
     fill(x, x + w, y, y + h, STRUCT, () => true); t.blocks.push({ kind, x, y, w, h, seed: sd });
   };
   const hole = (x: number, y: number, r: number, x2 = x, y2 = y) => t.carve({ x, y, x2, y2, r, seed: rng.int(1, 1e9) });
+  const cave = (x0: number, y0: number, x1: number, y1: number) => { const x = Math.floor(Math.min(x0, x1)), y = Math.floor(Math.min(y0, y1)); t.blocks.push({ kind: 'cave', x, y, w: Math.ceil(Math.abs(x1 - x0)), h: Math.ceil(Math.abs(y1 - y0)), seed: 0 }); };
+  /** Bites out of the walls of a gorge, so that they are broken rock and not a straight cut. */
+  const chew = (c: number, w: number, y0: number, sd: number) => { for (const d of [-1, 1]) for (let y = y0, i = 0; y < hazardY + 30; y += 18 + 46 * hash2(i, d, sd), i++) { const r = 5 + 25 * hash2(i, d + 5, sd) ** 2; t.carve({ x: c + d * (w + 3 - r * 0.35 + 9 * hash2(i, d + 9, sd)), y, r, seed: sd + i }); } };
   /** A rock arch: light and low shells pass below the span. */
   const arch = (c: number, w: number, h: number, sd: number, lean = 0) => {
     const foot = (at(c - w * 0.8) + at(c + w * 0.8)) / 2, oc = c + lean * w * 0.12, rx = w * 0.6, ry = h * 0.62;
     fill(c - w - 12, c + w + 12, foot - h - 24, foot + 90, ROCK, (x, y) => {
       const u = (x - c) / w + (noise2(y / 30, 3, sd) - 0.5) * 0.12, u2 = u * u, out = foot - h * (1 - u2 * u2 * u2 * (1 + 0.6 * u * lean)) - (noise2(x / 34, 1, sd) - 0.5) * h * 0.2 - (noise2(x / 9, 2, sd) - 0.5) * 7;
-      if (u < -1 || u > 1 || y < out) return false;
+      if (u < -1 || u > 1 || y < out || y > at(x) + 8) return false; // the feet stand in the soil
       const a = (x - oc) / rx + (noise2(y / 24, 7, sd) - 0.5) * 0.16, b = (y - foot - 6) / ry + (noise2(x / 21, 8, sd) - 0.5) * 0.2;
-      return y > at(x) || a * a + b * b > 1;
+      return y > at(x) - 1 || a * a + b * b > 1;
     });
   };
   /** A shelf that grows out of rising ground at (x, y) towards `dir`; thick at the root, thin at the lip. */
@@ -116,12 +119,12 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
   const undercut = (x: number, y: number, side: number, r: number) => hole(x, y, r, x + side * r * 1.5, y + r * 0.3);
   const pillar = (c: number, w: number, h: number, sd: number, hat: boolean) => { const g = at(c); fill(c - w * 1.7, c + w * 1.7, g - h - 6, g + 40, ROCK, (x, y) => {
     const v = clamp((g - y) / h, -1, 1.1), neck = hat ? (v > 0.8 ? 1.25 : 0.74 + 0.5 * (1 - Math.min(1, Math.max(0, v) * 1.6))) : 1.15 - 0.5 * v, lean = (noise2(sd, 4, sd) - 0.5) * 26 * v;
-    return y > g - h * (0.94 + 0.12 * noise2(x / 11, 2, sd)) && Math.abs(x - c - lean) < w * neck * (0.84 + 0.32 * noise2(y / 15, 1, sd));
+    return y < at(x) + 10 && y > g - h * (0.94 + 0.12 * noise2(x / 11, 2, sd)) && Math.abs(x - c - lean) < w * neck * (0.84 + 0.32 * noise2(y / 15, 1, sd));
   }); };
   const house = (x: number, bays: number, floors: number, sd: number, fallen: number) => {
     // floors stand on the higher corner; the foundation reaches the lower one
     const g = Math.min(at(x + 6), at(x + bays * BAY - 6)) + 4, low = Math.max(at(x), at(x + bays * BAY - 1));
-    if (low > g) fill(x, x + bays * BAY, g, low + 16, STRUCT, () => true);
+    if (low > g) fill(x, x + bays * BAY, g, low + 16, SOIL, () => true);
     block('house', x, g - floors * FLOOR, bays * BAY, floors * FLOOR + 14, sd);
     const y0 = g - floors * FLOOR, W = bays * BAY, H = floors * FLOOR;
     // the upper floors have come down on one side: a ragged stair instead of a flat roof
@@ -143,7 +146,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
     cave: (q) => {
       // the mouth faces the middle; a solid back keeps the hill standing on its own ground
       hill(q.c, q.w, (104 + 36 * q.h) * tall(q), 0);
-      late.push(() => { const y = at(q.c + q.s * q.w) - 16, r = 19 + 6 * tall(q); hole(q.c + q.s * q.w, y, r, q.c + q.s * q.w * 0.3, y + 8); hole(q.c + q.s * q.w * 0.3, y + 8, r + 5, q.c - q.s * q.w * 0.12, y + 16); });
+      late.push(() => { const y = at(q.c + q.s * q.w) - 16, r = 19 + 6 * tall(q); hole(q.c + q.s * q.w, y, r, q.c + q.s * q.w * 0.3, y + 8); hole(q.c + q.s * q.w * 0.3, y + 8, r + 5, q.c - q.s * q.w * 0.12, y + 16); cave(q.c + q.s * q.w, y - 60, q.c - q.s * (q.w * 0.12 + 50), y + 60); });
     },
     mesa: (q) => { const w = q.w * 0.86; steps(q.c, w, (92 + 44 * q.h) * tall(q), 2, 0); late.push(() => { if (w > 90) undercut(q.c + q.s * w * 0.98, at(q.c) + 60, -q.s, 13); }); },
     pillars: (q) => { const n = q.w > 100 ? 3 : 2; hill(q.c, q.w, 26); late.push(() => { for (let i = 0; i < n; i++) pillar(q.c + (i - (n - 1) / 2) * q.w * 0.62, 17 + 7 * hash2(i, 1, q.seed), (i === 1 ? 118 : 74) + 34 * q.h * hash2(i, 2, q.seed), q.seed + i, mapId === 'DESERT_WAR'); }); },
@@ -160,7 +163,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
       peak(q.c - q.s * q.w * 0.3, q.w * 0.68, (112 + 40 * q.h) * tall(q), 0);
       late.push(() => { const x = q.c - q.s * q.w * 0.22, y = at(x) + 34; shelf(x, y, Math.min(140, q.w * 0.95), 19, q.s, q.seed, ICE, 20); });
     },
-    channel: (q) => { hill(q.c, q.w, 34); const w = Math.min(48, q.w * 0.42); cut(q.c, w, 420, 20); late.push(() => undercut(q.c + q.s * (w + 8), at(q.c + q.s * (w + 26)) + 62, q.s, 17)); },
+    channel: (q) => { hill(q.c, q.w, 34); const w = Math.min(48, q.w * 0.42); cut(q.c, w, 420, 20); late.push(() => { undercut(q.c + q.s * (w + 8), at(q.c + q.s * (w + 26)) + 62, q.s, 17); chew(q.c, w, at(q.c + q.s * (w + 30)) + 40, q.seed); }); },
     building: (q) => { const bays = q.w > 118 ? 3 : q.w > 75 ? 2 : 1; late.push(() => house(q.c - (bays * BAY) / 2, bays, q.h > 0.5 ? 3 : 2, q.seed, 0)); },
     collapsed: (q) => { const bays = q.w > 118 ? 3 : q.w > 75 ? 2 : 1; late.push(() => house(q.c - (bays * BAY) / 2, bays, 3, q.seed, q.s)); },
     crater: (q) => crater(q.c, q.w * 0.6, Math.min(56 + 34 * q.h, q.w * 0.42), 22 * tall(q)),
@@ -173,13 +176,14 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
     const k = clamp(L / HERO[def.hero], 0.36, 1), sd = rng.int(1, 1e9);
     switch (def.hero) {
       case 'gorge': {
-        const w = 70 + 72 * k; hill(c - w - 60, 110, 26); hill(c + w + 60, 110, 26); cut(c, w, 420, 26);
+        const w = 70 + 72 * k; hill(c - w - 60, 110, 26); hill(c + w + 60, 110, 26); cut(c, w, 420, 32);
         late.push(() => {
           // one wide masonry arch between the banks, its springers resting on the rock
           const a = c - w - 34, b = c + w + 34, yl = at(a), yr = at(b), deck = (x: number) => lerp(yl, yr, smooth((x - a) / (b - a))) - 13 * dsin(((x - a) / (b - a)) * 3.14159), crown = Math.min(yl, yr);
-          fill(a, b, crown - 16, crown + 190, STRUCT, (x, y) => { const u = (x - c) / (w + 2), v = (y - crown - 26 - w * 0.92) / (w * 0.92 + 5); return y >= deck(x) && (y <= deck(x) + 21 || u * u + v * v > 1) && (y < crown + w * 0.62 || Math.abs(u) > 1); });
+          fill(a, b, crown - 16, crown + 190, STRUCT, (x, y) => { const u = (x - c) / (w + 2), v = (y - crown - 26 - w * 0.92) / (w * 0.92 + 5); return y >= deck(x) && (y <= deck(x) + 21 || u * u + v * v > 1) && Math.abs(x - c) < w + 4 + 30 * (1 - clamp((y - crown - 60) / 130, 0, 1) ** 2) + (y < crown + 60 ? 9 : 0); });
           t.blocks.push({ kind: 'stone', x: Math.floor(a), y: Math.floor(crown - 20), w: Math.ceil(b - a), h: 220, seed: 0 });
           for (const d of [-1, 1]) undercut(c + d * (w + 2), hazardY - 74, d, 25);
+          chew(c, w, crown + 205, sd);
         });
         break;
       }
@@ -189,7 +193,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
         hill(c, w, 40); peak(c - l * w * 0.42, w * 0.44, 90 + 70 * k, 0.4 * l); peak(c + l * w * 0.4, w * 0.4, 74 + 58 * k, -0.4 * l); peak(c - l * w * 0.02, w * 0.2, 44 + 30 * k, 0);
         late.push(() => {
           const y = Math.min(at(c - w), at(c + w)) - 4; // two caves under the foot of the ridge, one wall apart: a drill or a heavy shell opens the way through
-          for (const d of [-1, 1]) { hole(c + d * w * 0.84, y - 6, 21, c + d * w * 0.42, y + 14); hole(c + d * w * 0.42, y + 14, 29, c + d * w * 0.17, y + 20); }
+          for (const d of [-1, 1]) { hole(c + d * w * 0.84, y - 6, 21, c + d * w * 0.42, y + 14); hole(c + d * w * 0.42, y + 14, 29, c + d * w * 0.17, y + 20); cave(c + d * w * 0.84, y - 50, c, y + 70); }
           for (const d of [-1, 1]) { const x = c + d * w * 0.5, yy = at(x) + 26; shelf(x, yy, 70 + 60 * k, 18, d, sd + d, ICE, 22); }
         });
         break;
@@ -198,7 +202,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
         const ch = 16 + 32 * k * k, w = L / 2 - ch * 2 - 48, off = w + ch + 16;
         cols(c - w, c + w, (x) => { const q = 1 - Math.abs(x - c) / w; top[x] -= (62 + 130 * k) * (0.55 * q + 0.45 * q * q) * (1.05 + wob(x, 30, 31, 0.1)); });
         const r = 32 + 34 * k, rim = Math.max(at(c - r), at(c + r)); cols(c - r, c + r, (x) => { const q = Math.abs(x - c) / r; top[x] = Math.max(top[x], rim + (22 + 44 * k) * (1 - q * q * q) + wob(x, 9, 33, 3)); });
-        for (const d of [-1, 1]) { cut(c + d * off, ch, 420, 16); late.push(() => { undercut(c + d * (off + ch + 6), at(c + d * (off + ch + 30)) + 58, d, 19); undercut(c + d * (off - ch - 6), at(c + d * (off - ch - 30)) + 88, -d, 15); }); }
+        for (const d of [-1, 1]) { cut(c + d * off, ch, 420, 16); late.push(() => { undercut(c + d * (off + ch + 6), at(c + d * (off + ch + 30)) + 58, d, 19); undercut(c + d * (off - ch - 6), at(c + d * (off - ch - 30)) + 88, -d, 15); chew(c + d * off, ch, at(c + d * (off + ch + 30)) + 40, sd + d); }); }
         break;
       }
       case 'highway': {
@@ -207,6 +211,8 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
           const a = Math.floor(c - w - 46), b = Math.ceil(c + w + 46), yl = at(a), yr = at(b), y = Math.floor(Math.min(yl, yr)) - 3, broken = rng.chance(0.6) ? 17 + 15 * k : 0;
           // cellars and a sewer open into the chasm on both sides
           for (const d of [-1, 1]) fill(d < 0 ? c - w - 150 * k - 20 : c + w - 20, d < 0 ? c - w + 20 : c + w + 150 * k + 20, y + 92, y + 132, AIR, (x, py) => { const e = (Math.abs(x - c) - w - 150 * k - 14) / 6; return e < 0 || (py - y - 112) * (py - y - 112) < 60; });
+          cave(c - w - 150 * k - 30, y + 86, c - w + 4, y + 140); cave(c + w - 4, y + 86, c + w + 150 * k + 30, y + 140);
+          chew(c, w, y + 150, sd);
           for (const d of [-1, 1]) block('span', c + d * w * 0.5 - 15, y + 28, 30, height - y - 28, 2);
           for (const d of [-1, 1]) block('span', c + d * w * 0.5 - 34, y + 26, 68, 15, 1);
           block('span', a, y, b - a, 28, 0);
@@ -245,7 +251,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
     if (e < 96) top[x] += e < 34 ? lerp(420, 70, smooth(clamp(e / 34, 0, 1))) : 70 * smooth(clamp((96 - e) / 62, 0, 1));
     top[x] = clamp(top[x], height * 0.42, height + 10);
     const y0 = Math.floor(top[x]), crust = 60 + 60 * noise2(x / 50, 9, n1 + 3);
-    for (let y = y0; y < height; y++) m[y * width + x] = icy && y - y0 < 22 ? ICE : y - y0 > crust ? ROCK : SOIL;
+    for (let y = y0; y < height; y++) m[y * width + x] = icy && y - y0 < 14 ? ICE : y - y0 > crust ? ROCK : SOIL;
   }
   for (const f of late) f();
 

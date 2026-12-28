@@ -11,8 +11,8 @@ export interface CarveOp {
   /** Visual only: scorch style */
   k?: 'burn' | 'ice' | 'dig' | 'void';
 }
-/** A man-made block as it stood before the battle. Only painting uses it. */
-export interface Block { kind: 'house' | 'span' | 'stone'; x: number; y: number; w: number; h: number; seed: number }
+/** A man-made block, or a cave with a back wall, as it stood before the battle. Only painting uses it. */
+export interface Block { kind: 'house' | 'span' | 'stone' | 'cave'; x: number; y: number; w: number; h: number; seed: number }
 export interface Rect { x: number; y: number; w: number; h: number }
 
 /** Per-pixel destructible terrain. Supports caves, tunnels, bridges and floating islands. */
