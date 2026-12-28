@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type PointerEvent as PE, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { FLY_COOLDOWN, HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, WEAPONS, type ItemId } from '@tl/shared';
-import { battle } from '../game/BattleScene';
+import { battle, CHARGE_SECONDS } from '../game/BattleScene';
 import { teamColor } from '../game/hudInk';
 import { click } from '../game/sound';
 import { useT } from '../i18n';
@@ -29,9 +29,9 @@ const SHORT: Record<string, { vi: string; en: string }> = {
 
 const cap = (e: PE) => { try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* synthetic events */ } };
 /** Press and hold button that survives multi-touch. */
-function Hold({ down, up, className = 'cap', children, label, disabled }: { down: () => void; up: () => void; className?: string; children: ReactNode; label: string; disabled?: boolean }) {
+function Hold({ down, up, className = 'cap', children, label, disabled }: { down: () => void; up: (at: number) => void; className?: string; children: ReactNode; label: string; disabled?: boolean }) {
   const [on, set] = useState(false), pid = useRef<number | null>(null);
-  const end = (e: PE) => { if (pid.current !== e.pointerId) return; pid.current = null; set(false); up(); };
+  const end = (e: PE) => { if (pid.current !== e.pointerId) return; pid.current = null; set(false); up(e.timeStamp); };
   return <button type="button" aria-label={label} title={label} disabled={disabled} data-down={on} className={className} onPointerDown={(e) => { if (disabled || pid.current !== null) return; e.preventDefault(); pid.current = e.pointerId; cap(e); set(true); down(); }} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}>{children}</button>;
 }
 /** Small steel key: sound, settings, flip, chat. */
@@ -101,17 +101,27 @@ function TopCenter() {
 function PowerBar({ mode }: { mode?: ReactNode }) {
   const { power, last, myTurn, charging } = usePick((s) => ({ power: s.power, last: s.last, myTurn: s.myTurn, charging: s.charging })), { t } = useT(), ref = useRef<HTMLDivElement>(null), pid = useRef<number | null>(null);
   const set = (e: PE) => { const r = ref.current!.getBoundingClientRect(); battle()?.setPower(((e.clientX - r.left) / r.width) * 100); };
-  return <div className={`force ${charging ? 'charging' : ''}`} style={css({ '--p': `${power}%`, '--h': power / 100 })}>
+  const cover = useRef<HTMLElement>(null), now = useRef<HTMLSpanElement>(null), num = useRef<HTMLSpanElement>(null);
+  // While charging React stays out of it: cover and needle are transforms that the browser's compositor moves by itself, so they glide even when the battlefield drops a frame.
+  // They start from the same instant as the power that will be fired.
+  useEffect(() => {
+    const scene = battle(); if (!charging || !scene) return;
+    const slide = [{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], runs = [cover.current!, now.current!].map((e) => { const a = e.animate(slide, { duration: CHARGE_SECONDS * 1000, iterations: Infinity, direction: 'alternate' }); a.startTime = scene.chargeAt; return a; });
+    let id = 0; const tick = () => { num.current!.textContent = scene.power.toFixed(0); id = requestAnimationFrame(tick); }; tick();
+    return () => { cancelAnimationFrame(id); runs.forEach((a) => a.cancel()); };
+  }, [charging]);
+  const at = { transform: `translateX(${power}%)` };
+  return <div className={`force ${charging ? 'charging' : ''}`}>
     {mode ?? <span className="force-name">{t('power')}</span>}
     <div ref={ref} data-hit role="slider" aria-label={t('power')} aria-valuenow={power} aria-valuemin={0} aria-valuemax={100} tabIndex={0} className="force-hit"
       onKeyDown={(e) => { if (e.code === 'PageUp') battle()?.setPower(power + 1); if (e.code === 'PageDown') battle()?.setPower(power - 1); }}
       onPointerDown={(e) => { if (!myTurn || charging) return; pid.current = e.pointerId; cap(e); usePrefs.getState().set({ fireMode: 'drag' }); set(e); }} onPointerMove={(e) => pid.current === e.pointerId && set(e)} onPointerUp={() => (pid.current = null)} onPointerCancel={() => (pid.current = null)}>
-      <div className="force-scale">{[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((v) => <span key={v} className={`num ${v <= power ? 'hot' : ''}`} style={{ left: `${v}%` }}>{v}</span>)}</div>
-      <div className="force-track"><s /><i style={{ clipPath: `inset(0 ${100 - power}% 0 0)` }} /><u /></div>
+      <div className="force-scale">{[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((v) => <span key={v} className="num" style={{ left: `${v}%` }}>{v}</span>)}</div>
+      <div className="force-track"><i /><s ref={cover} style={at} /><u /></div>
       {last && <span className="force-last" title={t('lastShot')} style={{ left: `${last.power}%` }}><svg viewBox="0 0 18 14" aria-hidden><path d="M2 1h14q1.6 0 .700 1.4L10 12.3q-1 1.3-2 0L1.3 2.4Q.400 1 2 1Z" /></svg></span>}
-      <span className="force-now" style={{ left: `${power}%` }} />
+      <span ref={now} className="force-now" style={at}><i /></span>
     </div>
-    <span className="force-num num">{power.toFixed(charging ? 0 : 1)}</span>
+    <span ref={num} className="force-num num" key={charging ? 'run' : 'set'}>{charging ? '0' : power.toFixed(1)}</span>
   </div>;
 }
 /** Only the shells this tank carries, with the rounds that are left. */
@@ -137,7 +147,7 @@ function Support({ self }: { self: HudTank }) {
 /** The one thing to press: a domed cap in a steel bezel. How much the shot is charged stands on the ruler alone, clear of the thumb. */
 function Fire() {
   const { myTurn, charging, flying } = usePick((s) => ({ myTurn: s.myTurn, charging: s.charging, flying: s.flying })), hold = usePrefs((s) => s.fireMode) === 'hold', { t } = useT(), scene = battle();
-  return <Hold label={t('fire')} className={`fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''}`} disabled={!myTurn && !charging} down={() => (hold ? scene?.charge() : undefined)} up={() => (hold ? scene?.release() : scene?.fire())}><svg className="fire-ring" viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="45.5" className="r0" /><circle cx="50" cy="50" r="40.5" className="r1" /><circle cx="50" cy="50" r="40.5" className="r3" pathLength={120} strokeDasharray="1.1 3.9" /></svg><i className="fire-cap" /><span>{t(flying ? 'fly' : 'fire')}</span><Key k={t('space')} /></Hold>;
+  return <Hold label={t('fire')} className={`fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''}`} disabled={!myTurn && !charging} down={() => (hold ? scene?.charge() : undefined)} up={(at) => (hold ? scene?.release(at) : scene?.fire())}><svg className="fire-ring" viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="45.5" className="r0" /><circle cx="50" cy="50" r="40.5" className="r1" /><circle cx="50" cy="50" r="40.5" className="r3" pathLength={120} strokeDasharray="1.1 3.9" /></svg><i className="fire-cap" /><span>{t(flying ? 'fly' : 'fire')}</span><Key k={t('space')} /></Hold>;
 }
 
 const REACH = 40;

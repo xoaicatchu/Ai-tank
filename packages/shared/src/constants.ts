@@ -1,4 +1,4 @@
-export const ENGINE_VERSION = '1.4.0';
+export const ENGINE_VERSION = '1.5.0';
 
 export type Lang = 'vi' | 'en';
 export type LText = Record<Lang, string>;
@@ -36,7 +36,7 @@ export const RECONNECT_SECONDS = 60;
 export const TURN_GAP_MS = 900;
 
 export const FUEL_PER_TURN = 100;
-export const TANK_HIT_RADIUS = 21;
+export const TANK_HIT_RADIUS = 25;
 export const TANK_CENTER_Y = 15; // hit circle centre above the ground contact point
 export const PIVOT_Y = 24;
 export const BARREL_LENGTH = 34;

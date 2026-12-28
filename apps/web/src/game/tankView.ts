@@ -10,7 +10,7 @@ import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
 const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
 
 /** The models are drawn a little larger than their hit box so they read well, and larger again on an upright phone. */
-const GROW = 1.16, GROW_TALL = 1.31;
+const GROW = 1.16; export const GROW_TALL = 1.6;
 /** Barrel length in the picture, in world pixels before growing, so the flash sits on the muzzle that is drawn. */
 const BARREL: Record<TankState['type'], number> = { RANGER: 40, TITAN: 37, FALCON: 45, PHANTOM: 41, THUNDER: 41, INFERNO: 37 };
 

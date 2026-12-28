@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
-import { MAP_IDS, MODE_SLOTS, TANK_IDS, TANKS, type BotLevel, type GameMode, type ItemId, type TankTypeId } from '@tl/shared';
+import { MAP_IDS, BOT_NAMES, MODE_SLOTS, TANK_IDS, TANKS, type BotLevel, type GameMode, type ItemId, type TankTypeId } from '@tl/shared';
 import { S2C, type ChatMessage, type Intent, type IntentReply, type Loadout, type MatchConfig, type Reply, type RoomSettings, type RoomState, type RoomUpdate } from '@tl/protocol';
 import { CACHE, STORE } from '../config';
 import { metrics } from '../metrics';
@@ -14,7 +14,6 @@ interface Room {
   players: Member[]; spectators: Member[]; match: MatchHost | null;
 }
 interface Waiting { user: User; loadout: Loadout; mode: Exclude<GameMode, 'practice'>; ranked: boolean; since: number }
-const BOT_NAMES = ['Sắt Đen', 'Cú Đêm', 'Bão Cát', 'Lửa Rừng', 'Đại Bàng', 'Sóng Ngầm', 'Thép Lạnh', 'Hổ Xám'];
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const LOBBY_GRACE = 45_000, MAX_SPECTATORS = 20;
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error });
@@ -139,7 +138,7 @@ export class Hub implements OnModuleDestroy {
       case 'loadout': { const m = me ?? r.spectators.find((p) => p.id === id); if (m) Object.assign(m, { type: u.loadout.type, paint: u.loadout.paint, loadout: u.loadout.loadout }); break; }
       case 'addBot': {
         const team = this.freeTeam(r); if (team === null) return bad('ROOM_FULL');
-        const type = TANK_IDS[randomInt(TANK_IDS.length)], name = BOT_NAMES.find((n) => !r.players.some((p) => p.name === n)) ?? 'Bot';
+        const type = TANK_IDS[randomInt(TANK_IDS.length)], free = BOT_NAMES.filter((n) => !r.players.some((p) => p.name === n)), name = free[randomInt(free.length)];
         r.players.push({ id: `bot-${randomUUID().slice(0, 8)}`, name, team, ready: true, connected: true, bot: u.level, type, paint: TANKS[type].color, loadout: ['REPAIR', 'SHIELD', 'WIND_STOP', 'DOUBLE'], elo: 1200, games: 0 }); break;
       }
       case 'kick': { if (u.playerId === id) return bad('INVALID'); if (r.players.some((p) => p.id === u.playerId && p.bot)) r.players = r.players.filter((p) => p.id !== u.playerId); else this.remove(r, u.playerId, 'KICKED'); break; }

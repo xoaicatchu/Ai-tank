@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { MODE_SLOTS, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId } from '@tl/shared';
+import { BOT_NAMES, MODE_SLOTS, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -79,12 +79,16 @@ export class ReplaySession implements Session {
   leave() {}
 }
 
-const BOT_NAMES = ['Sắt Đen', 'Cú Đêm', 'Bão Cát', 'Lửa Rừng', 'Đại Bàng', 'Sóng Ngầm', 'Thép Lạnh', 'Hổ Xám'];
+/** Names and tanks of the last opponents; nobody meets the same one again soon, not even after a reload. */
+const MET = 'tl-met';
+const met = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(MET) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+const pick = <T,>(from: readonly T[]) => from[Math.floor(Math.random() * from.length)];
 const seed = () => Math.floor(Math.random() * 1e9);
 const me = (id: string, team: number): PlayerSetup => ({ id, name: usePrefs.getState().name, team, ...myLoadout() });
 export const botSetup = (i: number, team: number, level: BotLevel): PlayerSetup => {
-  const type = TANK_IDS[Math.floor(Math.random() * TANK_IDS.length)];
-  return { id: `bot${i}`, name: BOT_NAMES[i % BOT_NAMES.length], team, type, paint: TANKS[type].color, loadout: ['REPAIR', 'SHIELD', 'WIND_STOP', 'DOUBLE'], bot: level };
+  const old = met(), type = pick(TANK_IDS.filter((t) => t !== usePrefs.getState().tank && !old.slice(0, 4).includes(t))), name = pick(BOT_NAMES.filter((n) => !old.includes(n)));
+  try { localStorage.setItem(MET, JSON.stringify([name, type, ...old].slice(0, 24))); } catch { /* private mode: only the memory of the last opponents is lost */ }
+  return { id: `bot${i}`, name, team, type, paint: TANKS[type].color, loadout: ['REPAIR', 'SHIELD', 'WIND_STOP', 'DOUBLE'], bot: level };
 };
 
 export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, level: BotLevel, turnSeconds = 25) {

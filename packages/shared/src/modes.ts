@@ -16,3 +16,8 @@ export function rankName(elo: number): { vi: string; en: string } {
   if (elo >= 1200) return { vi: 'Trung sĩ', en: 'Sergeant' };
   return { vi: 'Binh nhì', en: 'Private' };
 }
+
+export const BOT_NAMES = [
+  'Sắt Đen', 'Cú Đêm', 'Bão Cát', 'Lửa Rừng', 'Đại Bàng', 'Sóng Ngầm', 'Thép Lạnh', 'Hổ Xám', 'Mưa Đá', 'Sói Trắng', 'Gió Bấc', 'Núi Lửa',
+  'Rắn Lục', 'Trâu Điên', 'Sấm Rền', 'Cá Mập', 'Diều Hâu', 'Bọ Cạp', 'Khói Lam', 'Vuốt Đồng', 'Gấu Nâu', 'Tia Chớp', 'Đá Tảng', 'Ong Vàng',
+];
