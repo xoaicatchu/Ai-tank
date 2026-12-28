@@ -31,7 +31,7 @@ def back(sc, drawn=False):
     cy_x, cy_y = X + .22, Y - .30  # one big storm
     d = np.hypot(cy_x, cy_y * 1.25); t = np.arctan2(cy_y, cy_x) + 3.2 * np.exp(-d * 9); arm = smooth(np.sin(t * 2 - d * 20 + w1 * 9) * .45 + .5 + w2 * 1.8 + w1, .2, 1.0) * np.exp(-(d / .15) ** 2) * smooth(d, .008, .022) * .9; cl = np.maximum(cl * (1 - .6 * np.exp(-(d / .15) ** 2)), arm)
     L = SUNV; nl = X * L[0] + Y * L[1] + Z * L[2]; day = np.clip(nl, 0, 1) ** .85; shade = np.roll(cl, (round(2 * sc), round(3 * sc)), (0, 1)); s = s * (1 - .55 * np.clip(shade - cl, 0, 1))[..., None]; hl = np.clip(-(2 * nl * Z - L[2]), 0, 1) ** 46 * (1 - land) * (1 - cl)
-    f = 1 + Z; body = s * day[..., None] * 2.5 + (hl * .55)[..., None] * np.array([1, .86, .66]); body = lerp(body, np.array([.80, .83, .87])[None, None] * (day * 1.45)[..., None] + np.array([.55, .20, .08]) * (np.exp(-((nl - .04) / .06) ** 2) * (.05 if drawn else .22))[..., None], cl * .95); air = np.array([.085, .24, .62]) * (np.clip(f, 0, 1) ** 2.2 * (np.clip(nl + .12, 0, 1)) * 2.4 + .05 * day)[..., None]
+    f = 1 + Z; body = s * day[..., None] * 2.5 + (hl * (0 if drawn else .55))[..., None] * np.array([1, .86, .66]); body = lerp(body, np.array([.80, .83, .87])[None, None] * (day * 1.45)[..., None] + np.array([.55, .20, .08]) * (np.exp(-((nl - .04) / .06) ** 2) * (.05 if drawn else .22))[..., None], cl * .95); air = np.array([.085, .24, .62]) * (np.clip(f, 0, 1) ** 2.2 * (np.clip(nl + .12, 0, 1)) * 2.4 + .05 * day)[..., None]
     lights = (0 if drawn else 1) * smooth(fbm(P[0] * 16, P[1] * 16, P[2] * 16, octv=4, seed=60), .16, .34) * land * smooth(-nl, .02, .2) * smooth(fbm(P[0] * 3, P[1] * 3, P[2] * 3, octv=3, seed=61), .0, .2) * (1 - cl) * .10; body = body + air + lights[..., None] * np.array([1, .62, .25]) + np.array([.0012, .002, .005])
     c = c * (1 - al[..., None]) + body * al[..., None]; dd = np.sqrt(k); hal = (np.exp(-np.clip(dd - 1, 0, 9) * 42) * .55 + np.exp(-np.clip(dd - 1, 0, 9) * 7) * .045) * (dd > 1) * np.clip((X * L[0] + Y * L[1]) / np.maximum(dd, .01) * .75 + .32, 0, 1); return (c + hal[..., None] * np.array([.16, .42, 1.0])).astype(np.float32)
 
@@ -311,7 +311,7 @@ def lamps(raw, a):
 
 def beacon(a, x, y, r=7):
     """A small red signal lamp: glass, light spot, thin ring of light."""
-    Y, X = np.mgrid[-24:25, -24:25].astype(np.float32); d = np.hypot(X, Y); c = np.where((np.hypot(X + r * .3, Y + r * .35) < r * .38)[..., None], rgb('#ffe2d2'), np.where((d < r * .75)[..., None], rgb('#ff4a38'), rgb('#c4202a'))); al = np.maximum(np.clip(r - d + .5, 0, 1), .34 * np.clip(r * 2 - d + .5, 0, 1)); return over(a, np.concatenate([c, al[..., None]], -1).astype(np.float32), x - 24, y - 24)
+    Y, X = np.mgrid[-24:25, -24:25].astype(np.float32); d = np.hypot(X, Y); c = np.where((np.hypot(X + r * .3, Y + r * .35) < r * .38)[..., None], rgb('#ffe2d2'), np.where((d < r * .75)[..., None], rgb('#ff4a38'), rgb('#c4202a'))); al = np.maximum(np.clip(r - d + .5, 0, 1), .34 * np.clip(r * 2 - d + .5, 0, 1)); return over(a, np.concatenate([c, al[..., None]], -1).astype(np.float32)[max(0, 24 - y):], x - 24, max(0, y - 24))
 
 
 def picture(raw):
@@ -320,7 +320,9 @@ def picture(raw):
     a = load(raw, 'm-far'); a = enlarge(a, round(1920 * sc), h)[:, x0:x0 + w]; a = calm(paint(cold(a, .80), 3.4, .7, .6, 4, wrap=False), 960, 1060, .85); o = one(np.clip(sky, 0, 1)); over(o, a, wrap=False); out = {'sky': o[..., :3]}
     for k, z, shift, dy, gain, r, cal in (('1', 1.5, 120, 101, .90, 1.6, (520, 760, .75)), ('2', 1.5, 0, 60, .74, 2.6, (420, 760, .6)), ('3', 1.5, 0, 20, .60, 2.6, (380, 720, .5))):
         w, h = LANDS[k]; a = load(raw, f'm-{k}') if k != '1' or not os.path.exists(f'{raw}/r2/m-1.npy') else load(raw + '/r2', 'm-1'); a = a if a.shape[1] == w else enlarge(a, w, round(a.shape[0] * z)); a = np.roll(a, round(shift * z), 1)  # r2: layer 1 rendered again at full size
-        a = calm(lamps(a, paint(cold(a, gain), r, .55, .55, 4 if k != '1' else 2, contour=.40)), *cal); q = np.zeros((h, w, 4), np.float32); n = min(h - dy, a.shape[0] - 6); q[dy:dy + n] = a[:n]; q[dy + n:] = a[n - 1:n]; out[k] = q
+        a = calm(lamps(a, paint(cold(a, gain), r, .55, .55, 4 if k != '1' else 2, contour=.40)), *cal)
+        for x, y in {'1': ((1656, 33), (486, 34)), '3': ((2302, 112),)}.get(k, ()): p0 = load(raw, f'm-{k}')[max(0, round(y / z) - 24):round(y / z) + 24, round(x / z) - shift - 24:round(x / z) - shift + 24]; j, i = np.unravel_index(np.argmax(p0[..., 0] * p0[..., 3]), p0.shape[:2]); beacon(a, round((round(x / z) - 24 + i + .5) * z), round((max(0, round(y / z) - 24) + j + .5) * z) + 1)
+        q = np.zeros((h, w, 4), np.float32); n = min(h - dy, a.shape[0] - 6); q[dy:dy + n] = a[:n]; q[dy + n:] = a[n - 1:n]; out[k] = q
     return out
 
 
