@@ -162,6 +162,7 @@ export class BattleScene extends Phaser.Scene {
     this.fx.p.wind = h.wind * 16;
     this.fx.update(step || dt * 0.2);
     this.camera(dt);
+    this.view.show(this.cameras.main);
     this.back.update(dt, this.cameras.main, h.wind * 2.5, this.tanks.values(), this.tall() ? this.stage() : undefined);
     const c = this.cameras.main, W = c.width / c.zoom, H = c.height / c.zoom;
     this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), dt, h.wind * 2.5);
@@ -634,6 +635,7 @@ export function startBattle(parent: HTMLElement, session: Session, onEnd: () => 
     type: Phaser.AUTO, parent, backgroundColor: '#0b1020', banner: false, disableContextMenu: true, audio: { noAudio: true },
     scale: { mode: Phaser.Scale.NONE, width: Math.round(window.innerWidth * k), height: Math.round(window.innerHeight * k), zoom: 1 / k },
     render: { antialias: true, powerPreference: 'high-performance', roundPixels: false }, input: { activePointers: 3, touch: { capture: true } }, fps: { smoothStep: false },
+    disablePreFX: true, disablePostFX: true, // unused, and they cost a dozen shaders and forty frame buffers at the start
     callbacks: { postBoot: (g) => { g.registry.set('dpr', q.dpr); } },
   });
   const scene = new BattleScene(); scene.onEnd = onEnd;

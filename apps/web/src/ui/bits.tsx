@@ -2,7 +2,7 @@ import { ITEM_PATHS, SKILL_PATHS, UI_PATHS } from '@tl/assets';
 import type { ItemId, MapId, SkillId, TankTypeId, WeaponId } from '@tl/shared';
 import { WEAPONS } from '@tl/shared';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { art, loadMap, mapReady, paintMap, sheet, wholeTank } from '../game/art';
+import { hasArt, loadNamed, art, loadMap, loadTank, tankReady, mapReady, paintMap, sheet, wholeTank } from '../game/art';
 import { click } from '../game/sound';
 import { useT } from '../i18n';
 import { useApp, type Screen } from '../store';
@@ -23,8 +23,8 @@ export function Paint({ w, h, draw, deps, className }: { w: number; h: number; d
 }
 /** Draws a large picture small in halving steps, so that thin parts such as aerials survive. */
 function shrink(src: CanvasImageSource, sw: number, sh: number, w: number) { while (sw > w * 2) { const from = src, a = sw, b = sh; sw = Math.ceil(sw / 2); sh = Math.ceil(sh / 2); const to = sheet(sw, sh, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(from, 0, 0, a, b, 0, 0, sw, sh); }); src = to; } return src; }
-export const TankPic = ({ type, paint, w, flip, className }: { type: TankTypeId; paint: string; w: number; flip?: boolean; className?: string }) => <Paint w={w} h={w * 0.62} className={className} deps={[type, paint, w, flip]} draw={(c) => { const im = wholeTank(type, paint), W = w, H = (W * im.height) / im.width; if (flip) { c.translate(w, 0); c.scale(-1, 1); } c.imageSmoothingQuality = 'high'; c.drawImage(shrink(im, im.width, im.height, W * 3), 0, (w * 0.62 - H) / 2, W, H); }} />;
-export const ShellPic = ({ id, w, className }: { id: WeaponId; w: number; className?: string }) => <Paint w={w} h={w * 0.7} className={className} deps={[id, w]} draw={(c) => { const v = WEAPONS[id].projectile.visual, im = art(`shell-${v}`), k = (w / (v === 'nuke' ? 135 : v === 'heavy' || v === 'drill' ? 112 : 96)); c.translate(w / 2, w * 0.35); c.rotate(-0.35); c.scale(k, k); c.imageSmoothingQuality = 'high'; c.drawImage(im, -im.width / 2, -im.height / 2); }} />;
+export const TankPic = ({ type, paint, w, flip, className }: { type: TankTypeId; paint: string; w: number; flip?: boolean; className?: string }) => { const ok = useLoaded(tankReady(type), () => loadTank(type), type); return <Paint w={w} h={w * 0.62} className={className} deps={[type, paint, w, flip, ok]} draw={(c) => { if (!ok) return; const im = wholeTank(type, paint), W = w, H = (W * im.height) / im.width; if (flip) { c.translate(w, 0); c.scale(-1, 1); } c.imageSmoothingQuality = 'high'; c.drawImage(shrink(im, im.width, im.height, W * 3), 0, (w * 0.62 - H) / 2, W, H); }} />; };
+export const ShellPic = ({ id, w, className }: { id: WeaponId; w: number; className?: string }) => { const pic = `shell-${WEAPONS[id].projectile.visual}`, ok = useLoaded(hasArt(pic), () => loadNamed(pic), pic); return <Paint w={w} h={w * 0.7} className={className} deps={[id, w, ok]} draw={(c) => { if (!ok) return; const v = WEAPONS[id].projectile.visual, im = art(`shell-${v}`), k = (w / (v === 'nuke' ? 135 : v === 'heavy' || v === 'drill' ? 112 : 96)); c.translate(w / 2, w * 0.35); c.rotate(-0.35); c.scale(k, k); c.imageSmoothingQuality = 'high'; c.drawImage(im, -im.width / 2, -im.height / 2); }} />; };
 
 /** Drawn icons, with the shell render or the line icon while a picture is missing. */
 const Drawn = ({ name, children }: { name: string; children: ReactNode }) => { const u = iconUrl(name); return u ? <img src={u} alt="" draggable={false} className="drawn" /> : <>{children}</>; };
@@ -48,7 +48,9 @@ export const Toggle = ({ on, label, onChange, disabled }: { on: boolean; label: 
 export const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="set-row"><div>{label}</div><div>{children}</div></div>;
 
 /** True once the scenery of this map is here; starts fetching it when it is not. */
-export function useMap(id: MapId) { const [, set] = useState(0), ok = mapReady(id); useEffect(() => { let on = true; if (!mapReady(id)) void loadMap(id).then(() => { if (on) set((n) => n + 1); }, () => {}); return () => { on = false; }; }, [id]); return ok; }
+export const useMap = (id: MapId) => useLoaded(mapReady(id), () => loadMap(id), id);
+/** Fetches pictures when they are first shown and draws again when they have arrived. */
+function useLoaded(ok: boolean, load: () => Promise<void>, key: string) { const [, set] = useState(0); useEffect(() => { let on = true; if (!ok) void load().then(() => { if (on) set((n) => n + 1); }, () => {}); return () => { on = false; }; }, [key]); return ok; } // eslint-disable-line
 
 /** The selected battlefield painted full screen behind a menu. */
 export function MapWall({ id }: { id: MapId }) {

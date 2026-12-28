@@ -27,7 +27,7 @@ export class Backdrop {
   private air: Air; private sky: Atmosphere; private floor: Phaser.GameObjects.Rectangle;
   private t = 0;
   constructor(private scene: Phaser.Scene, private map: MapId, private terrain: Terrain, private hazardY: number, seed: number, low: boolean, private onPropLost: (x: number, y: number) => void) {
-    buildScene(scene, map, low); buildAir(scene);
+    buildScene(scene, map, low); buildAir(scene, map);
     for (let i = 0; i < 4; i++) this.layers.push([0, 1, 2].slice(0, i ? 3 : 1).map(() => scene.add.image(0, 0, `bg-${map}-${i}`).setDepth(-40 + i * 5)));
     if (!low && scene.textures.exists(`fore-${map}`)) this.fore = [0, 1, 2].map(() => scene.add.image(0, 0, `fore-${map}`).setDepth(10.5));
     const th = THEMES[map], r = new Rng(seed ^ 0x77);

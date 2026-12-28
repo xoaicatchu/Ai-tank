@@ -40,7 +40,7 @@ export function App() {
 }
 function Battle({ session, play, again }: { session: Session; play: (s: Session) => void; again?: () => void }) {
   const ref = useRef<HTMLDivElement>(null), ready = useHud((s) => s.ready), result = useHud((s) => s.result), [failed, setFailed] = useState(false), { t } = useT();
-  useEffect(() => { let on = true; const fonts = Promise.all([document.fonts.load('800 20px "Saira Condensed"'), document.fonts.load('600 20px "Be Vietnam Pro"')]).catch(() => {}); if (failed) return; void Promise.all([loadBattle(session.snapshot().config.map), fonts]).then(() => { if (on) startBattle(ref.current!, session, () => {}); }, () => { if (on) setFailed(true); }); return () => { on = false; stopBattle(); }; }, [session, failed]);
+  useEffect(() => { let on = true; const fonts = Promise.all([document.fonts.load('800 20px "Saira Condensed"'), document.fonts.load('600 20px "Be Vietnam Pro"')]).catch(() => {}); if (failed) return; void Promise.all([loadBattle(session.snapshot().config.map, session.snapshot().tanks.map((s) => s.type)), fonts]).then(() => { if (on) startBattle(ref.current!, session, () => {}); }, () => { if (on) setFailed(true); }); return () => { on = false; stopBattle(); }; }, [session, failed]);
   return <div className="battle absolute inset-0"><div ref={ref} className="absolute inset-0" />{ready ? <Hud /> : <Loading map={session.snapshot().config.map} failed={failed} retry={() => setFailed(false)} />}{result && <Result session={session} play={play} again={again} />}</div>;
 }
 /** Between the menu and the battle: the name of the place, big, over the dark key art. */
