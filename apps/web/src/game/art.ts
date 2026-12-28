@@ -38,11 +38,39 @@ const painted = new Map<string, HTMLCanvasElement>();
 export function tankPart(type: TankTypeId, part: 'hull' | 'turret' | 'barrel', paint: string) {
   const key = `${type}-${part}-${paint}`; let o = painted.get(key);
   if (o) return o;
-  const a = pixels(`tank-${type}-${part}-a`), b = pixels(`tank-${type}-${part}-b`), n = hexNum(paint), p = [LIN[(n >> 16) & 255], LIN[(n >> 8) & 255], LIN[n & 255]], A = a.data, B = b.data;
-  for (let i = 0; i < A.length; i += 4) { if (!B[i + 3]) continue; for (let k = 0; k < 3; k++) { const v = LIN[A[i + k]], d = LIN[B[i + k]] - v; A[i + k] = OUT[Math.min(4096, ((v + (d > 0 ? d * 2 * p[k] : 0)) * 2 * 1024) | 0)]; } A[i + 3] = B[i + 3]; }
-  o = sheet(a.width, a.height, (c) => c.putImageData(a, 0, 0));
+  o = repaint(`tank-${type}-${part}`, paint);
   if (painted.size > 80) painted.delete(painted.keys().next().value!);
   painted.set(key, o); return o;
+}
+function repaint(name: string, paint: string) {
+  const a = pixels(`${name}-a`), b = pixels(`${name}-b`), n = hexNum(paint), p = [LIN[(n >> 16) & 255], LIN[(n >> 8) & 255], LIN[n & 255]], A = a.data, B = b.data;
+  for (let i = 0; i < A.length; i += 4) { if (!B[i + 3]) continue; for (let k = 0; k < 3; k++) { const v = LIN[A[i + k]], d = LIN[B[i + k]] - v; A[i + k] = OUT[Math.min(4096, ((v + (d > 0 ? d * 2 * p[k] : 0)) * 2 * 1024) | 0)]; } A[i + 3] = B[i + 3]; }
+  return sheet(a.width, a.height, (c) => c.putImageData(a, 0, 0));
+}
+/** The same part after heavy fire: burn marks and torn paint. Level 1 and 2 are damage, 3 is the burnt-out wreck. */
+export function scorchedPart(type: TankTypeId, part: 'hull' | 'turret', paint: string, level: 1 | 2 | 3) {
+  const im = tankPart(type, part, paint), r = rnd(type.length * 7 + part.length * 31), W = im.width, H = im.height;
+  return sheet(W, H, (c) => {
+    c.drawImage(im, 0, 0); c.globalCompositeOperation = 'source-atop';
+    if (level > 1) { c.fillStyle = level > 2 ? 'rgba(17,14,12,.72)' : 'rgba(24,18,14,.22)'; c.fillRect(0, 0, W, H); }
+    const y0 = part === 'hull' ? 0.6 : 0.36, spot = (x: number, y: number, q: number, a: number) => glow(c, x, y, q, [[0, `rgba(10,8,7,${a})`], [0.45, `rgba(16,12,10,${a * 0.7})`], [1, 'rgba(16,12,10,0)']]);
+    for (let i = 0; i < level * 4; i++) {
+      const x = W * (0.24 + r() * 0.5), y = H * (y0 + r() * 0.16), q = 13 + r() * 22; for (let j = 0; j < 4; j++) spot(x + (r() - 0.5) * q, y + (r() - 0.5) * q, q * (0.6 + r() * 0.7), 0.6);
+      // the hit itself: a dark hole with bright torn steel on its lower lip
+      const h = 2.5 + r() * 3; c.fillStyle = 'rgba(190,180,165,.75)'; c.beginPath(); for (let j = 0; j < 9; j++) { const t = (j / 9) * 6.28, d = h * (1.2 + r() * 0.9); c.lineTo(x + Math.cos(t) * d, y + Math.sin(t) * d * 0.9 + 1); } c.fill(); c.fillStyle = '#0a0807'; c.beginPath(); c.ellipse(x, y, h, h * 0.85, 0, 0, 7); c.fill();
+    }
+  });
+}
+
+/** Large 3/4 view for the menus. Not part of the first download: await loadHero(type), then heroTank(type, paint) draws at once. */
+export const loadHero = (type: TankTypeId) => loadAll([`hero-${type}-a`, `hero-${type}-b`]);
+export const heroReady = (type: TankTypeId) => hasArt(`hero-${type}-a`) && hasArt(`hero-${type}-b`);
+const heroes = new Map<string, HTMLCanvasElement>();
+export function heroTank(type: TankTypeId, paint: string) {
+  const key = `${type}-${paint}`; let o = heroes.get(key);
+  if (o) return o;
+  o = repaint(`hero-${type}`, paint); if (heroes.size > 7) heroes.delete(heroes.keys().next().value!); // 2 MB each
+  heroes.set(key, o); return o;
 }
 
 /** The whole tank in one picture for the menus, barrel raised. Same box as the parts, with room for the barrel. */
