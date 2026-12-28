@@ -1,4 +1,4 @@
-"""Icons (4 x 4 units, 256 px) and supply gear. Part of shells.py, which runs this file."""
+"""Icons (4 x 4 units, 256 px at scale 1, rendered at scale 2; clouds, flames and arcs are painted by shell_fx.py) and supply gear. Part of shells.py, which runs this file."""
 
 
 def cam4(): camera(0, 0, 4, 4, 64, 0, 0)
@@ -9,55 +9,47 @@ def i_triple():
     for ry, at in ((66, (-.72, .5, .42)), (20, (.42, .5, -.78)), (43, (.12, -.4, .10))): m_dart(); pose(20, ry, 14, 1.18, at)
     lights(accent=((1, .5, .1), 90, (-1.5, -1.5, -1.6))); cam4()
 def i_cluster():
-    m_canister(True); pose(0, 40, 26, 1.12, (-.62, .3, -.62))
-    for i, (x, z, a, y) in enumerate(((.72, 1.32, 66, 0), (1.38, .55, 18, -.4), (.62, .42, 42, -.8), (1.42, 1.42, 45, .4), (.02, 1.02, 85, .4))): m_bomblet(); pose(20 * i, a, 20, .98, (x, y, z))
+    for i, (x, z, a, y, s) in enumerate(((-.62, -.62, 45, -1.2, 1.75), (.98, -.50, 8, -.2, 1.25), (-.50, 1.00, 82, -.2, 1.25), (.95, .95, 45, .4, 1.25))): m_bomblet(); pose(20 * i, a, 24, s, (x, y, z))
     lights(accent=((1, .5, .1), 160, (.3, -.6, .3))); cam4()
 def i_ice():
-    m_ice(); pose(0, 42, 22, 1.22, (.12, -.7, .12)); i = ice_mat()
-    for j, (a, l) in enumerate(((200, 1.5), (232, 1.1), (262, 1.5), (170, 1.2), (140, 1.5), (300, 1.15), (335, 1.35), (110, 1.05), (10, 1.0))): crystal((.35 * math.cos(R(a)), .5, .35 * math.sin(R(a))), (math.cos(R(a)), -.25, math.sin(R(a))), l, .27, i, j + 20)
-    pose(); lights(accent=((.2, .6, 1), 120, (0, .2, -1.2))); cam4()
+    i = ice_mat()
+    for j, (a, l, w, y) in enumerate(((90, 1.95, .46, -.6), (52, 1.55, .36, -.3), (128, 1.60, .38, -.25), (18, 1.40, .32, 0), (162, 1.35, .32, 0), (72, 1.30, .28, -.95), (112, 1.15, .28, -1.0), (35, 1.0, .24, -.8), (146, .95, .24, -.8))): crystal((.10 * math.cos(R(a)), y, -1.15 + .1 * math.sin(R(a))), (math.cos(R(a)), -.12, math.sin(R(a))), l * 1.35, w * 1.2, i, j + 20)
+    pose(); lights(accent=((.2, .6, 1), 90, (0, -1.4, -1.6))); cam4()
 def i_emp():
-    m_emp(); pose(0, 34, 20, 1.28); b = glow((.45, .78, 1), 16)
-    for i, a in enumerate((15, 75, 128, 195, 250, 305)): d = Vector((math.cos(R(a)), -.25, math.sin(R(a)))); bolt(d * .80, d * 1.80, b, i + 2, .065, .26, 7, 1)
+    m_emp(); pose(0, 40, 20, 1.45)
     pose(); lights(accent=((.2, .5, 1), 200, (0, -1.6, 0))); cam4()
 def i_drill():
-    m_drill(); pose(0, -38, 20, 1.22, (-.22, -.2, .30)); s = stone((.42, .23, .11)); t = stone((.24, .13, .07))
-    for i, (x, z, r, y) in enumerate(((1.55, -1.25, .42, .5), (.42, -1.55, .46, .4), (1.05, -1.62, .36, -.5), (1.72, -.52, .22, .1), (-.28, -1.62, .24, -.2), (1.30, -.02, .13, 0), (.02, -1.02, .12, -.4), (1.74, .22, .09, 0))): lump((x, y, z), r, s if i % 2 else t, i + 3, amp=.16)
+    m_drill(); pose(0, -42, 18, 1.42, (-.22, -.2, .26)); s = stone((.50, .28, .13)); t = stone((.34, .18, .09))
+    for i, (x, z, r, y) in enumerate(((1.42, -.62, .36, .5), (.26, -1.52, .42, .4), (1.10, -1.52, .46, -.5), (-.42, -1.20, .24, -.2), (1.58, .12, .20, 0))): lump((x, y, z), r, s if i % 2 else t, i + 3, amp=.16)
     pose(); lights(accent=((1, .45, .1), 70, (.9, -1.2, -.9))); cam4()
 def i_bounce(): m_bounce(); pose(0, 24, 40, 1.46, (.44, 0, .48)); lights(accent=((.2, 1, .6), 60, (-1, -1.2, -1.2))); cam4()
 def i_hole():
     ball(0, 0, 0, .82, horizon()); o = diskmesh(.56, 1.34, swirl_mat(9), .03); o.scale = (1.55, 1.55, 1.55); o.rotation_euler = (R(38), R(-22), 0); pose(); s = stone((.20, .15, .30))
     for i, (x, y, z, r) in enumerate(((-1.45, -.3, 1.05, .17), (1.35, -.4, -1.15, .20), (-.85, -.6, -1.35, .12), (1.05, .2, 1.38, .13), (-1.72, -.2, .52, .08))): lump((x, y, z), r, s, i, amp=.14, sub=4)
     pose(); lights(accent=((.6, .15, 1), 220, (0, -1.4, .2))); cam4()
-def i_nuke():
-    rng = np.random.default_rng(3); b = [(0, .6, -1.5 + i * .30, .34 - .03 * abs(i - 3)) for i in range(7)] + [(.98 * math.cos(a), .6 + .5 * math.sin(a), .88 + .06 * math.sin(3 * a), .60) for a in ring(7)] + [(0, .6, 1.22, .72)] + [(.75 * math.cos(a), .6 + .5 * math.sin(a), -1.62, .30) for a in ring(6, .3)]
-    volume(b, (1.7, .85), 11, (.44, .29, .21), ((1, .13, .01), (1, .55, .10), 5.0, .07), 2.4, .10); m_nuke(); pose(0, -34, 22, .78, (-.55, -2.6, -.72)); lights(accent=((1, .4, .08), 260, (0, -.6, .1))); cam4()
+def i_nuke(): ball(0, 6, 0, .01, gun()); lights(); cam4()  # the mushroom cloud is painted
 def i_air():
-    for x, z, y, s in ((-.92, .46, .4, .86), (.14, .74, .9, .76), (.58, -.10, -.4, .98)): m_bomb(); pose(20, -62, 16, s, (x, y, z))
+    for x, z, y, s in ((-.92, .46, .4, .86), (.62, .30, -.4, 1.16)): m_bomb(); pose(20, -62, 16, s, (x, y, z))
     r = glow((1, .04, .06), 7); c = Vector((.1, .3, -1.42)); T = Matrix.Translation(c) @ Matrix.Rotation(R(18), 4, 'X')
     for o in (torus((0, 0, 0), (0, 0, 1), 1.55, .06, r), torus((0, 0, 0), (0, 0, 1), .85, .05, r), *[box(1.55 * math.cos(a), 1.55 * math.sin(a), 0, .55, .10, .08, r, .02, (0, 0, math.degrees(a))) for a in ring(4)]): bpy.context.view_layer.update(); o.matrix_world = T @ o.matrix_world
     pose(); lights(accent=((1, .1, .08), 160, (.1, -1, -1.1))); cam4()
 def zig(pts, y, t, mat): return prism('bolt', pts, y - t / 2, y + t / 2, mat, .045, 3)
 BOLT = [(.18, .55), (-.62, -.62), (-.08, -.50), (-.42, -1.85), (.78, -.18), (.20, -.30), (.72, .55)]
 def i_storm():
-    volume([(-1.05, .3, .85, .62), (-.35, .2, 1.18, .74), (.48, .3, 1.02, .72), (1.15, .3, .72, .55), (0, .1, .70, .62), (-.6, 0, .62, .5), (.6, 0, .58, .5)], (1.9, .75), 13, (.38, .44, .62), None, 2.2, .10)
-    zig(BOLT, -1.2, .30, glow((1, .50, .03), 8)); zig([(x * .62 - .02, z * .86 - .06) for x, z in BOLT], -1.42, .06, glow((1, .88, .40), 12)); b = glow((.45, .75, 1), 16); bolt((-.95, -.6, .3), (-1.35, -.6, -1.15), b, 4, .06, .26, 8, 1); bolt((1.0, -.6, .3), (1.42, -.6, -.95), b, 8, .055, .26, 8, 1)
+    zig(BOLT, -1.2, .30, glow((1, .50, .03), 8)); zig([(x * .62 - .02, z * .86 - .06) for x, z in BOLT], -1.42, .06, glow((1, .88, .40), 12)); b = glow((.45, .75, 1), 16); pose(0, 0, 0, 1.12, (0, 0, -.12))
     pose(); lights(accent=((.45, .65, 1), 420, (0, -1.6, -.3))); cam4()
 def i_poison():
-    volume([(-1.0, .9, -.7, .72), (-.35, 1.1, -1.05, .72), (.5, 1, -1.0, .74), (1.1, 1, -.5, .62), (-1.15, 1, .15, .55), (1.0, 1.2, .35, .52), (-.6, 1.3, .8, .5)], (1.7, .95), 5, (.38, .66, .10), None, 2.4, .22); m_gas(); pose(0, 42, 24, 1.24, (.05, -.6, .12)); lights(accent=((.4, 1, .1), 260, (0, .1, -1.6))); cam4()
+    m_gas(); pose(0, 42, 24, 1.42, (.05, -.6, .12)); lights(accent=((.4, 1, .1), 260, (0, .1, -1.6))); cam4()
 def i_meteor(): m_meteor(12); pose(20, -30, 0, 1.12, (.62, 0, -.62)); lights(accent=((1, .35, .05), 90, (-.8, -1.5, .8))); cam4()
 
 # ------------------------------------------------------------------ items
 def plus(c, s, mat, t=.22, y=0): a, b = s, s * .36; return prism('plus', [(c[0] + x, c[1] + z) for x, z in ((-b, -a), (b, -a), (b, -b), (a, -b), (a, b), (b, b), (b, a), (-b, a), (-b, b), (-a, b), (-a, -b), (-b, -b))], y - t, y + t, mat, .06, 4)
 def i_repair():
-    st = paint((.30, .34, .38), .30, 1, .2, .85); c = paint((.74, .78, .84), .20, .0, .3, 1.0, .85); n = 10; pts = []
-    for i in range(n):
-        for q, r in ((-.32, 1.02), (-.20, 1.34), (.20, 1.34), (.32, 1.02)): a = (i + q) / n * tau; pts.append((r * math.cos(a), r * math.sin(a)))
-    prism('gear', pts, -.16, .16, st, .05); torus((0, -.17, 0), (0, 1, 0), .74, .07, glow((.10, 1, .30), 5)); pose(0, 0, 0, 1.12, (-.05, .5, .18))
+    c = paint((.74, .78, .84), .20, .0, .3, 1.0, .85)
     h = [(math.cos(a) * .56 + 1.22, math.sin(a) * .56) for a in np.linspace(R(45), R(155), 9)] + [(-1.22 - math.cos(a) * .50, math.sin(a) * .50) for a in np.linspace(R(155), R(35), 9)]
     jaw = lambda s: [(s * 1.72, .22), (s * 1.18, .24), (s * 1.06, 0), (s * 1.18, -.24), (s * 1.72, -.22)]
     up = [(1.60, .44), (1.40, .56), (1.15, .57), (.90, .46), (.70, .24), (-.70, .24), (-.90, .46), (-1.15, .57), (-1.40, .56), (-1.60, .44)]; o = [(1.62, .22)] + up + [(-1.62, .22), (-1.20, .24), (-1.08, 0), (-1.20, -.24), (-1.62, -.22)] + [(x, -z) for x, z in up[::-1]] + [(1.62, -.22), (1.20, -.24), (1.08, 0), (1.20, .24)]
-    prism('spanner', o, -.15, .15, c, .06, 4); box(0, -.15, 0, 1.15, .05, .20, paint((.05, .42, .12), .3), .03); pose(0, 45, 8, 1.08, (0, -.45, 0)); plus((1.12, -1.12), .60, paint((.03, .62, .12), .22, .2, .9), .2, -1.0); plus((1.12, -1.12), .44, glow((.45, 1, .50), 6), .03, -1.22); pose(); lights(accent=((.1, 1, .3), 110, (.6, -2, -.6))); cam4()
+    prism('spanner', o, -.15, .15, c, .06, 4); box(0, -.15, 0, 1.15, .05, .20, paint((.05, .42, .12), .3), .03); pose(0, 45, 8, 1.26, (-.12, -.45, .12)); plus((.98, -.98), .86, paint((.03, .62, .12), .22, .2, .9), .2, -1.0); plus((.98, -.98), .64, glow((.45, 1, .50), 6), .03, -1.22); pose(); lights(accent=((.1, 1, .3), 110, (.6, -2, -.6))); cam4()
 def plate(outline, y, dome, mat, t=.12, n=14):
     """A domed plate with the given outline [(x, z)], bulging towards the camera."""
     bm = bmesh.new(); c = bm.verts.new((0, y - dome, 0)); rows = [[bm.verts.new((x * q, y - dome * (1 - q * q), z * q)) for x, z in outline] for q in np.linspace(0, 1, n)[1:]]; m = len(outline); [bm.faces.new((c, rows[0][i], rows[0][(i + 1) % m])) for i in range(m)]; [bm.faces.new((a[i], a[(i + 1) % m], b[(i + 1) % m], b[i])) for a, b in zip(rows, rows[1:]) for i in range(m)]
@@ -77,8 +69,8 @@ def portal_mat():
     m, k = new_mat('glow'); P = (k('ShaderNodeTexCoord'), 3); z = k('ShaderNodeSeparateXYZ', {0: P}); r = k('ShaderNodeVectorMath', {0: P}, operation='LENGTH'); a = k.math('ADD', k.math('ARCTAN2', (z, 1), (z, 0)), k.math('MULTIPLY', k.math('LOGARITHM', k.math('ADD', (r, 1), .06), 2.718), 2.6)); w = k.math('ADD', k.math('MULTIPLY', k.math('SINE', k.math('MULTIPLY', a, 4)), .5), .5)
     n = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': 3.0, 'Detail': 6.0}); s = k.math('ADD', k.math('MULTIPLY', w, .62), k.math('MULTIPLY', n, .45)); f = k('ShaderNodeMapRange', {0: (r, 1), 1: .0, 2: .75, 3: .55, 4: 0.0}); c = k.ramp(k.math('ADD', s, f), (.18, (.035, .004, .16)), (.48, (.30, .03, .85)), (.78, (.80, .30, 1)), (1.0, (1, .88, 1))); finish(k, k('ShaderNodeEmission', {'Color': c, 'Strength': 1.5})); return m
 def i_double():
-    m_shell(); pose(0, 62, 16, 1.22, (-.62, .8, .45)); m_shell(); pose(0, 118, -16, 1.22, (.62, 1.3, .45)); g = paint((1.0, .90, .56), .25, .0, .9, 0, .15); text('×2', 2.7, .20, g, .07); [setattr(o, 'location', (0, -.92, -.70)) for o in [bpy.context.scene.objects[-1]]]; bpy.data.curves[-1].offset = .05
-    t = text('×2', 2.7, .16, paint((.30, .004, .008), .25, .2, .8), .20); t.location = (0, -.62, -.70); pose(); lights(accent=((1, .12, .04), 160, (0, -2, -1.6))); cam4()
+    m_shell(); pose(0, 62, 16, 1.22, (-.62, .8, .62)); m_shell(); pose(0, 118, -16, 1.22, (.62, 1.3, .62)); g = paint((1.0, .95, .74), .3, .0, .5, 0, .0); text('×2', 2.7, .20, g, .07); [setattr(o, 'location', (0, -.92, -.70)) for o in [bpy.context.scene.objects[-1]]]; bpy.data.curves[-1].offset = .03
+    t = text('×2', 2.7, .16, paint((.035, .004, .008), .4, .2, .3), .20); t.data.offset = .15; t.location = (0, -.62, -.70); pose(); lights(accent=((1, .12, .04), 160, (0, -2, -1.6))); cam4()
 def curl(z, x0, x1, r, up, mat, w=.13, y=0):
     """A gust: a straight stroke that rolls up at the end."""
     p = [(x0 + (x1 - x0) * t, y, z) for t in np.linspace(0, 1, 14)]; p += [(x1 + r * (1 - .55 * t) * math.sin(t * 5.2), y - .02 * t, z + up * (r - r * (1 - .55 * t) * math.cos(t * 5.2))) for t in np.linspace(.04, 1, 34)]
@@ -87,7 +79,7 @@ def curl(z, x0, x1, r, up, mat, w=.13, y=0):
     ball(*p[-1], w * .66, mat); return cu
 def i_wind():
     m, k = new_mat('wind'); lw = k('ShaderNodeLayerWeight', {0: .4}); c = k.mix((lw, 1), (.62, .82, .95), (.95, .99, 1)); finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': (c, 2), 'Roughness': .16, 'Coat Weight': 1.0, 'Emission Color': (.18, .55, .85, 1), 'Emission Strength': .30}))
-    curl(.52, -1.72, .55, .56, 1, m, .165); curl(.02, -1.30, 1.12, .36, 1, m, .14, .1); curl(-.50, -1.62, -.18, .46, -1, m, .15); pose(0, 0, -8, 1.0, (0, .3, .12))
+    curl(.50, -1.72, .55, .60, 1, m, .22); curl(-.06, -1.40, .75, .3, 1, m, .20, .1); curl(-.62, -1.62, -.32, .46, -1, m, .20); pose(0, 0, -8, 1.0, (0, .3, .12))
     o = lambda s: [(s * math.cos(a), s * math.sin(a)) for a in ring(8, tau / 16)]; prism('sign', o(.86), -.10, .10, chrome(), .05); prism('sign2', o(.76), -.16, .0, paint((.80, .015, .02), .22, .3, .9), .04); box(0, -.18, 0, .92, .10, .25, paint((.95, .95, .93), .3, .2), .04); pose(0, 0, -10, .96, (1.0, -1.0, -1.02)); lights(); cam4()
 def i_vision():
     g = paint((.13, .17, .075), .40, 1, .2); d = gun(); s = chrome()
@@ -126,7 +118,7 @@ def i_over():
     for x, s in ((-.78, .84), (.40, 1.12)): v = [(-.62, 1.32), (.02, 1.32), (.95, 0), (.02, -1.32), (-.62, -1.32), (.26, 0)]; prism('chev', v, -.24, .24, g, .10, 5); prism('core', [(-.28, 1.12), (-.06, 1.12), (.70, 0), (-.06, -1.12), (-.28, -1.12), (.44, 0)], -.30, -.2, e, .03); pose(0, 0, -20, s, (x, -.3 * s, 0))
     lights(accent=((1, .35, .05), 120, (-1.6, -1.5, -.8))); cam4()
 def i_cloak():
-    m = cloth((.085, .034, .20), trans=.0); bm = bmesh.new(); N, M = 96, 60; Z = np.linspace(-1.75, 1.62, M)
+    m = cloth((.19, .055, .46), trans=.0); bm = bmesh.new(); N, M = 96, 60; Z = np.linspace(-1.75, 1.62, M)
     def rad(z): return np.interp(z, [-1.75, -1.2, -.75, -.35, .1, .6, 1.05, 1.4, 1.62], [1.62, 1.50, 1.12, .96, 1.02, .98, .74, .36, .04])
     g = [[bm.verts.new((r * math.sin(a) * (1 + .05 * math.sin(a * 9 + z) * max(0, .3 - z)), -r * math.cos(a) * .85 + .22 * max(0, z) ** 1.5, z + .10 * math.cos(a) * (z > .4))) for a in ring(N)] for z in Z for r in (float(rad(z)),)]
     for i in range(M - 1):
@@ -138,15 +130,14 @@ def i_cloak():
     pts = []
     for a in ring(60): z = .22 + .99 * math.sin(a); x = .67 * (1 - .30 * max(0, z - .2) / .9) * math.cos(a); r = float(rad(z)); pts.append((x, -math.sqrt(max(0, r * r - x * x)) * .85 + .22 * max(0, z) ** 1.5 - .07, z + .10 * (z > .4)))
     tube(pts + pts[:1], .062, glow((.50, .10, 1), 5)); ball(0, .05, .15, .84, emit('dark', (.004, .002, .010), 1), (.95, .8, 1.1)); e = glow((.80, .42, 1), 12)
-    for s in (-1, 1): prism('eye', [(s * .12, .16), (s * .48, .40), (s * .44, .18), (s * .26, .08)], -.84, -.74, e, .02)
+    for s in (-1, 1): prism('eye', [(s * .09, .10), (s * .54, .44), (s * .50, .14), (s * .28, .00)], -.84, -.74, e, .02)
     lathe([(-.06, 0), (-.06, .20), (.06, .20), (.06, 0)], brass(), .02).matrix_world = Matrix.Translation((0, -1.02, -.92)) @ Matrix.Rotation(R(90), 4, 'Z'); pose(0, 0, -18, .98, (0, 0, .14)); lights(rim=(.65, .45, 1), accent=((.5, .15, 1), 50, (0, -2.4, .4))); cam4()
 def i_pulse():
     d = gun(); c = copper(); s = chrome(); b = glow((.45, .78, 1), 16); T = Matrix.Rotation(R(-90), 4, 'Y')
-    L = [lathe([(-1.5, 0), (-1.5, .80), (-1.30, .80), (-1.18, .56), (-1.05, .50), (-1.05, 0)], d, .05), band(-1.4, .06, .83, glow((.1, .5, 1), 7)), lathe([(-1.05, 0), (-1.05, .22), (.55, .16), (.55, 0)], paint((.05, .11, .35), .3), .02), *[torus((-.92 + i * .185, 0, 0), (1, 0, 0), .42 - i * .014, .095, c) for i in range(8)], lathe([(.50, 0), (.50, .34), (.62, .34), (.62, 0)], d, .03), ball(.95, 0, 0, .50, glow((.10, .45, 1), 6)), torus((.95, 0, 0), (1, 0, 0), .52, .07, s), torus((.95, 0, 0), (0, 1, 0), .52, .05, s), torus((.95, 0, 0), (0, 0, 1), .52, .05, s)]; bpy.context.view_layer.update()
+    L = [lathe([(-1.5, 0), (-1.5, .80), (-1.30, .80), (-1.18, .56), (-1.05, .50), (-1.05, 0)], d, .05), band(-1.4, .06, .83, glow((.1, .5, 1), 7)), lathe([(-1.05, 0), (-1.05, .22), (.55, .16), (.55, 0)], paint((.05, .11, .35), .3), .02), *[torus((-.92 + i * .29, 0, 0), (1, 0, 0), .52 - i * .02, .15, c) for i in range(5)], lathe([(.50, 0), (.50, .34), (.62, .34), (.62, 0)], d, .03), ball(1.0, 0, 0, .66, glow((.10, .45, 1), 6)), torus((1.0, 0, 0), (1, 0, 0), .68, .09, s), torus((1.0, 0, 0), (0, 1, 0), .68, .07, s)]; bpy.context.view_layer.update()
     for o in L: o.matrix_world = T @ o.matrix_world
-    for i, a in enumerate((20, 78, 135, 172, 48, 108)): v = Vector((math.cos(R(a)), -.35, math.sin(R(a)))); bolt(Vector((0, 0, .95)) + v * .42, Vector((0, 0, .95)) + v * (1.25 if i < 4 else .95), b, i + 21, .06, .26, 7, 1)
     pose(-10, 0, 0, .98, (0, 0, -.24)); w = glow((.12, .55, 1), 9)
-    for r, t, z in ((1.08, .10, -.66), (1.66, .075, -.86)): torus((0, 0, z), (0, -.36, 1), r, t, w)
+    for r, t, z in ((1.12, .13, -.62), (1.72, .11, -.86)): torus((0, 0, z), (0, -.36, 1), r, t, w)
     pose(); lights(accent=((.2, .55, 1), 260, (0, -1.4, .9))); cam4()
 def i_flame():
     d = gun(); g = brass(); r = paint((.72, .05, .012), .3, 1, .4); lathe([(-1.6, 0), (-1.6, .22), (-.95, .22), (-.90, .34), (-.10, .36), (.0, .30), (.25, .30), (.60, .46), (.70, .46), (.70, .36), (.45, .22), (.45, 0)], d, .03); band(-.50, .50, .38, r, .03); band(-.02, .08, .37, g); band(-.92, .10, .37, g); [band(x, .05, .315, g) for x in (.10, .20)]

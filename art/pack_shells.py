@@ -1,43 +1,39 @@
-"""Bloom, painted effects and webp for the renders of shells.py. Usage: python pack_shells.py RAW_DIR DEST_DIR [contact-sheet.png]"""
+"""Painter's finish and webp for the renders of shells.py. Usage: python pack_shells.py RAW_DIR DEST_DIR [name-part]"""
 import sys, glob, os, numpy as np
-from PIL import Image, ImageFilter
-RAW, DEST = sys.argv[1:3]; os.makedirs(DEST, exist_ok=True)
-SIZE = {'shell': (160, 104), 'icon': (128, 128), 'gear-crate': (192, 192), 'gear-chute': (320, 260), 'gear-plane': (960, 300)}
+from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import shell_fx
+SIZE = {'shell': (200, 130), 'shell-fly': (320, 208), 'icon': (256, 256), 'gear-crate': (192, 192), 'gear-chute': (240, 195), 'gear-plane': (720, 225)}
 load = lambda p: np.asarray(Image.open(p).convert('RGBA'), np.float32) / 255
-def gm(n, r): d = np.arange(n); m = np.exp(-((d[:, None] - d) ** 2) / (2 * max(r, .3) ** 2)); return (m / m[n // 2].sum()).astype(np.float32)
-def blur(a, r): return np.einsum('ij,jkc->ikc', gm(a.shape[0], r), np.einsum('ijc,jk->ikc', a, gm(a.shape[1], r)))
 def over(top, bot): return top + bot * (1 - top[..., 3:4])  # both premultiplied
 
 
-def bloom(im, g, k):
-    """Light that spills over the edge: near white core, wide coloured halo."""
-    w = im.shape[1]; e = g[..., :3] * g[..., 3:4]; h = sum(blur(e, w * r) * q for r, q in ((.008, .55), (.025, .50), (.07, .42))) * k; h = np.minimum(h, 1)
-    rgb = 1 - (1 - im[..., :3]) * (1 - h * (.35 + .65 * (1 - im[..., 3:4]))); a = 1 - (1 - im[..., 3:4]) * (1 - np.clip(h.max(2, keepdims=True) * 1.05, 0, 1)); return np.concatenate([np.minimum(rgb, a), a], 2)
+def fill(im, share=.94, round_=1.06):
+    """Square crop that lets the drawing fill a round button: its box takes `share` of the picture, its smallest circle at most `round_`."""
+    ys, xs = np.nonzero(im[..., 3] > .4); P = np.stack([xs, ys], 1)[::7].astype(float); c = np.array([(xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2]); b = max(np.ptp(xs), np.ptp(ys)) + 1
+    for i in range(300): d = P - c; q = np.hypot(*d.T); j = q.argmax(); c = c + d[j] * .5 / (i + 2)
+    r = np.hypot(*(P - c).T).max(); s = max(b / share, 2 * r / round_); lo = np.array([xs.min(), ys.min()]); hi = np.array([xs.max(), ys.max()]); m = s * (1 - share) / 2; c = np.clip(c, hi + m - s / 2, np.maximum(lo - m + s / 2, hi + m - s / 2)); return c, s
 def finish(f):
-    n = os.path.basename(f)[:-4]; im = load(f); im[..., :3] *= im[..., 3:4]; gp = f[:-4] + '.g.png'; size = SIZE.get(n) or SIZE.get(n.split('-')[0])
-    if n.startswith('icon'): import shell_fx; im = shell_fx.apply(n, im, over, blur)
-    if os.path.exists(gp): im = bloom(im, load(gp), 1.0)
-    a = np.maximum(im[..., 3:4], 1e-4); im = np.concatenate([np.clip(im[..., :3] / a, 0, 1), im[..., 3:4]], 2); y = im[..., :3] @ [.3, .59, .11]
-    im[..., :3] = np.clip(y[..., None] + (im[..., :3] - y[..., None]) * 1.08, 0, 1); im[..., :3] = im[..., :3] + (im[..., :3] - .5) * im[..., :3] * (1 - im[..., :3]) * .35  # a touch of colour and contrast
-    p = Image.fromarray((np.clip(np.concatenate([im[..., :3] * im[..., 3:4], im[..., 3:4]], 2), 0, 1) * 255 + .5).astype('uint8'), 'RGBa').resize(size, Image.LANCZOS)
-    p = p.filter(ImageFilter.UnsharpMask(.8, 45, 0)); q = np.asarray(p).copy(); q[..., :3] = np.minimum(q[..., :3], q[..., 3:4]); return n, Image.fromarray(q, 'RGBa').convert('RGBA')
+    n = os.path.basename(f)[:-4]; im = load(f); icon = n.startswith('icon'); im[..., :3] *= im[..., 3:4]
+    gp = f[:-4] + '.g.png'; size = SIZE.get(n) or SIZE.get(n.split('-')[0])
+    if os.path.exists(gp): g = load(gp); lum = (g[..., :3] * g[..., 3:4]); glow = np.clip(shell_fx.gauss(lum.max(2), 1.5) * 1.6, 0, 1)
+    else: glow = np.zeros(im.shape[:2], np.float32); lum = im[..., :3] * 0
+    k = im.shape[1] / size[0] if not icon else 2
+    if n == 'gear-crate': im, lum, glow = (np.pad(q, ((12, 12), (12, 12), (0, 0))[:q.ndim]) for q in (im, lum, glow))  # room for its contour
+    if icon: m = ((round(im.shape[0] * shell_fx.PAD),) * 2,) * 2; im, lum, glow = np.pad(im, (*m, (0, 0))), np.pad(lum, (*m, (0, 0))), np.pad(glow, m)
+    im = shell_fx.paint_over(im, glow, w=(1.6 if icon else 1.9) * k, smooth=.20 if n in ('icon-w-ICE', 'icon-w-BLACK_HOLE', 'shell-ice') else .09)
+    if icon:
+        im = shell_fx.apply(n, im, over); im = shell_fx.contour(im, 2.5, .22); c, s = fill(im)
+    h = np.minimum(shell_fx.gauss(lum, 4 * k / 2) * .5 + shell_fx.gauss(lum, 9 * k / 2) * .35, 1) * (1 - im[..., 3:4]) * (.75 if icon else .5); im = np.concatenate([im[..., :3] + h, np.clip(im[..., 3:4] + h.max(2, keepdims=True), 0, 1)], 2)  # a tight rim of light, no veil
+    im = np.clip(im, 0, 1); im[..., :3] = np.minimum(im[..., :3], im[..., 3:4]); p = Image.fromarray((im * 255 + .5).astype('uint8'), 'RGBa')
+    if icon: q = 200; P = Image.new('RGBa', (p.width + 2 * q, p.height + 2 * q)); P.paste(p, (q, q)); x, y = c + q - s / 2; p = P.resize(size, Image.LANCZOS, box=(x, y, x + s, y + s))
+    else: p = p.resize(size, Image.LANCZOS)
+    a = np.asarray(p.convert('RGBA'), np.float32) / 255; o = a[..., 3:4]; b = shell_fx.gauss(np.concatenate([a[..., :3] * o, o], 2), .9); a[..., :3] = np.clip(a[..., :3] + (a[..., :3] - b[..., :3] / np.maximum(b[..., 3:4], .01)) * .55 * (o > .3), 0, 1)
+    return n, Image.fromarray((a * 255 + .5).astype('uint8'), 'RGBA')
 
 
 if __name__ == '__main__':
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); done = []; total = 0
+    RAW, DEST = sys.argv[1:3]; part = sys.argv[3] if len(sys.argv) > 3 else ''; os.makedirs(DEST, exist_ok=True); total = n_ = 0
     for f in sorted(glob.glob(RAW + '/*.png')):
-        if f.endswith('.g.png'): continue
-        n, p = finish(f); done.append((n, p)); q = f'{DEST}/{n}.webp'; p.save(q, quality=80 if n[0] == 'i' else 84, method=6, alpha_quality=80); total += os.path.getsize(q)
-    print(len(done), 'files', total // 1024, 'KB')
-    if len(sys.argv) > 3:  # everything large, and again at the size the player sees, over a light and a dark ground
-        W = 1500; x = y = row = 0; S = Image.new('RGB', (W, 2600), (84, 104, 122)); S.paste((24, 28, 36), (0, 1300, W, 2600))
-        for z in (1, 0):
-            for n, p in done:
-                q = p if z else p.resize((max(1, round(p.width * .34)), max(1, round(p.height * .34))), Image.LANCZOS)
-                if q.width > 480: q = q.resize((480, 150))
-                if x + q.width > W: x = 0; y += row; row = 0
-                S.paste(q, (x, y), q)
-                if y + 1300 + q.height < 2600: S.paste(q, (x, y + 1300), q)
-                x += q.width + 6; row = max(row, q.height + 4)
-            x = 0; y += row + 8; row = 0
-        c = S.crop((0, 0, W, min(y, 1300))); d = S.crop((0, 1300, W, 1300 + min(y, 1300))); o = Image.new('RGB', (W, c.height * 2)); o.paste(c, (0, 0)); o.paste(d, (0, c.height)); o.save(sys.argv[3])
+        if f.endswith('.g.png') or part not in f: continue
+        n, p = finish(f); q = f'{DEST}/{n}.webp'; p.save(q, quality=90, method=6, alpha_quality=95); total += os.path.getsize(q); n_ += 1
+    print(n_, 'files', total // 1024, 'KB')
