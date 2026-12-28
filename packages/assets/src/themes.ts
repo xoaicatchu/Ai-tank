@@ -33,7 +33,7 @@ export const THEMES: Record<MapId, SceneTheme> = {
     sky: [[0, '#3f7fb0'], [0.35, '#a9bfb8'], [0.65, '#f3cf97'], [1, '#fbdca6']], light: '#ffd98a',
     terrain: { soil: '#d49a52', rock: '#8a5228', burn: '#2a1a10' },
     cloud: { light: '#ffe6bd', shade: '#b98f86', alpha: 0.5, count: 0 }, hazard: { top: '#c08f4c', deep: '#5e3a18', glow: '#f1cf90', alpha: 0.96 },
-    air: 'sand', haze: [['#ffd9a0', 0.5], ['#f7c98c', 0.42], ['#e9b274', 0.3]], sun: { x: 0.3, y: 0.235, r: 0.8, color: '#ffc37a', bloom: 0.15, rays: 0.16 }, life: ['vultures'],
+    air: 'sand', haze: [['#e6b07c', 0.14], ['#e2a468', 0.12], ['#d79657', 0.08]], sun: { x: 0.3, y: 0.235, r: 0.8, color: '#ffc37a', bloom: 0.05, rays: 0.02 }, life: ['vultures'],
     groups: [['cactus', 'sandrock', 'cactus'], ['sandrock', 'bones', 'sandrock'], ['bones', 'sandrock'], ['sandbag', 'crates', 'banner'], ['cactus', 'bones'], ['trap', 'sandrock']],
   }),
   FROZEN_MOUNTAIN: theme({
@@ -55,7 +55,7 @@ export const THEMES: Record<MapId, SceneTheme> = {
     sky: [[0, '#3a4a66'], [0.35, '#77808f'], [0.65, '#d3a47c'], [1, '#eec08c']], light: '#ffd3a1',
     terrain: { soil: '#7d6a5a', rock: '#46403e', burn: '#120e0d' },
     cloud: { light: '#d9ae8c', shade: '#4d4f5e', alpha: 0.6, count: 0 }, hazard: { top: '#7d8f4a', deep: '#2b3520', glow: '#d2e08a', alpha: 0.93 },
-    air: 'smog', haze: [['#e2b48c', 0.42], ['#bd9880', 0.4], ['#8f7d78', 0.3]], sun: { x: 0.27, y: 0.43, r: 0.75, color: '#ffb574', bloom: 0.26, rays: 0.26 }, life: ['birds'],
+    air: 'smog', haze: [['#a98a8a', 0.16], ['#8f7d84', 0.14], ['#7a6c74', 0.1]], sun: { x: 0.27, y: 0.43, r: 0.75, color: '#ffb574', bloom: 0.07, rays: 0.02 }, life: ['birds'],
     groups: [['wreck', 'rubble', 'lamp'], ['rubble', 'rubble', 'deadtree'], ['lamp', 'trap', 'rubble'], ['sandbag', 'crates', 'banner'], ['trap', 'trap'], ['rubble', 'wreck']],
   }),
   MOON_BASE: theme({
