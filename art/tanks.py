@@ -1,11 +1,10 @@
 """Six tanks, rendered in layers: track frames, hull, turret, barrel. Usage: python tanks.py OUT [TYPE,...] [preview]"""
 import sys, os; sys.path.insert(0, os.path.dirname(__file__))
 from kit import *
-from flat import *
 
 OUT = sys.argv[1]; ONLY = sys.argv[2].split(',') if len(sys.argv) > 2 else None; PREVIEW = len(sys.argv) > 3
 PAINT = {'RANGER': (.16, .24, .055), 'TITAN': (.20, .23, .26), 'FALCON': (.55, .30, .05), 'PHANTOM': (.10, .07, .19), 'THUNDER': (.05, .16, .38), 'INFERNO': (.42, .05, .02)}
-YAW, PITCH = 0, 7
+YAW, PITCH = -14, 13
 PIVOT = 2.4  # height of the barrel axis in units
 
 class Kit:
@@ -158,7 +157,7 @@ def build(name, part, paint, phase=0.0):
     else: f(k, part)
 
 
-PPU = 50
+PPU = 34 if PREVIEW else 50
 
 
 def frame(part):
@@ -171,16 +170,22 @@ def made(fn):
     before = set(bpy.data.objects); fn(); bpy.context.view_layer.update(); return [o for o in bpy.data.objects if o not in before]
 
 
-def lights(): studio()
-LINE, INNER = 5.0, 1.6  # ink in picture pixels, 5 of them per game pixel
+def lights(): studio(3.4, .62)
 
 
+HERO = 'hero' in sys.argv
 for name in ONLY or DESIGN:
+    if HERO:  # the whole tank in one large picture for the menus, barrel raised by 14 degrees
+        for tag, paint in (('a', (0, 0, 0)), ('b', (.5, .5, .5))):
+            s = reset(64); s.view_settings.exposure = -1; lights(); build(name, 'track', (.09, .085, .075)); build(name, 'hull', paint); build(name, 'turret', paint)
+            for o in made(lambda: build(name, 'barrel', paint)): o.matrix_world = Matrix.Translation((0, 0, PIVOT)) @ Matrix.Rotation(-R(14), 4, 'Y') @ o.matrix_world
+            camera(.55, 2.6, 10.7, 6.4, 110, YAW, PITCH); shot(f'{OUT}/{name}-hero-{tag}.png')
+        continue
     if PREVIEW:
         reset(24); lights()
         for p in ('track', 'hull', 'turret'): build(name, p, PAINT[name])
         for o in made(lambda: build(name, 'barrel', PAINT[name])): o.matrix_world = Matrix.Translation((0, 0, PIVOT)) @ Matrix.Rotation(-R(18), 4, 'Y') @ o.matrix_world
-        frame('hull'); ink(f'{OUT}/{name}.png', LINE, INNER).save(f'{OUT}/{name}.png'); continue
+        frame('hull'); shot(f'{OUT}/{name}.png'); continue
     # Each painted part is rendered with black and with mid grey paint. The difference is what the player's colour multiplies.
     for tag, paint in (('a', (0, 0, 0)), ('b', (.5, .5, .5))):
         for part in ('hull', 'turret', 'barrel'):
@@ -190,8 +195,8 @@ for name in ONLY or DESIGN:
                 tr = made(lambda: build(name, 'track', paint)); hu = made(lambda: build(name, 'hull', paint)); tu = made(lambda: build(name, 'turret', paint))
                 for o in tr: o.is_holdout = part == 'hull'; o.visible_camera = part == 'hull'
                 for o in (tu if part == 'hull' else hu): o.visible_camera = False
-            frame(part); f = f'{OUT}/{name}-{part}-{tag}.png'; ink(f, LINE, INNER).save(f)
+            frame(part); shot(f'{OUT}/{name}-{part}-{tag}.png')
     for i in range(FRAMES):
         s = reset(40); s.view_settings.exposure = -1; lights(); build(name, 'track', (.09, .085, .075), i / FRAMES)
         for o in made(lambda: build(name, 'hull', (.2, .2, .2))): o.visible_camera = False
-        frame('track'); f = f'{OUT}/{name}-track-{i}.png'; ink(f, LINE, INNER).save(f)
+        frame('track'); shot(f'{OUT}/{name}-track-{i}.png')

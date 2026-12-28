@@ -62,4 +62,4 @@ Không có `DATABASE_URL` và `REDIS_URL` thì server vẫn chạy đủ tính n
 
 ## Bản quyền tài nguyên
 
-Hình 2D tạo bằng code trong `art/` (Blender và Python); biểu tượng và âm thanh tổng hợp trong `packages/assets`. Không dùng hình hay âm thanh của bên thứ ba. Font Exo 2 theo giấy phép SIL OFL 1.1.
+Hình 2D tạo bằng code trong `art/` (Blender và Python); biểu tượng và âm thanh tổng hợp trong `packages/assets`. Không dùng hình hay âm thanh của bên thứ ba. Font Saira Condensed và Be Vietnam Pro theo giấy phép SIL OFL 1.1.

@@ -1,0 +1,58 @@
+# Art direction: "Steel & Storm"
+
+One picture, one light, one lens. Every asset and every screen has to look like it came out of the same high-budget
+mobile artillery game (think of the finish of Tank Stars, World of Tanks Blitz menus, Brawl/Clash loading art), with our own
+original designs. Never copy or trace Gunny, DDTank or any other game's art, logos, names or characters.
+
+## What the player rejected, and why
+1. Hand-drawn canvas shapes: "like a child drew it". 2. Flat cel shading with ink outlines: "still childish, not
+professional". 3. The maps feel cramped and dull: one huge wall of rock fills the screen, no vista, nothing to look at.
+4. The start menu is dull: a tank on a hill and some buttons.
+So: **no ink outlines, no flat fills, no visible primitive shapes, no cobblestone pattern, no clip-art clouds.**
+
+## Look
+- Pre-rendered with Cycles (path traced, PBR materials, real shadows, contact occlusion, bevels everywhere), then saved as light
+  2D webp pictures. The game itself stays 2D: nothing 3D runs in the browser.
+- Stylised realism: believable materials and light, slightly chunky proportions, strong readable silhouettes, detail at three
+  scales (big form, panels/rocks, scratches/pebbles). Rich but controlled colour; never plastic grey, never neon everywhere.
+- Light: warm key from the **upper left, about 40 degrees high, slightly in front**; cool sky fill; crisp cool rim from the back
+  right. The same for tanks, props, ground and scenery so they sit together. HDRIs (Poly Haven, CC0) are in `/root/bl/hdri/*.exr`.
+- Depth: five planes. Sky and farthest range (baked together), far, middle, near landmark layer, play layer, and a dark, out of focus
+  foreground at the edges. Each plane further away is lighter, bluer/hazier and lower in contrast. The play layer has the
+  strongest contrast and saturation. Tanks must be readable at once against any background.
+- Every map has one hero landmark and one light event you remember:
+  - GREEN_VALLEY: morning sun rays over a misty river valley, waterfalls, a ruined stone fortress on a cliff, snow peaks.
+  - DESERT_WAR: low golden sun, huge rock arches and mesas, buried temple columns, dust plume.
+  - FROZEN_MOUNTAIN: blue hour, aurora, glacier walls with inner glow, a frozen shipwreck or old cable station with warm lamps.
+  - VOLCANO_ISLAND: erupting volcano at dusk, lava falls, ash lightning, basalt columns.
+  - DESTROYED_CITY: overcast sunset breaking through, broken skyscrapers, a collapsed highway/bridge, fires and smoke columns.
+  - MOON_BASE: earthrise, hard sunlight, base with domes, landing pad and lit windows, ridge lines, deep black sky with real stars.
+- Colour grade: filmic contrast, warm lights, cool shadows. Hazard colour stays readable (lava orange, toxic green, water blue).
+
+## Interface
+- Fonts: `--font-stencil` Saira Condensed 700/800 for titles, numbers and buttons; `--font-sans` Be Vietnam Pro for text. Vietnamese first.
+- Material: dark gunmetal plates with a fine bevel, a thin light top edge, small angled cuts softened by a radius (the player hates
+  ugly square corners), subtle brushed texture. Gold/orange only for the one main action. Team colours: blue #38a7ff, red #ff4d55.
+- No default web look: no identical rounded cards in a grid, no plain grey buttons, no emoji. Hierarchy like a shipped game: one huge
+  call to action, art as the hero, secondary actions small.
+- Works at 1920x1080, 1366x768, 932x430 and 844x390 (phones held sideways, touch targets at least 44 px), nothing overlaps.
+
+## Budgets (the player also complained about weight)
+Whole art folder at most 3.2 MB; what the first screen loads at most 700 KB; one map at most 550 KB on top. webp, quality 74-84.
+Battle frame rate must not fall: no full-screen filters every frame, no big new per-pixel work in JS.
+
+## File contract (webp files in `apps/web/src/art/`)
+| name | size | owner |
+|---|---|---|
+| `tank-<TYPE>-hull/turret/barrel-a/b`, `tank-<TYPE>-track-0..3` | as in `art/pack.py`, 5 px per game px; a = black paint, b = mid grey paint | 01 |
+| `hero-<TYPE>-a/b` | 3/4 view, transparent, 900 px wide, for menus | 01 |
+| `shell-*`, `gear-crate/chute/plane`, `icon-*` | shells 160x104, icons 128x128 transparent | 02 |
+| `boom*`, `smoke*`, `fx-*` sheets | owner decides | 03 |
+| `sky-<MAP>` | 1920x1080 opaque: sky + farthest range | 04 05 06 |
+| `land-<MAP>-1/2/3` | 2048 wide, transparent top, tiles seamlessly left-right; 1 far, 2 middle, 3 near with landmarks | 04 05 06 |
+| `fore-<MAP>` | 2048x420, transparent, seamless left-right, dark and out of focus | 04 05 06 |
+| `tile-<GROUND>_soil/rock`, `tile-brick`, `tile-ice`, `cap-<MAP>` | tiles 512x512 seamless; caps 1024x96 | 07 |
+| `prop-<name>-<0..2>`, `cloud-0..2` | 4 px per game px, transparent | 08 |
+| `key-home` | 1920x1080 menu key art | 09 |
+
+`GROUND` is GREEN, DESERT, FROZEN, VOLCANO, CITY, MOON. Raw PNG renders stay outside the repo.

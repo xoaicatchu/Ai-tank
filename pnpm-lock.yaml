@@ -106,7 +106,10 @@ importers:
 
   apps/web:
     dependencies:
-      '@fontsource/exo-2':
+      '@fontsource/be-vietnam-pro':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/saira-condensed':
         specifier: ^6.0.1
         version: 6.0.1
       '@tl/assets':
@@ -1036,8 +1039,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource/exo-2@6.0.1':
-    resolution: {integrity: sha512-ttGnMNyDNMYUyRumGA0oaFDgA7qTeF4GaeAhN3Fy8XrgtVxUsd82tS41XleRcl6T+XF9RTmCCPLuH45CwTFG3Q==}
+  '@fontsource/be-vietnam-pro@6.0.1':
+    resolution: {integrity: sha512-zczhIthSqXH4LzhvlMn4V+VqVTTfGJlkiaJlGZWFzyPTV7RI43gHRzK6gPiI6Vvie93Veh6d6fx5bewI+gQ3Vg==}
+
+  '@fontsource/saira-condensed@6.0.1':
+    resolution: {integrity: sha512-57OsU5IZIhQfTS4M0CU45WMRZS7tniei4/om58R3M7vIDtDpxRPZ80R1WZm+cPSE6nM4p5wKUPpyne/Ho2IeOg==}
 
   '@ioredis/commands@1.10.0':
     resolution: {integrity: sha512-UmeW7z4LfctwoQ5wkhVzgq8tXkreED2xZGpX+Bg+zA+WJFZCT6c062AfCK/Dfk81xZnnwdhJCUMkitihRaoC2Q==}
@@ -4091,7 +4097,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@fontsource/exo-2@6.0.1': {}
+  '@fontsource/be-vietnam-pro@6.0.1': {}
+
+  '@fontsource/saira-condensed@6.0.1': {}
 
   '@ioredis/commands@1.10.0': {}
 

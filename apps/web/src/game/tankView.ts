@@ -6,7 +6,7 @@ import { rad } from '@tl/physics';
 import type { Fx } from './fx';
 import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
 
-const FONT = '"Exo 2", sans-serif';
+const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
 
 /** The models are drawn a little larger than their hit box so they read well on a phone. */
 const GROW = 1.16;

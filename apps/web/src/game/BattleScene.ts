@@ -14,7 +14,7 @@ import { TankView } from './tankView';
 import { TerrainView } from './terrainView';
 import { buildAtlas, SHELL_SCALE } from './textures';
 
-const FONT = '"Exo 2", sans-serif';
+const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
 /** time the power bar needs from empty to full */
 const CHARGE_SECONDS = 3.6;
 export const QUALITY: Record<Exclude<Quality, 'auto'>, { density: number; max: number; dpr: number; distort: boolean; low: boolean }> = {
