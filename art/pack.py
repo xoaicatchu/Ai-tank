@@ -1,13 +1,11 @@
-"""Turns the raw renders into the webp files the game ships. Usage: python pack.py TANKS_DIR PROPS_DIR LAND_DIR DEST"""
+"""Turns the raw renders into the webp files the game ships. Usage: python pack.py TANKS_DIR PROPS_DIR LAND_DIR DEST
+TANKS_DIR is not read any more: the tanks have their own pack_tanks.py."""
 import sys, glob, os, re
 from PIL import Image
 T, P, L, D = sys.argv[1:5]; os.makedirs(D, exist_ok=True)
 
 
 def put(im, name, q): im.save(f'{D}/{name}.webp', quality=q, method=6, alpha_quality=90)
-for f in sorted(glob.glob(T + '/*.png')):
-    n = os.path.basename(f)[:-4]
-    if re.match(r'^[A-Z]+-(hull|turret|barrel|track|hero)-\w$', n): put(Image.open(f), 'tank-' + n, 90)
 for f in sorted(glob.glob(P + '/*.png')):
     n = os.path.basename(f)[:-4]; im = Image.open(f)
     if n.startswith('boom'): continue

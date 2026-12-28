@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { HP_NOTCH, TANKS } from '@tl/shared';
 import type { TankState } from '@tl/protocol';
 import { rad } from '@tl/physics';
+import { scorchedPart, sheet } from './art';
 import type { Fx } from './fx';
 import { drawPlate } from './hudInk';
 import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
@@ -10,6 +11,17 @@ const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
 
 /** The models are drawn a little larger than their hit box so they read well on a phone. */
 const GROW = 1.16;
+/** Barrel length in world pixels, so the flash sits on the muzzle that is drawn. */
+const BARREL: Record<TankState['type'], number> = { RANGER: 44, TITAN: 38, FALCON: 49, PHANTOM: 43, THUNDER: 46, INFERNO: 42 };
+
+/** The pictures hold 5 pixels per world pixel for close views. Seen from afar the graphics card would skip most of them and
+ *  the tank would crawl with noise, so far views use properly averaged half and quarter copies, made when first needed. */
+function level(scene: Phaser.Scene, key: string, lod: number): string {
+  if (!lod) return key;
+  const name = `${key}@${lod}`, t = scene.textures;
+  if (!t.exists(name)) { const im = t.get(level(scene, key, lod - 1)).getSourceImage() as HTMLCanvasElement; t.addCanvas(name, sheet(im.width / 2, im.height / 2, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, im.width / 2, im.height / 2); })); }
+  return name;
+}
 
 /** Track, hull, turret and barrel are separate sprites joined by springs. */
 export class TankView {
@@ -24,14 +36,15 @@ export class TankView {
   /** The aim gauge takes the place of the name while this tank is aiming. */
   aiming = false;
   private label: Phaser.GameObjects.Text; private plate: Phaser.GameObjects.Graphics;
-  private recoil = 0; private kick = 0; private sus = 0; private susV = 0; private dist = 0; private lastX = 0; private lastY = 0; private shownHp: number; private flash = 0; private vis = 1;
+  private recoil = 0; private kick = 0; private rock = 0; private rockV = 0; private speed = 0; private wear = 0; private readonly key: string; private sus = 0; private susV = 0; private dist = 0; private lastX = 0; private lastY = 0; private shownHp: number; private flash = 0; private vis = 1;
   private lost: { img: Phaser.GameObjects.Image; vx: number; vy: number; vr: number; still: boolean } | null = null;
   moving = 0;
   constructor(private scene: Phaser.Scene, readonly s: TankState, private fx: Fx, private solid: (x: number, y: number) => boolean) {
     const key = buildTank(scene, s.type, s.paint), k = 1 / TANK_SCALE, oy = 58 / 64;
     const im = (t: string) => scene.add.image(0, 0, t).setOrigin(0.5, oy).setScale(k);
-    this.barrel = scene.add.image(0, -24, `barrel-${key}`).setOrigin(4 / 52, 0.5).setScale(k);
+    this.barrel = scene.add.image(0, -24, `barrel-${key}`).setOrigin(4 / 56, 0.5).setScale(k);
     this.turret = im(`turret-${key}`); this.track = im(`track-${s.type}-0`); this.hull = im(`hull-${key}`);
+    this.key = key; for (const i of [this.track, this.hull, this.turret, this.barrel]) this.names.set(i, i.texture.key);
     this.ice = scene.add.image(0, -14, 'fx', 'fx-shard').setVisible(false);
     this.root = scene.add.container(s.x, s.y, [this.track, this.hull, this.barrel, this.turret]).setDepth(5);
     this.shadow = scene.add.image(s.x, s.y, 'fx', 'fx-glow').setTint(0x000000).setDepth(1).setAlpha(0.6);
@@ -44,18 +57,26 @@ export class TankView {
   }
   get cx() { return this.x; }
   get cy() { return this.y - 16; }
-  muzzle() { const a = rad(this.angle), px = this.x + Math.sin(this.tilt) * 24 * GROW, py = this.y - Math.cos(this.tilt) * 24 * GROW; return { px, py, x: px + this.dir * Math.cos(a) * 45, y: py - Math.sin(a) * 45, rot: this.dir > 0 ? -a : Math.PI + a }; }
+  muzzle() { const a = rad(this.angle), px = this.x + Math.sin(this.tilt) * 24 * GROW, py = this.y - Math.cos(this.tilt) * 24 * GROW; return { px, py, x: px + this.dir * Math.cos(a) * BARREL[this.s.type], y: py - Math.sin(a) * BARREL[this.s.type], rot: this.dir > 0 ? -a : Math.PI + a }; }
   jump(x: number, y: number, tilt: number) { this.x = this.tx = this.lastX = x; this.y = this.ty = this.lastY = y; this.tilt = this.tt = tilt; }
   target(x: number, y: number, tilt: number) { this.tx = x; this.ty = y; this.tt = tilt; }
-  fired(power: number) { this.recoil = 1; this.kick = 0.05 + power / 1400; this.susV += 40; }
-  hurt() { this.flash = 1; this.hold = 0.45; this.susV += 60; }
+  fired(power: number) { this.recoil = 1; this.kick = 0.02 + power / 4000; this.susV += 46; this.rockV -= 1.1 + power / 70; }
+  hurt() { this.flash = 1; this.hold = 0.45; this.susV += 60; this.rockV += 1.4 * (Math.random() < 0.5 ? -1 : 1); }
+  /** Battle scars follow the health: 1 below 60 %, 2 below 30 %, 3 is the wreck. The scarred pictures are made when first needed. */
+  private scars(level: number) {
+    if (level === this.wear) return;
+    this.wear = level;
+    for (const [p, im] of [['hull', this.hull], ['turret', this.turret]] as const) { const t = `${p}-${this.key}`, n = level ? `${t}-${level}` : t, m = this.scene.textures; if (!m.exists(n)) m.addCanvas(n, scorchedPart(this.s.type, p, this.s.paint, level as 1 | 2 | 3)); this.names.set(im, n); this.show(im); }
+  }
+  private lod = 0; private names = new Map<Phaser.GameObjects.Image, string>();
+  private show(im: Phaser.GameObjects.Image) { im.setTexture(level(this.scene, this.names.get(im)!, this.lod)).setScale(2 ** this.lod / TANK_SCALE); }
 
-  revive(hp: number) { this.alive = true; this.hp = this.shownHp = hp; for (const i of [this.hull, this.track, this.turret, this.barrel]) i.clearTint().setVisible(true); this.lost?.img.destroy(); this.lost = null; this.label.setVisible(true); }
+  revive(hp: number) { this.alive = true; this.hp = this.shownHp = hp; this.scars(0); for (const i of [this.hull, this.track, this.turret, this.barrel]) i.clearTint().setVisible(true); this.lost?.img.destroy(); this.lost = null; this.label.setVisible(true); }
   wreck(explode: boolean) {
     this.alive = false; this.hp = 0;
-    for (const i of [this.hull, this.track]) i.setTint(0x4a4441);
+    this.scars(3); this.hull.clearTint().setRotation(0.03); this.hull.y = 2.5; this.track.setTint(0x6a625c);
     this.turret.setVisible(false); this.barrel.setVisible(false); this.label.setVisible(false); this.bubble.setVisible(false);
-    const img = this.scene.add.image(this.x - this.dir * 20, this.y - 2, this.turret.texture.key).setOrigin(0.5, 34 / 64).setScale((GROW / TANK_SCALE) * this.dir, GROW / TANK_SCALE).setTint(0x564c47).setDepth(4);
+    const img = this.scene.add.image(this.x - this.dir * 20, this.y - 2, this.turret.texture.key).setOrigin(0.5, 34 / 64).setScale(GROW * this.turret.scaleX * this.dir, GROW * this.turret.scaleX).setDepth(4);
     this.lost = { img, vx: explode ? -this.dir * 90 + (Math.random() - 0.5) * 120 : 0, vy: explode ? -430 : 0, vr: explode ? 7 * -this.dir : 0, still: false };
     if (explode) img.setPosition(this.x, this.y - 30);
   }
@@ -78,16 +99,22 @@ export class TankView {
     const dx = this.x - this.lastX; this.lastX = this.x; this.lastY = this.y;
     this.dist += dx * this.dir; this.moving = Math.max(0, this.moving - dt * 4);
     if (Math.abs(dx) > 0.12 && this.alive) this.moving = 1;
-    if (this.alive) this.track.setTexture(`track-${this.s.type}-${(((Math.floor(this.dist / 1.2) % TANK_FRAMES) + TANK_FRAMES) % TANK_FRAMES)}`);
+    const lod = Phaser.Math.Clamp(Math.floor(Math.log2(TANK_SCALE / (GROW * zoom)) + 0.1), 0, 2);
+    if (lod !== this.lod) { this.lod = lod; for (const i of this.names.keys()) this.show(i); }
+    if (this.alive) { const n = `track-${this.s.type}-${((Math.floor(this.dist / 1.1) % TANK_FRAMES) + TANK_FRAMES) % TANK_FRAMES}`; if (n !== this.names.get(this.track)) { this.names.set(this.track, n); this.show(this.track); } }
     this.recoil *= Math.exp(-dt * 7); this.kick *= Math.exp(-dt * 6); this.flash = Math.max(0, this.flash - dt * 5);
+    // the body rocks on its suspension: back when firing or pulling away, nose down when braking
+    const v = this.motion || this.flying ? 0 : (dx * this.dir) / Math.max(dt, 0.001), acc = Phaser.Math.Clamp((v - this.speed) / 60, -1.5, 1.5);
+    this.speed += (v - this.speed) * (1 - Math.exp(-dt * 9)); this.rockV += (-this.rock * 190 - this.rockV * 11 - acc * 3.2) * dt; this.rock = Phaser.Math.Clamp(this.rock + this.rockV * dt, -0.1, 0.1);
     this.susV += (-this.sus * 420 - this.susV * 17) * dt; this.sus = Phaser.Math.Clamp(this.sus + this.susV * dt, -3, 4.5);
     const idle = this.alive ? Math.sin(time * (18 + TANKS[this.s.type].engine.freq / 8)) * (this.moving > 0 ? 0.42 : 0.16) : 0;
     const body = this.sus + idle + this.charge * (1.2 + Math.sin(time * 70) * 0.5);
     const back = Math.max(this.recoil * 9, this.charge * 6 + this.charge * Math.sin(time * 90) * 0.7);
     this.root.setPosition(this.x, this.y + 1.5).setRotation(this.tilt - this.kick * this.dir).setScale(this.dir * GROW, GROW);
-    this.hull.y = body; this.turret.y = body;
-    const th = -rad(this.angle) - this.dir * this.tilt;
-    this.barrel.setPosition(-Math.cos(th) * back, -24 + body - Math.sin(th) * back).setRotation(th);
+    if (this.alive) { this.hull.setRotation(this.rock).y = body; this.turret.setRotation(this.rock).y = body; this.scars(this.hp > this.maxHp * 0.6 ? 0 : this.hp > this.maxHp * 0.3 ? 1 : 2); }
+    const px0 = Math.sin(this.rock) * 24, py0 = -Math.cos(this.rock) * 24;
+    const th = -rad(this.angle) - this.dir * this.tilt + this.rock * 0.4;
+    this.barrel.setPosition(px0 - Math.cos(th) * back, py0 + body - Math.sin(th) * back).setRotation(th);
     const want = this.hidden ? 0 : this.cloak ? 0.34 + Math.sin(time * 5) * 0.08 : 1;
     this.vis += (want - this.vis) * (1 - Math.exp(-dt * 5));
     this.root.setAlpha(this.vis).setVisible(this.vis > 0.02);
