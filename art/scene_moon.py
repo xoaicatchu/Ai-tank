@@ -304,12 +304,23 @@ def cold(a, gain, k=.62, light='#c3cde2'):
     g = grade(a, ('#080c1e', '#1d2645'), '#56648a', light, k, 1.15, gain); hi, lo = a[..., :3].max(-1), a[..., :3].min(-1); s = smooth((hi - lo) / np.maximum(hi, .05), .16, .38)[..., None] * smooth(hi, .10, .3)[..., None]; o = g.copy(); o[..., :3] = g[..., :3] * (1 - s) + np.clip(a[..., :3] * min(1.12, gain * 1.15), 0, 1) * s; return o
 
 
+def lamps(raw, a):
+    """Lit windows get a warm pane instead of clipped white; what glows red stays red."""
+    m = smooth(raw[..., :3].min(-1), .90, .96) * raw[..., 3]; warm = blur((raw[..., 0] - raw[..., 2])[..., None] * raw[..., 3:], 9, True); m = (m * smooth(warm[..., 0], .012, .05))[..., None]; a[..., :3] = a[..., :3] * (1 - m) + rgb('#ffe0a0') * m; return a
+
+
+def beacon(a, x, y, r=7):
+    """A small red signal lamp: glass, light spot, thin ring of light."""
+    Y, X = np.mgrid[-24:25, -24:25].astype(np.float32); d = np.hypot(X, Y); c = np.where((np.hypot(X + r * .3, Y + r * .35) < r * .38)[..., None], rgb('#ffe2d2'), np.where((d < r * .75)[..., None], rgb('#ff4a38'), rgb('#c4202a'))); al = np.maximum(np.clip(r - d + .5, 0, 1), .34 * np.clip(r * 2 - d + .5, 0, 1)); return over(a, np.concatenate([c, al[..., None]], -1).astype(np.float32), x - 24, y - 24)
+
+
 def picture(raw):
     w, h = SKY; sc = h / 1080; x0 = round((1920 * sc - w) / 2); one = lambda c: np.concatenate([c, np.ones((*c.shape[:2], 1), np.float32)], -1).astype(np.float32); c = film(back(sc, True))[:h, x0:x0 + w]
-    p = paint(one(c), 2.6, .25, .45, 5, wrap=False, contour=0)[..., :3]; Y, X = np.mgrid[0:h, 0:w]; d = np.hypot(X - (EARTH[0] * sc - x0), Y - EARTH[1] * sc) / (EARTH[2] * sc); st = star_field(np.zeros((h, w, 3), np.float32)) * (d > 1.02)[..., None]; m = smooth(-d, -1.0, -.985)[..., None]; sky = p * m + c * (1 - m) + st
-    a = load(raw, 'm-far'); a = enlarge(a, round(1920 * sc), h)[:, x0:x0 + w]; a = paint(cold(a, .80), 3.2, .8, .7, 4, wrap=False); o = one(np.clip(sky, 0, 1)); over(o, a, wrap=False); out = {'sky': o[..., :3]}
-    for k, z, shift, dy, gain, r, cal in (('1', 1.5, 120, 101, .90, 2.0, (560, 900, .5)), ('2', 1.5, 0, 60, .74, 2.6, (420, 760, .5)), ('3', 1.5, 0, 20, .60, 2.6, (380, 720, .5))):
-        w, h = LANDS[k]; a = np.roll(load(raw, f'm-{k}'), shift, 1); a = enlarge(a, round(2048 * z), round(a.shape[0] * z)); a = calm(paint(cold(a, gain), r, .55, .60, 4, contour=.40), *cal); q = np.zeros((h, w, 4), np.float32); n = min(h - dy, a.shape[0] - 6); q[dy:dy + n] = a[:n]; q[dy + n:] = a[n - 1:n]; out[k] = q
+    p = paint(one(c), 2.6, .25, .45, 5, wrap=False, contour=0)[..., :3]; Y, X = np.mgrid[0:h, 0:w]; d = np.hypot(X - (EARTH[0] * sc - x0), Y - EARTH[1] * sc) / (EARTH[2] * sc); m0 = smooth(-d, -1.12, -1.04)[..., None]; c = c * m0 + blur(c, 5) * (1 - m0); st = star_field(np.zeros((h, w, 3), np.float32)) * (d > 1.02)[..., None]; m = smooth(-d, -1.0, -.985)[..., None]; sky = p * m + c * (1 - m) + st
+    a = load(raw, 'm-far'); a = enlarge(a, round(1920 * sc), h)[:, x0:x0 + w]; a = calm(paint(cold(a, .80), 3.4, .7, .6, 4, wrap=False), 960, 1060, .85); o = one(np.clip(sky, 0, 1)); over(o, a, wrap=False); out = {'sky': o[..., :3]}
+    for k, z, shift, dy, gain, r, cal in (('1', 1.5, 120, 101, .90, 1.6, (520, 760, .75)), ('2', 1.5, 0, 60, .74, 2.6, (420, 760, .6)), ('3', 1.5, 0, 20, .60, 2.6, (380, 720, .5))):
+        w, h = LANDS[k]; a = load(raw, f'm-{k}') if k != '1' or not os.path.exists(f'{raw}/r2/m-1.npy') else load(raw + '/r2', 'm-1'); a = a if a.shape[1] == w else enlarge(a, w, round(a.shape[0] * z)); a = np.roll(a, round(shift * z), 1)  # r2: layer 1 rendered again at full size
+        a = calm(lamps(a, paint(cold(a, gain), r, .55, .55, 4 if k != '1' else 2, contour=.40)), *cal); q = np.zeros((h, w, 4), np.float32); n = min(h - dy, a.shape[0] - 6); q[dy:dy + n] = a[:n]; q[dy + n:] = a[n - 1:n]; out[k] = q
     return out
 
 

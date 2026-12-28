@@ -211,7 +211,7 @@ def paint(a, r=3.2, big=1.1, small=.9, hard=4, tones=0, wrap=True, contour=.55):
     """Straight RGBA at final size -> flat clean patches, hard edges, clear planes, a darker line of the own colour along the silhouette."""
     h, w = a.shape[:2]; a = f32(a).copy(); a[..., 3] = smooth(a[..., 3], .22, .78); a = local(a, 26, big, wrap); a = f32(local(a, 5, small, wrap)); o = np.empty_like(a); lib().wedge(h, w, _p(a), _p(o), _f(r), _f(4.0), int(wrap))
     if tones: l = lum(o); o[..., :3] *= (np.maximum(steps(l, tones, .24), .01) / np.maximum(l, .01) * .55 + .45)[..., None].clip(.5, 1.7)
-    o = f32(o); al = o[..., 3].copy(); lib().shock(h, w, _p(o), hard, _f(.55), int(wrap)); o[..., 3] = al; o = local(o, 1.3, 1.0, wrap)
+    o = f32(o); al = o[..., 3].copy(); lib().shock(h, w, _p(o), hard, _f(.5), int(wrap)); o[..., :3] = o[..., :3] * .45 + blur(o[..., :3], .6, wrap) * .55; o[..., 3] = al; o = local(o, 1.4, .8, wrap)  # hard, but without stairs
     if contour: e = np.clip(blur(al[..., None], 1.5, wrap)[..., 0], 0, 1); o[..., :3] *= (1 - contour * smooth(1 - e, .06, .42) * (al > 0))[..., None]
     return np.clip(o, 0, 1)
 

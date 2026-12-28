@@ -460,16 +460,24 @@ def calm(a, y0, y1, k):
     t = smooth(np.arange(a.shape[0])[:, None, None], y0, y1) * k; m = blur(a[..., :3], 40, True); a[..., :3] = a[..., :3] * (1 - t) + (m * .8) * t; return a
 
 
+def under(o, x0, x1, y):
+    """Where land meets water: its dark mirror image, broken by the waves, and a thin line of surf."""
+    w = o.shape[1]; X = np.arange(x0, x1); Y = np.arange(110)[:, None]; n = fbm(X[None] / 60, Y / 5, 2, octv=4, seed=91); m = smooth(1.0 - Y / (55 + 50 * fbm(X[None] / 90, X[None] * 0, 1, octv=4, seed=92)) + n * 1.4, .25, .40) * smooth(np.minimum(X - x0, x1 - X)[None], 0, 60) * .55; f = smooth(fbm(X[None] / 26, Y * 0, 5, octv=4, seed=93) + .30 - np.abs(Y - 2) * .16, 0, .06)[:9]
+    i = X % w; t = o[y:y + 110][:, i]; t[..., :3] = t[..., :3] * (1 - m[..., None]) + rgb('#2b1c36') * m[..., None]; t[:9, :, :3] = t[:9, :, :3] * (1 - f[..., None] * .42) + rgb('#ffc49a') * f[..., None] * .42; o[y:y + 110, i] = t
+
+
 def picture(raw):
     out = {'sky': dusk_sky(*SKY)}; w, h = LANDS['1']; cx, z = CONE
     # layer 1: sea, the erupting volcano in the middle, the basalt cape with its lava fall where the picture closes
     a = load(raw, 'v-mountain')[330:670, 560:1880]; a = cut(enlarge(a, round(a.shape[1] * z), round(a.shape[0] * z)), [(0, 324), (30, 321), (80, 317), (127, 320), (167, 317), (207, 317), (227, 299), (267, 293), (296, 285), (297, 0), (1199, 0), (1200, 275), (1240, 298), (1290, 310), (1318, 325)], z); vx, vy = cx - round((1330 - 560) * z), SEA + 26 - round(340 * z)
-    o = sea_paint(w, h, [(cx + 10, 84, .95), (FALL, 44, 1.0)]); over(o, hot_paint(a, paint(grade(a, ('#22183a', '#57303f'), '#a65f4c', '#f5b070', .55, 1.15, 1.10), 3.0, .55, .45, 4)), vx, vy); eruption(o, cx + 2, vy + round(72 * z) + 6)
-    z = 1.2; b = np.roll(load(raw, 'v-1'), 90, 1)[60:387, 37:1104]; b = enlarge(b, round(b.shape[1] * z), round(b.shape[0] * z)); b = cut(b, [(0, 255), (29, 245), (41, 206), (44, 0), (1026, 0), (1028, 237), (1067, 265)], z); over(o, hot_paint(b, paint(grade(b, ('#1e1634', '#4c2c42'), '#9c5a4e', '#f0a870', .5, 1.15, 1.08), 2.8, .45, .5, 4)), FALL - round((740 + 90 - 37) * z), SEA + 46 - round(327 * z))
+    o = sea_paint(w, h, [(cx + 10, 84, .95), (FALL, 44, 1.0)]); side = smooth(np.arange(a.shape[1])[None] - (1330 - 560) * z + fbm(np.arange(a.shape[1])[None] / 40, np.arange(a.shape[0])[:, None] / 60, 4, octv=4, seed=77) * 190, -20, 60)[..., None] * smooth(-np.abs(np.arange(a.shape[1]) - 790 * z), -430 * z, -330 * z)[None, :, None]  # sunlit left flank, right flank in cool shade
+    lit = lambda q: np.concatenate([np.clip(q[..., :3] * ((1 - side) * np.array([1.18, 1.10, 1.0]) + side * np.array([.62, .62, .80])), 0, 1), q[..., 3:]], -1).astype(np.float32)
+    under(o, vx + 40, vx + a.shape[1] - 30, SEA + 26); under(o, FALL - 930, FALL + 330, SEA + 46); over(o, hot_paint(a, paint(lit(grade(a, ('#22183a', '#57303f'), '#a65f4c', '#f5b070', .55, 1.15, 1.10)), 3.0, .55, .45, 4)), vx, vy); eruption(o, cx + 2, vy + round(72 * z) + 6)
+    z = 1.2; b = np.roll(load(raw, 'v-1'), 90, 1)[60:387, 44:1104]; b = enlarge(b, round(b.shape[1] * z), round(b.shape[0] * z)); b = cut(b, [(0, 262), (22, 245), (34, 206), (37, 0), (1019, 0), (1021, 237), (1060, 265)], z); over(o, hot_paint(b, paint(grade(b, ('#1e1634', '#4c2c42'), '#9c5a4e', '#f0a870', .5, 1.15, 1.08), 2.8, .45, .5, 4)), FALL - round((740 + 90 - 44) * z), SEA + 46 - round(327 * z))
     out['1'] = o
     # layers 2 and 3: the lava field. The valley with the least in it lies in the middle, behind the battle
     for k, z, shift, dy, gain, top, mid, lit in (('2', 1.5, -150, 60, 1.0, ('#1b142c', '#452b3e'), '#86505a', '#d99078'), ('3', 1.5, 124, 20, .95, ('#130f20', '#36232f'), '#6e4148', '#c07c68')):
-        w, h = LANDS[k]; a = np.roll(load(raw, f'v-{k}'), shift, 1); a = enlarge(a, round(2048 * z), round(a.shape[0] * z)); a = calm(hot_paint(a, paint(grade(a, top, mid, lit, .6, 1.0, gain), 4.4, .45, .30, 4), 2.2, .72), 330, 700, .5); q = np.zeros((h, w, 4), np.float32); n = min(h - dy, a.shape[0]); q[dy:dy + n] = a[:n]; q[dy + n:] = a[n - 1:n]; out[k] = q
+        w, h = LANDS[k]; a = np.roll(load(raw, f'v-{k}'), shift, 1); a = enlarge(a, round(2048 * z), round(a.shape[0] * z)); a = calm(hot_paint(a, paint(grade(a, top, mid, lit, .6, 1.0, gain), 3.4, .50, .55, 4), 2.2, .72), 420, 760, .38); q = np.zeros((h, w, 4), np.float32); n = min(h - dy, a.shape[0]); q[dy:dy + n] = a[:n]; q[dy + n:] = a[n - 1:n]; out[k] = q
     return out
 
 
