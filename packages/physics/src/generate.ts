@@ -98,8 +98,11 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
   };
   const hole = (x: number, y: number, r: number, x2 = x, y2 = y) => t.carve({ x, y, x2, y2, r, seed: rng.int(1, 1e9) });
   const cave = (x0: number, y0: number, x1: number, y1: number) => { const x = Math.floor(Math.min(x0, x1)), y = Math.floor(Math.min(y0, y1)); t.blocks.push({ kind: 'cave', x, y, w: Math.ceil(Math.abs(x1 - x0)), h: Math.ceil(Math.abs(y1 - y0)), seed: 0 }); };
-  /** Bites out of the walls of a gorge, so that they are broken rock and not a straight cut. */
-  const chew = (c: number, w: number, y0: number, sd: number) => { for (const d of [-1, 1]) for (let y = y0, i = 0; y < hazardY + 30; y += 18 + 46 * hash2(i, d, sd), i++) { const r = 5 + 25 * hash2(i, d + 5, sd) ** 2; t.carve({ x: c + d * (w + 3 - r * 0.35 + 9 * hash2(i, d + 9, sd)), y, r, seed: sd + i }); } };
+  /** Weathers both walls of a gorge from y0 down: bulges, hollows and broken ledges instead of a straight cut. */
+  const chew = (c: number, w: number, y0: number, sd: number) => { for (const d of [-1, 1]) for (let y = y0, i = 0; y < hazardY + 40; y += 13, i++) {
+    const r = 13 + 9 * hash2(i, d + 5, sd), deep = 34 * smooth(clamp((y - y0) / 90, 0, 1)) * noise2(y / 46, d + 3, sd) + 15 * noise2(y / 17, d + 7, sd);
+    t.carve({ x: c + d * (w + deep - r * 0.7), y, x2: c + d * (w - Math.min(30, w * 0.6)), y2: y, r, seed: sd + i });
+  } };
   /** A rock arch: light and low shells pass below the span. */
   const arch = (c: number, w: number, h: number, sd: number, lean = 0) => {
     const foot = (at(c - w * 0.8) + at(c + w * 0.8)) / 2, oc = c + lean * w * 0.12, rx = w * 0.6, ry = h * 0.62;
@@ -113,7 +116,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
   /** A shelf that grows out of rising ground at (x, y) towards `dir`; thick at the root, thin at the lip. */
   const shelf = (x: number, y: number, len: number, thick: number, dir: number, sd: number, mat = ROCK, icicles = 0) => fill(Math.min(x, x + dir * len), Math.max(x, x + dir * len), y - 14, y + thick * 2.4, mat, (px, py) => {
     const u = ((px - x) * dir) / len; if (u < 0 || u > 1) return false;
-    const up = y - 3 + (noise2(px / 24, 1, sd) - 0.5) * 9 + Math.max(0, u - 0.86) * 60, tip = Math.max(0, u), low = y + thick * (1.35 - 1.05 * tip) * (0.8 + 0.4 * noise2(px / 15, 2, sd)) + (icicles && hash2(Math.floor(px / 9), 4, sd) > 0.45 ? icicles * (1 - Math.abs((px % 9) - 4) / 4.5) * hash2(Math.floor(px / 9), 5, sd) : 0);
+    const up = y - 3 + (noise2(px / 24, 1, sd) - 0.5) * 9 + Math.max(0, u - 0.86) * 60, tip = Math.max(0, u), low = y + thick * (1.95 - 1.65 * Math.sqrt(tip)) * (0.8 + 0.4 * noise2(px / 15, 2, sd)) + (icicles && hash2(Math.floor(px / 9), 4, sd) > 0.45 ? icicles * (1 - Math.abs((px % 9) - 4) / 4.5) * hash2(Math.floor(px / 9), 5, sd) : 0);
     return py >= up && py <= low;
   });
   const undercut = (x: number, y: number, side: number, r: number) => hole(x, y, r, x + side * r * 1.5, y + r * 0.3);
@@ -187,13 +190,14 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
         });
         break;
       }
-      case 'arch': late.push(() => arch(c, 120 + 118 * k, 128 + 64 * k, sd, rng.chance(0.5) ? 1 : -1)); hill(c, 200 * k + 80, -26); break;
+      case 'arch': late.push(() => arch(c, Math.min(120 + 118 * k, L / 2 - 10), 128 + 64 * k, sd, rng.chance(0.5) ? 1 : -1)); hill(c, 200 * k + 80, -26); break;
       case 'ridge': {
         const w = 330 * k, l = rng.chance(0.5) ? 1 : -1;
         hill(c, w, 40); peak(c - l * w * 0.42, w * 0.44, 90 + 70 * k, 0.4 * l); peak(c + l * w * 0.4, w * 0.4, 74 + 58 * k, -0.4 * l); peak(c - l * w * 0.02, w * 0.2, 44 + 30 * k, 0);
         late.push(() => {
-          const y = Math.min(at(c - w), at(c + w)) - 4; // two caves under the foot of the ridge, one wall apart: a drill or a heavy shell opens the way through
-          for (const d of [-1, 1]) { hole(c + d * w * 0.84, y - 6, 21, c + d * w * 0.42, y + 14); hole(c + d * w * 0.42, y + 14, 29, c + d * w * 0.17, y + 20); cave(c + d * w * 0.72, y - 50, c, y + 70); }
+          const y = Math.min(at(c - w), at(c + w)) - 4; // a long cave under the ridge from one side and a short one from the other: a drill or a heavy shell opens the way through
+          hole(c + l * w * 0.84, y - 6, 20, c + l * w * 0.36, y + 12); hole(c + l * w * 0.36, y + 12, 27, c - l * w * 0.16, y + 30); hole(c - l * w * 0.16, y + 30, 21, c - l * w * 0.3, y + 34); cave(c + l * w * 0.74, y - 34, c - l * w * 0.42, y + 70);
+          hole(c - l * w * 0.84, y - 6, 18, c - l * w * 0.58, y + 4); cave(c - l * w * 0.74, y - 34, c - l * w * 0.46, y + 40);
           for (const d of [-1, 1]) { const x = c + d * w * 0.5, yy = at(x) + 26; shelf(x, yy, 70 + 60 * k, 18, d, sd + d, ICE, 22); }
         });
         break;
@@ -206,7 +210,7 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
         break;
       }
       case 'highway': {
-        const w = 92 + 88 * k; cut(c, w, 420, 14);
+        const w = Math.min(92 + 88 * k, L / 2 - 48); cut(c, w, 420, 14);
         late.push(() => {
           const a = Math.floor(c - w - 46), b = Math.ceil(c + w + 46), yl = at(a), yr = at(b), y = Math.floor(Math.min(yl, yr)) - 3, broken = rng.chance(0.6) ? 17 + 15 * k : 0;
           // cellars and a sewer open into the chasm on both sides

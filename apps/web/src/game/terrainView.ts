@@ -87,10 +87,10 @@ export class TerrainView {
           rowed = !ledge && gap > 45 && cos > 0.42 && (m !== 3 || (city && this.blocks.some((b) => b.kind === 'span' && b.seed === 0 && x >= b.x && x < b.x + b.w && Math.abs(y - b.y) < 6)));
           dark = gap < 170 ? 130 * (1 - gap / 170) : 0;
           if (first) { run += 1 / Math.max(0.5, cos); this.along[x] = run; first = false; }
-          if (rowed) for (let k = 1; k <= Math.min(AIR, y) && !pm[i - k * w]; k++) this.cap[i - k * w] = AIR + 1 - k;
+          if (rowed && gap > 85) for (let k = 1; k <= Math.min(AIR, y) && !pm[i - k * w]; k++) this.cap[i - k * w] = AIR + 1 - k;
           rocky = ledge || (m === 2 && gap > 900); d = rocky ? 130 : 0;
           if (gap < 130 && caves.length && caves.some((b) => x >= b.x && x < b.x + b.w && y > b.y && ceil < b.y + b.h)) for (let k = 1; k <= gap; k++) this.cap[i - k * w] = BACK + 1;
-          cos /= Math.min(1, (cos - 0.3) / 0.35) * Math.min(1, (gap - 40) / 80);
+          cos /= Math.min(1, (cos - 0.3) / 0.35) * Math.min(1, (gap - 40) / 45);
         }
         if (rocky && m !== 2 && y < h * 0.765) { rocky = false; d = 0; rowed = false; } // the foot of a rock, standing in soil
         d = Math.min(255, d + 1); depth[i] = d;
