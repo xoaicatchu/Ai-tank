@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FX_TEXTURES, THEMES } from '@tl/assets';
 import { TANK_IDS, WEAPONS, type MapId, type TankTypeId } from '@tl/shared';
+import { FX_SHAPES } from './fxShapes';
 import { art, cloud, hasArt, LIQUID, paintSky, pixels, sheet, tankPart } from './art';
 
 /** Picture pixels per world pixel. */
@@ -8,48 +9,45 @@ export const TANK_SCALE = 5;
 export const PROP_SCALE = 6;
 export const SHELL_SCALE = 4;
 /** Big effect sheets (own textures): columns, cell, frames. */
-export const CLIPS = { boom: [5, 224, 224, 25], dirt: [5, 192, 192, 20], mush: [4, 320, 360, 16] } as const;
+export const CLIPS = { boom: [4, 448, 448, 16], dirt: [4, 384, 448, 16], mush: [5, 480, 540, 20], void: [4, 320, 320, 12], teal: [4, 320, 320, 12], volt: [4, 320, 320, 12], frost: [4, 320, 320, 12] } as const;
 export type ClipName = keyof typeof CLIPS;
 export const BOOM_FRAMES = CLIPS.boom[3];
 /** Small sheets that go into the shared atlas: picture, columns, cell, frames, first frame in the picture. */
 const STRIPS: [string, string, number, number, number, number, number][] = [
-  ['smoke', 'fx-smoke', 4, 128, 128, 16, 0], ['flame', 'fx-flame', 8, 96, 144, 16, 0], ['muz', 'fx-muzzle', 3, 160, 100, 6, 0],
-  ['earth', 'fx-bits', 8, 80, 80, 8, 0], ['metal', 'fx-bits', 8, 80, 80, 8, 8], ['ice', 'fx-bits', 8, 80, 80, 8, 16],
+  ['smoke', 'fx-smoke', 6, 192, 192, 24, 0], ['flame', 'fx-flame', 6, 160, 240, 12, 0], ['muz', 'fx-muzzle', 3, 320, 200, 6, 0],
+  ['earth', 'fx-bits', 8, 160, 160, 8, 0], ['metal', 'fx-bits', 8, 160, 160, 8, 8], ['ice', 'fx-bits', 8, 160, 160, 8, 16],
 ];
-const STILLS = ['fx-shock', 'fx-burst', 'fx-zap', 'fx-swirl', 'fx-hole', 'fx-crack'];
+const STILLS = ['fx-bubble', 'fx-burst', 'fx-zap', 'fx-swirl', 'fx-hole', 'fx-disc'];
 
-/** The fireball without its smoke and without its colour: the light alone, to be tinted (plasma, violet and teal blasts, small flames). */
-let hot: HTMLCanvasElement | null = null;
-function plasma() {
-  if (hot) return hot;
-  const [cols, w] = CLIPS.boom, im = art('fx-boom');
-  return (hot = sheet(512, 512, (c) => {
-    for (let i = 0; i < 16; i++) { const k = i + 2; c.drawImage(im, (k % cols) * w, Math.floor(k / cols) * w, w, w, (i % 4) * 128, (i >> 2) * 128, 128, 128); }
-    const d = c.getImageData(0, 0, 512, 512), p = d.data;
-    for (let i = 0; i < p.length; i += 4) { const heat = Math.max(0, Math.min(1, (p[i] - 125) / 110)), v = 150 + p[i + 1] * 0.42; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] *= heat * heat * (3 - 2 * heat); }
-    c.putImageData(d, 0, 0);
-  }));
+/** One painted burst of energy in greys, coloured by value: dark rim, colour, white heart. Plain tinting would lose the white. */
+const NOVA: Record<'void' | 'teal' | 'volt' | 'frost', string> = { void: '1a0638 4a12a0 8a35f0 c07aff ecd0ff ffffff', teal: '03312f 0a7a70 16b89c 5fe8c4 c8ffe8 ffffff', volt: '0a1a5c 1c46c8 2f86ff 7cc4ff d4f0ff ffffff', frost: '1c5f96 4aa9de 8fd6f5 c8f0ff effcff ffffff' };
+const novas = new Map<string, HTMLCanvasElement>();
+function nova(k: keyof typeof NOVA) {
+  let s = novas.get(k); if (s) return s;
+  const im = art('fx-nova'), c = NOVA[k].split(' ').map((h) => parseInt(h, 16)), at = [48, 92, 140, 190, 230, 255], lut = new Uint8ClampedArray(768);
+  for (let v = 0; v < 256; v++) { let i = 0; while (i < 4 && v > at[i + 1]) i++; const t = Math.max(0, Math.min(1, (v - at[i]) / (at[i + 1] - at[i]))); for (let q = 0; q < 3; q++) { const f = 16 - q * 8, a = (c[i] >> f) & 255, b = (c[i + 1] >> f) & 255; lut[v * 3 + q] = a + (b - a) * t; } }
+  s = sheet(im.width, im.height, (g) => { g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height), p = d.data; for (let i = 0; i < p.length; i += 4) { const v = p[i] * 3; p[i] = lut[v]; p[i + 1] = lut[v + 1]; p[i + 2] = lut[v + 2]; } g.putImageData(d, 0, 0); });
+  novas.set(k, s); return s;
 }
 
 /** All particles and shells share one atlas, so hundreds of them batch into a few draw calls. */
 export function buildAtlas(scene: Phaser.Scene) {
   if (scene.textures.exists('fx')) return;
-  for (const [k, [cols, w, h, n]] of Object.entries(CLIPS)) { const t = scene.textures.addImage(k, art(`fx-${k}`))!; for (let i = 0; i < n; i++) t.add(`${k}-${i}`, 0, (i % cols) * w, Math.floor(i / cols) * h, w, h); }
+  for (const [k, [cols, w, h, n]] of Object.entries(CLIPS)) { const t = k in NOVA ? scene.textures.addCanvas(k, nova(k as keyof typeof NOVA))! : scene.textures.addImage(k, art(`fx-${k}`))!; for (let i = 0; i < n; i++) t.add(`${k}-${i}`, 0, (i % cols) * w, Math.floor(i / cols) * h, w, h); }
   const visuals = new Set<string>(['fly']);
   for (const w of Object.values(WEAPONS)) {
     visuals.add(w.projectile.visual);
     if (w.behavior.type === 'cluster') visuals.add(w.behavior.child.visual);
     for (const i of w.impact) if ('child' in i) visuals.add(i.child.visual);
   }
-  const S = SHELL_SCALE, glow = plasma();
+  const S = SHELL_SCALE;
   const cut = (key: string, im: CanvasImageSource, sx: number, sy: number, w: number, h: number) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(im, sx, sy, w, h, 0, 0, w, h); } });
   const defs = [
-    ...FX_TEXTURES,
+    ...FX_TEXTURES.filter((t) => !FX_SHAPES.some((q) => q.key === t.key)), ...FX_SHAPES,
     ...[...visuals].map((v) => ({ key: `shell-${v}`, w: 40 * S, h: 26 * S, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`shell-${v}`), 0, 0, 40 * S, 26 * S); } })),
     ...([['crate', 96, 96], ['chute', 160, 130], ['plane', 480, 150]] as const).map(([key, w, h]) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(art(`gear-${key}`), 0, 0, w, h); } })),
     ...STRIPS.flatMap(([key, pic, cols, w, h, n, from]) => Array.from({ length: n }, (_, i) => cut(`${key}-${i}`, art(pic), ((i + from) % cols) * w, Math.floor((i + from) / cols) * h, w, h))),
-    ...STILLS.map((key, i) => cut(key, art('fx-stills'), (i % 3) * 256, Math.floor(i / 3) * 256, 256, 256)),
-    ...Array.from({ length: 16 }, (_, i) => cut(`plasma-${i}`, glow, (i % 4) * 128, (i >> 2) * 128, 128, 128)),
+    ...STILLS.map((key, i) => cut(key, art('fx-stills'), (i % 3) * 512, Math.floor(i / 3) * 512, 512, 512)),
   ].sort((a, b) => b.h - a.h);
   const W = 2048;
   let x = 2, y = 2, row = 0;
@@ -58,7 +56,7 @@ export function buildAtlas(scene: Phaser.Scene) {
   const tex = scene.textures.addCanvas('fx', sheet(W, y + row + 2, (c) => { c.imageSmoothingQuality = 'high'; for (const { d, x, y } of at) { c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, d.w, d.h); c.clip(); d.draw(c); c.restore(); } }))!;
   for (const { d, x, y } of at) tex.add(d.key, 0, x, y, d.w, d.h);
   // names that other files use for a still picture
-  for (const [name, of] of [['fx-smoke1', 'smoke-5'], ['fx-smoke2', 'smoke-8'], ['fx-shard', 'ice-0'], ['fx-fire', 'plasma-5'], ['fx-chunk0', 'earth-0'], ['fx-chunk1', 'earth-3'], ['fx-chunk2', 'earth-5'], ['fx-link', 'metal-3']]) { const f = tex.get(of); tex.add(name, 0, f.cutX, f.cutY, f.cutWidth, f.cutHeight); }
+  for (const [name, of] of [['fx-smoke1', 'smoke-5'], ['fx-smoke2', 'smoke-17'], ['fx-shard', 'ice-0'], ['fx-fire', 'smoke-4'], ['fx-chunk0', 'earth-0'], ['fx-chunk1', 'earth-3'], ['fx-chunk2', 'earth-5'], ['fx-link', 'metal-3']]) { const f = tex.get(of); tex.add(name, 0, f.cutX, f.cutY, f.cutWidth, f.cutHeight); }
 }
 
 function add(scene: Phaser.Scene, key: string, make: () => HTMLImageElement | HTMLCanvasElement) {

@@ -8,7 +8,6 @@ import { emptyHud, useApp, useHud, usePrefs, type Quality } from '../store';
 import { Backdrop } from './backdrop';
 import { Fx } from './fx';
 import { drawDial, drawPath, drawReticle, FONT, inkText, type Pop } from './hudInk';
-import { LensPipeline } from './lens';
 import type { IntentInput, Session } from './session';
 import { music, sound } from './sound';
 import { TankView } from './tankView';
@@ -20,11 +19,11 @@ const CHARGE_SECONDS = 3.6;
 /** smallest zoom, in CSS px per world px, at which a tank is still about 36 px wide */
 const READABLE = 0.46;
 /** Pixels per CSS pixel. A phone has three: anything under two looks blurred, so slow devices lose effects, not sharpness. */
-export const QUALITY: Record<Exclude<Quality, 'auto'>, { density: number; max: number; dpr: number; distort: boolean; low: boolean }> = {
-  low: { density: 0.35, max: 260, dpr: 2, distort: false, low: true },
-  medium: { density: 0.65, max: 520, dpr: 3, distort: false, low: false },
-  high: { density: 1, max: 900, dpr: 3, distort: true, low: false },
-  ultra: { density: 1.5, max: 1500, dpr: 4, distort: true, low: false },
+export const QUALITY: Record<Exclude<Quality, 'auto'>, { density: number; max: number; dpr: number; low: boolean }> = {
+  low: { density: 0.35, max: 260, dpr: 2, low: true },
+  medium: { density: 0.65, max: 520, dpr: 3, low: false },
+  high: { density: 1, max: 900, dpr: 3, low: false },
+  ultra: { density: 1.5, max: 1500, dpr: 4, low: false },
 };
 /** A browser without a graphics card paints every pixel on the processor. */
 const software = (gl?: WebGLRenderingContext) => { const x = gl?.getExtension('WEBGL_debug_renderer_info'); return !gl || (!!x && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)))); };
@@ -48,7 +47,6 @@ export class BattleScene extends Phaser.Scene {
   private queue: GameEvent[] = []; private seq = 0;
   private clock = 0; private slow = 0; private hazardY = 0; private carves = 0;
   private gauge!: Phaser.GameObjects.Graphics; private popups: Phaser.GameObjects.Text[] = [];
-  private lens: LensPipeline | null = null;
   // camera
   private cx = 0; private cy = 0; private zoom = 1; private mode: CamMode = 'tank'; private point = { x: 0, y: 0, until: 0 }; private userZoom = 1; private shakeP = 0; private lastImpact: { x: number; y: number } | null = null;
   // control
@@ -64,7 +62,7 @@ export class BattleScene extends Phaser.Scene {
     this.session = d.session;
     this.tanks.clear(); this.state.clear(); this.crates.clear(); this.keys.clear(); this.engines.clear();
     this.shells = []; this.zones = []; this.planes = []; this.queue = []; this.popups = []; this.pend = []; this.gaugeText = [];
-    this.lens = null; this.coarse = false; this.calm = 0; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
+    this.coarse = false; this.calm = 0; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
   }
 
   create() {
@@ -73,11 +71,8 @@ export class BattleScene extends Phaser.Scene {
     this.quality = p.quality === 'auto' ? (software((this.renderer as Phaser.Renderer.WebGL.WebGLRenderer).gl) ? 'low' : autoQuality()) : p.quality;
     const q = QUALITY[this.quality];
     buildAtlas(this);
-    this.fx = new Fx(this, this.session.snapshot().config.map, { density: q.density, max: q.max, flash: p.reduceFlash ? 0.3 : 1, distort: q.distort }, (x, y) => this.terrain.solid(x, y));
+    this.fx = new Fx(this, this.session.snapshot().config.map, { density: q.density, max: q.max, flash: p.reduceFlash ? 0.3 : 1 }, (x, y) => this.terrain.solid(x, y));
     this.fx.shake = (k) => this.shake(k);
-    if (q.distort && this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer) {
-      this.renderer.pipelines.addPostPipeline('Lens', LensPipeline);
-    }
     this.gauge = this.add.graphics().setDepth(18);
     this.load_(this.session.snapshot());
     this.bindInput();
@@ -172,7 +167,6 @@ export class BattleScene extends Phaser.Scene {
     this.view.cull(this.cx - W / 2 - 40, this.cy - H / 2 - 40, this.cx + W / 2 + 40, this.cy + H / 2 + 40);
     this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), dt, h.wind * 2.5);
     this.drawGauge();
-    this.updateLens();
     if ((this.hudAt += dt) > 0.15) { this.hudAt = 0; if (sized !== `${window.innerWidth}x${window.innerHeight}`) resizeBattle(); /* some phones report the new size only after the turn */ this.clockHud(); }
     this.autoTune(dt);
   }
@@ -197,14 +191,6 @@ export class BattleScene extends Phaser.Scene {
     } else if (this.quality === 'low' && fps < 26 && this.soft && !this.coarse) { this.coarse = true; resizeBattle(0.75); } // fewer pixels, the text of the panels stays sharp
     else this.fx.o.density = Math.max(0.25, this.fx.o.density * 0.75);
   }
-  private updateLens() {
-    if (!this.fx.o.distort && !this.lens) return;
-    const l = this.fx.o.distort ? this.fx.lens() : null, cam = this.cameras.main;
-    if (l && !this.lens) { cam.setPostPipeline('Lens'); this.lens = (Array.isArray(cam.getPostPipeline('Lens')) ? (cam.getPostPipeline('Lens') as LensPipeline[])[0] : cam.getPostPipeline('Lens')) as LensPipeline; }
-    if (!l && this.lens) { cam.removePostPipeline('Lens'); this.lens = null; }
-    if (l && this.lens) { this.lens.cx = ((l.x - this.cx) * cam.zoom) / cam.width + 0.5; this.lens.cy = ((l.y - this.cy) * cam.zoom) / cam.height + 0.5; this.lens.radius = (l.r * cam.zoom) / cam.height; this.lens.strength = l.k; }
-  }
-
   // ================================================================ events
   private place(x: number, y = 700) { const d = Math.hypot(x - this.cx, (y - this.cy) * 0.7) * 1, r = this.scale.width / this.zoom; return { gain: clamp(1.15 - d / (r * 1.5), 0.12, 1), pan: clamp((x - this.cx) / (r * 0.6), -0.9, 0.9) }; }
   private apply(e: GameEvent, late: number) {

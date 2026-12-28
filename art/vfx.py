@@ -1,318 +1,316 @@
-"""Fire, smoke and dust for the game: a real 3D gas simulation (pressure solved with FFT), lit from the upper left and from
-its own flames, written as RGBA frames. Usage: python vfx.py OUT GROUP[,GROUP] [size 0..1]   groups: see GROUPS at the end.
-`bits` (rendered chunks) runs in Blender's Python: /root/bl/r vfx.py OUT bits"""
-import sys, os, ctypes, subprocess, math
-from concurrent.futures import ThreadPoolExecutor
+"""Paints the battle effects as flat 2D illustration: lumps with hard value steps, creases and a darker contour in their own colour.
+No renderer and no blur. Usage: python vfx.py OUT [boom dirt smoke mush nova muzzle flame stills bits]; then pack_vfx.py OUT DEST"""
+import sys, os
 import numpy as np
-from PIL import Image
-HERE = os.path.dirname(os.path.abspath(__file__)); f32 = np.float32
-P = np.ctypeslib.ndpointer(dtype=f32, flags='C_CONTIGUOUS')
+from PIL import Image, ImageDraw
+OUT = sys.argv[1]; ONLY = sys.argv[2:]
+os.makedirs(OUT, exist_ok=True)
+SS = 2; L = np.array([-.56, -.66, .5]); TAU = np.pi * 2
+hx = lambda s: np.array([[int(c[i:i + 2], 16) for i in (0, 2, 4)] for c in s.split()], float)
+FIRE = hx('5a1512 a82a10 e2520f ff8a1c ffc13c ffe98a fffbe6')
+SMOKE = hx('221c20 372f33 524748 74665f 9a897b')
+SOIL = hx('484848 6b6b6b 919191 bcbcbc ececec'); PUFF = hx('8a8a8a a6a6a6 c4c4c4 e2e2e2 ffffff')
+sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 
 
-def lib():
-    so = '/tmp/vfx_sim.so'; c = f'{HERE}/vfx_sim.c'
-    if not os.path.exists(so) or os.path.getmtime(so) < os.path.getmtime(c): subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-fopenmp', '-shared', '-fPIC', c, '-o', so, '-lm'], check=True)
-    L = ctypes.CDLL(so); I, F = ctypes.c_int, ctypes.c_float
-    L.advect.argtypes = [P] * 5 + [I] * 3 + [F] * 2; L.confine.argtypes = [P] * 3 + [I] * 3 + [F]; L.shadow.argtypes = [P] * 2 + [I] * 3 + [F] * 3; L.march.argtypes = [P, I, I, P, P, P, I, I, I]
-    for f in (L.advect, L.confine, L.shadow, L.march): f.restype = None
-    return L
+def noise(h, w, cell, seed, ox=0., oy=0.):
+    """smooth noise -1..1; ox, oy slide it"""
+    g = np.random.default_rng(seed).uniform(-1, 1, (64, 64)); y = np.arange(h) / cell + oy; x = np.arange(w) / cell + ox
+    yi, xi = np.floor(y).astype(int), np.floor(x).astype(int); fy, fx = y - yi, x - xi; fy, fx = (fy * fy * (3 - 2 * fy))[:, None], (fx * fx * (3 - 2 * fx))[None]
+    p = lambda a, b: g[np.ix_((yi + a) % 64, (xi + b) % 64)]
+    return (p(0, 0) * (1 - fx) + p(0, 1) * fx) * (1 - fy) + (p(1, 0) * (1 - fx) + p(1, 1) * fx) * fy
 
 
-def fbm3(shape, beta=2.6, lo=1.5, seed=0, hi=1e9):
-    """Smooth random field, unit variance, power falling with frequency; lo and hi are waves per box."""
-    r = np.random.default_rng(seed); n = np.fft.rfftn(r.standard_normal(shape).astype(f32)); m = max(shape)
-    k = np.sqrt(sum(np.square(g * m) for g in np.meshgrid(*[np.fft.fftfreq(s) for s in shape[:-1]], np.fft.rfftfreq(shape[-1]), indexing='ij'))); k[0, 0, 0] = 1
-    a = np.fft.irfftn(n * np.where((k >= lo) & (k <= hi), k ** (-beta / 2 - .5), 0), s=shape, axes=(0, 1, 2)).astype(f32); return a / a.std()
+def shift(a, dy, dx, fill):
+    b = np.full_like(a, fill); h, w = a.shape
+    b[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = a[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]; return b
 
 
-class Gas:
-    def __init__(s, nx, ny, nz):
-        s.L = lib(); s.n = (nx, ny, nz); sh = (nz, ny, nx); s.sh = sh; z = lambda: np.zeros(sh, f32)
-        s.u, s.v, s.w, s.T, s.S = z(), z(), z(), z(), z(); s.pool = ThreadPoolExecutor(3); s.sh2 = .42
-        kz, ky, kx = np.meshgrid(np.fft.fftfreq(nz) * 2 * np.pi, np.fft.fftfreq(ny) * 2 * np.pi, np.fft.rfftfreq(nx) * 2 * np.pi, indexing='ij'); s.k = [a.astype(f32) for a in (kx, ky, kz)]
-        s.k2 = (kx * kx + ky * ky + kz * kz).astype(f32); s.k2[0, 0, 0] = 1; s.soft = np.exp(-5 * (s.k2 / np.pi ** 2) ** 3).astype(f32)  # takes out the ringing of hard edges
-        # coordinates in units of the box width, origin at the middle of the floor
-        s.z, s.y, s.x = np.meshgrid((np.arange(nz) + .5) / nx, (np.arange(ny) + .5 - ny / 2) / nx, (np.arange(nx) + .5 - nx / 2) / nx, indexing='ij'); s.x, s.y, s.z = [a.astype(f32) for a in (s.x, s.y, s.z)]
-        e = [np.minimum(1, np.minimum(a - lo, hi - a) / .06) for a, lo, hi in ((s.x, -.5, .5), (s.y, -ny / nx / 2, ny / nx / 2))]
-        s.edge = np.clip(np.minimum(np.minimum(*e), (nz / nx - s.z) / .06), 0, 1).astype(f32)
-    def project(s, div=None):
-        U = list(s.pool.map(lambda a: np.fft.rfftn(a), (s.u, s.v, s.w))); D = sum(1j * k * a for k, a in zip(s.k, U))
-        if div is not None: D = D - np.fft.rfftn(div)
-        p = -D / s.k2
-        s.u, s.v, s.w = [a.astype(f32) for a in s.pool.map(lambda q: np.fft.irfftn((q[0] - 1j * q[1] * p) * s.soft, s=s.sh, axes=(0, 1, 2)), zip(U, s.k))]
-    def step(s, dt, div=None, buoy=0., conf=0., drag=0., floor=False, extra=()):
-        """Velocities are in cells per time unit. extra: more fields to carry along; returns them."""
-        n = s.n; s.sh2 = -s.sh2
-        if conf: s.L.confine(s.u, s.v, s.w, *n, conf * dt)
-        s.w += dt * buoy * s.T
-        if drag: q = f32(math.exp(-drag * dt)); s.u *= q; s.v *= q; s.w *= q
-        for a in (s.u, s.v, s.w): a *= .5 + .5 * s.edge
-        if floor: s.w[0] = np.maximum(s.w[0], 0); s.w[1] = np.maximum(s.w[1], 0)
-        s.project(div)
-        if floor: s.w[:2] = np.maximum(s.w[:2], 0)
-        out = []
-        for a in (s.u, s.v, s.w, s.T, s.S, *extra): b = np.empty(s.sh, f32); s.L.advect(b, np.ascontiguousarray(a), s.u, s.v, s.w, *n, dt, s.sh2); out.append(b)
-        s.u, s.v, s.w, s.T, s.S = out[:5]; s.T *= s.edge; s.S *= s.edge
-        return out[5:]
+def erode(m, r):
+    o = m.copy()
+    for k in range(12): o &= shift(m, round(np.sin(k * TAU / 12) * r), round(np.cos(k * TAU / 12) * r), False)
+    return o
 
 
-def blur(a, sig):
-    """Gaussian blur, sig in cells."""
-    F = np.fft.rfftn(a); k = [np.exp(-.5 * (sig * 2 * np.pi * f) ** 2) for f in (np.fft.fftfreq(a.shape[0]), np.fft.fftfreq(a.shape[1]), np.fft.rfftfreq(a.shape[2]))]
-    return np.fft.irfftn(F * k[0][:, None, None] * k[1][None, :, None] * k[2][None, None, :], s=a.shape, axes=(0, 1, 2)).astype(f32)
+class Pic:
+    """Lumps in a height buffer. All numbers in pixels of the finished cell."""
+    def __init__(s, w, h, cx, cy, size, seed, warp=1., rough=1.):
+        s.w, s.h = w, h; H, W = h * SS, w * SS; s.cx, s.cy, s.size = cx, cy, max(size, 4.)
+        y, x = np.mgrid[0:H, 0:W].astype(float); s.y0, s.x0 = y / SS, x / SS; c = s.size * SS
+        # the wobble of the edges is glued to the blast, so it grows with it and does not boil
+        n = lambda k, sd: noise(H, W, c * k, sd, 20 - cx * SS / (c * k), 20 - cy * SS / (c * k))
+        s.X = s.x0 + warp * s.size * (.05 * n(.3, seed) + .028 * rough * n(.11, seed + 1) + .012 * rough * n(.045, seed + 6)); s.Y = s.y0 + warp * s.size * (.05 * n(.3, seed + 2) + .028 * rough * n(.11, seed + 3) + .012 * rough * n(.045, seed + 7))
+        s.j = n(.09, seed + 4) * .6 + n(.035, seed + 5) * .4
+        s.z = np.full((H, W), -1e9); s.n = np.zeros((H, W, 3)); s.big = np.zeros((H, W, 3)); s.heat = np.full((H, W), -9.)
+    def ball(s, x, y, r, z, heat, big, sx=1., sy=1., a=0.):
+        if r < .6: return
+        e = r * max(sx, sy) * 1.12 + 3; i0, i1, j0, j1 = [int(max(0, v * SS)) for v in (y - e, y + e, x - e, x + e)]
+        if i1 <= i0 or j1 <= j0: return
+        q = np.s_[i0:i1, j0:j1]; dx, dy = s.X[q] - x, s.Y[q] - y
+        if not dx.size: return
+        if a: dx, dy = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a)
+        dx, dy = dx / (r * sx), dy / (r * sy); d = dx * dx + dy * dy; nz = np.sqrt(np.clip(1 - d, 0, 1)); z1 = z + nz * r; m = (d < 1) & (z1 > s.z[q])
+        if a: dx, dy = dx * np.cos(a) - dy * np.sin(a), dx * np.sin(a) + dy * np.cos(a)
+        s.z[q][m] = z1[m]; s.heat[q][m] = heat; s.n[q][m] = np.stack([dx, dy, nz], -1)[m]; s.big[q][m] = big
+    def lump(s, x, y, r, z, heat, seed, kids=9, sx=1., sy=1., a=0., big=None, gone=0.):
+        """a ball that carries smaller balls: cauliflower. gone: it falls apart into its small ones, which shrink one after the other"""
+        g = np.random.default_rng(seed); G = np.array([(x - s.cx) / s.size, (y - s.cy) / s.size, .5]) if big is None else np.array(big); G = G / max(1, np.linalg.norm(G))
+        if gone >= 1: return
+        s.ball(x, y, r * (1 - min(1, gone * 1.5)) ** .5, z, heat, G, sx, sy, a)
+        for k in range(kids):
+            t = (k + g.uniform(-.3, .3)) / kids * TAU * 1.618 * 2; f = g.uniform(.3, .98); u, v, q = np.cos(t) * f, np.sin(t) * f, np.sqrt(1 - f * f); w = r * (.8 + .5 * gone); c, d = u * w * sx, v * w * sy; l = g.uniform(0, .45)
+            if a: c, d = c * np.cos(a) - d * np.sin(a), c * np.sin(a) + d * np.cos(a)
+            s.ball(x + c, y + d, r * g.uniform(.34, .58) * (1 - np.clip((gone - l) / .55, 0, 1)) ** .6, z + q * r * .72, heat + g.uniform(-.1, .1), G * .6 + np.array([u, v, q]) * .4)
+    def paint(s, ramp, fire=None, crease=.05, line=1.3, core=None):
+        """value steps -> colour. fire: second ramp for hot lumps. Returns RGBA at full (doubled) size"""
+        on = s.z > -1e8; N = s.n * .52 + s.big * .62; t = N @ L * .62 + .43 + s.j * .06
+        h, w = on.shape; occ = np.zeros((h, w))
+        for k in range(8):
+            r = SS * 2.6; zz = shift(s.z, round(np.sin(k * TAU / 8) * r), round(np.cos(k * TAU / 8) * r), -1e9); occ = np.maximum(occ, zz - s.z)
+        deep = on & (occ > s.size * crease)
+        n = len(ramp); i = np.clip(np.floor(t * n), 0, n - 1).astype(int); i = np.where(deep, np.maximum(0, i - 1), i); rgb = ramp[i]
+        if fire is not None:
+            cx, cy = core or (s.cx, s.cy); d = np.hypot(s.x0 - cx, s.y0 - cy) / s.size; tow = -(s.n[..., 0] * (s.x0 - cx) + s.n[..., 1] * (s.y0 - cy)) / (s.size * np.maximum(d, .08))
+            v = s.heat - .5 * d * d + .2 * tow + .16 * s.n[..., 2] + .06 * (t - .5) + s.j * .07; v = np.where(deep, v - .13, v)
+            m = len(fire); q = np.clip(np.floor(v * m), 0, m - 1).astype(int); rgb = np.where((v > .06)[..., None], fire[q], rgb)
+        if line:
+            rim = on & ~erode(on, line * SS); rgb = np.where(rim[..., None], rgb * .6 + (ramp[0] if fire is None else fire[0]) * .12, rgb)
+        return np.dstack([rgb, on * 255.])
 
 
-def tent(a):
-    """1-2-1 blur: removes the cell-to-cell flicker of the solver, which would show as fine stripes."""
-    for ax in range(3): b = np.pad(a, [(1, 1) if i == ax else (0, 0) for i in range(3)], 'edge'); s = lambda lo, hi: b[tuple(slice(lo, hi) if i == ax else slice(None) for i in range(3))]; a = .25 * s(0, -2) + .5 * a + .25 * s(2, None)
-    return a.astype(f32)
+def down(a, w=None, h=None):
+    """premultiplied box reduction: clean edges, no ringing"""
+    H, W = a.shape[:2]; h, w = h or H // SS, w or W // SS; k = H // h; al = a[..., 3:] / 255; p = np.dstack([a[..., :3] * al, a[..., 3:]]).reshape(h, k, w, k, 4).mean((1, 3))
+    p[..., :3] /= np.maximum(p[..., 3:] / 255, 1e-3); return Image.fromarray(np.clip(p + .5, 0, 255).astype(np.uint8), 'RGBA')
 
 
-def fire_rgb(T, gain):
-    """Glow of burning soot: red, orange, yellow, then white where it is hottest."""
-    t = np.clip(T, 0, 1.6); e = gain * t ** 2.7
-    return np.stack([e * np.clip(t * 2.6, 0, 1), e * np.clip((t - .06) * .80, 0, 1) ** 1.25, e * np.clip((t - .40) * .85, 0, 1) ** 1.9]).astype(f32)
+def over(a, b):
+    al = b[..., 3:] / 255; out = a.copy(); A = a[..., 3:] / 255; o = al + A * (1 - al); out[..., :3] = (b[..., :3] * al + a[..., :3] * A * (1 - al)) / np.maximum(o, 1e-6); out[..., 3:] = o * 255; return out
 
 
-def picture(L, sig, T, size, albedo=(.36, .33, .31), gain=1.0, glow=1.0, key=(3.0, 2.75, 2.4), sky=(.55, .68, .9), light=(-.50, -.52, .70), fill=(.10, .09, .085), ember=None):
-    nz, ny, nx = sig.shape; sig = np.ascontiguousarray(tent(sig)); T = None if T is None else tent(tent(T)) * 1.1; t = np.empty_like(sig); up = np.empty_like(sig); sc = 96 / nx
-    L.shadow(t, sig, nx, ny, nz, *light); L.shadow(up, sig, nx, ny, nz, .25, -.35, .9)
-    # light scatters on inside the cloud: a second, softer term keeps the dark side from going black
-    k = (np.exp(-t) * .72 + np.exp(-t * .22) * .28); a = np.exp(-up * .55) * .8 + .2 * np.exp(-up * .12)
-    em = fire_rgb(T, gain) if T is not None else np.zeros((3, *sig.shape), f32); li = np.empty((3, *sig.shape), f32)
-    for m in range(3):
-        inner = 0
-        if T is not None and glow: inner = glow * (blur(em[m], 2.5 / sc) * .30 + blur(em[m], 7 / sc) * .75 )
-        li[m] = albedo[m] * (key[m] * k + sky[m] * a + fill[m] + inner)
-    if T is not None: em *= (sig * nx / 96 * 1.0 + .0)[None]
-    o = np.empty((round(size * nz / nx), size, 4), f32); L.march(o, size, o.shape[0], sig, li, em, nx, ny, nz); return o
+def layer(w, h): im = Image.new('RGBA', (w * SS, h * SS)); return im, ImageDraw.Draw(im)
+rgbt = lambda c: tuple(int(v) for v in c) + (255,)
+arr = lambda im: np.array(im).astype(float)
 
 
-def tone(o, expo=1.0):
-    """Linear premultiplied light to straight 8 bit RGBA with a soft shoulder. Glow thinner than its light gets more cover, never a dark rim."""
-    c = np.maximum(o[..., :3], 0) * expo; a = np.clip(o[..., 3:], 0, 1)
-    c = np.where(a > 1e-4, c / np.maximum(a, 1e-4), 0); m = c.max(-1, keepdims=True); over = np.maximum(1, m / 3.2); a2 = np.clip(a * over, 0, 1); c = c * a / np.maximum(a2, 1e-4)
-    c = c * (1 + c * .18) / (1 + c * .72 + c * c * .12); w = np.maximum(c.max(-1, keepdims=True) - 1, 0); c = np.clip(c + w * np.array([.5, .42, .22]), 0, 1)
-    c = np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - .055)
-    return Image.fromarray((np.concatenate([c, a2], -1) * 255 + .5).astype(np.uint8), 'RGBA')
+def star(d, x, y, n, r0, r1, seed, cols, scales, spin=0., aim=None, squeeze=1.):
+    """a burst of blades, drawn as nested shapes so every value has a clean edge"""
+    g = np.random.default_rng(seed); th = [(k + g.uniform(-.32, .32)) / n * TAU + spin for k in range(n)]; ln = [g.uniform(.5, 1) if k % 2 else g.uniform(.24, .55) for k in range(n)]
+    if aim is not None: ln = [l * (.35 + .65 * max(0, np.cos(t - aim)) ** 2) for l, t in zip(ln, th)]
+    for c, s in zip(cols, scales):
+        p = []
+        for k in range(n):
+            t, u = th[k], (th[k] + (th[(k + 1) % n] + (TAU if k == n - 1 else 0))) / 2; R = r0 + (r1 - r0) * ln[k] * (s if s < 1 else 1) + (s - 1 if s > 1 else 0) * 0; q = r0 * (.62 + .38 * s)
+            p += [(x + np.cos(t) * R * (1 if s >= 1 else .35 + .65 * s), y + np.sin(t) * R * (1 if s >= 1 else .35 + .65 * s) * squeeze), (x + np.cos(u) * q * s, y + np.sin(u) * q * s * squeeze)]
+        d.polygon([(a * SS, b * SS) for a, b in p], fill=c)
 
 
-def save(im, name, i): im.save(f'{OUT}/{name}-{i:02d}.png')
+def dash(d, x, y, a, l, w, c):
+    """a drop with a pointed tail"""
+    u, v = np.cos(a), np.sin(a); d.polygon([(px * SS, py * SS) for px, py in [(x - u * l, y - v * l), (x - v * w, y + u * w), (x + u * w * 1.6, y + v * w * 1.6), (x + v * w, y - u * w)]], fill=c)
 
 
-def sheet(name, cols=5, bg=(92, 120, 150)):
-    fs = sorted(f for f in os.listdir(OUT) if f.startswith(name + '-') and f[len(name) + 1:-4].isdigit()); ims = [Image.open(f'{OUT}/{f}') for f in fs]; w, h = ims[0].size
-    S = Image.new('RGBA', (w * cols, h * math.ceil(len(ims) / cols)), (*bg, 255))
-    for i, im in enumerate(ims): S.alpha_composite(im, (i % cols * w, i // cols * h))
-    S.convert('RGB').save(f'{OUT}/look-{name}.png')
+def shard(d, x, y, r, a, seed, cols):
+    """an angular splinter with three planes"""
+    g = np.random.default_rng(seed); n = 6; p = [(x + np.cos(a + k * TAU / n) * r * q, y + np.sin(a + k * TAU / n) * r * q) for k, q in enumerate(g.uniform(.62, 1.15, n))]; m = (x + r * g.uniform(-.2, .2), y + r * g.uniform(-.25, .1))
+    for k in range(n):
+        A, B = p[k], p[(k + 1) % n]; nx, ny = (A[0] + B[0]) / 2 - x, (A[1] + B[1]) / 2 - y; l = (nx * L[0] + ny * L[1]) / max(1e-6, np.hypot(nx, ny)); d.polygon([(q[0] * SS, q[1] * SS) for q in (A, B, m)], fill=cols[min(len(cols) - 1, int((l * .5 + .5) * len(cols)))])
 
 
-# ------------------------------------------------------------------ the effects
-def boom(seed=4, name='boom', frames=25, rise=1.0, blobs=9):
-    """Shell burst: a hot ball flung out in lobes, folds into rolling flame, goes sooty from outside in, thins to wisps."""
-    n = round(176 * K / 16) * 16; g = Gas(n, n, n); q = n / 96; c = .42
-    x, y, z = g.x, g.y, g.z - c; r = np.sqrt(x * x + y * y + z * z) + 1e-5
-    lob = fbm3(g.sh, 2.0, 2.5, seed, 16); fine = fbm3(g.sh, 1.7, 8, seed + 1, 60)
-    # several charges of different size, so the outline is torn and lopsided instead of a ball
-    rng = np.random.default_rng(seed + 90); rr = r / .05; push = np.zeros(g.sh, f32)
-    for i in range(blobs):
-        d = rng.standard_normal(3); d /= np.linalg.norm(d); d[2] = abs(d[2]) * 1.15 - .25; off = d * rng.uniform(.05, .105); w = rng.uniform(.018, .042)
-        rr = np.minimum(rr, np.sqrt((x - off[0]) ** 2 + (y - off[1]) ** 2 + (z - off[2]) ** 2) / w); push += rng.uniform(.2, 1.3) * np.exp(-((x - off[0]) ** 2 + (y - off[1]) ** 2 + (z - off[2]) ** 2) / (2 * (w * 1.1) ** 2)).astype(f32)
-    for i in range(blobs):  # thin tongues that get thrown far out
-        d = rng.standard_normal(3); d /= np.linalg.norm(d); d[2] = d[2] * .8 + .25; d /= np.linalg.norm(d); a = x * d[0] + y * d[1] + z * d[2]; L = rng.uniform(.10, .175)
-        rr = np.where(a > 0, np.minimum(rr, np.sqrt(np.maximum(r * r - a * a, 0)) / (.020 * np.clip(1.25 - a / L, .02, 1)) + np.clip(a / L - 1, 0, 9) * 9), rr).astype(f32)
-    rr = rr / (1 + .16 * lob + .07 * fine); g.T = (np.clip((1.55 - rr) * 2.5, 0, 1) * (1.15 + .16 * fine)).clip(0, 1.7).astype(f32); g.S = (np.clip((1.25 - rr) * 1.6, 0, 1) * (1 + .35 * fine).clip(.15, 2)).astype(f32)
-    g.u, g.v, g.w = [(7 * q * fbm3(g.sh, 1.6, 5, seed + 7 + i, 40) * np.exp(-(r / .16) ** 2)).astype(f32) for i in range(3)]
-    spread = np.clip(.8 + .35 * lob + .30 * fine + .9 * push, .1, 3).astype(f32)
-    wisp = fbm3(g.sh, 2.0, 5, seed + 31, 60); cool = np.exp(.75 * fbm3(g.sh, 2.6, 3, seed + 40, 14)).astype(f32); stir = [fbm3(g.sh, 2.2, 3, seed + 20 + i, 30) for i in range(3)]; t = 0; step = 0; kicked = False; dt = .05; f = 0; T1 = 6.0
-    when = lambda i: T1 * (i / (frames - 1)) ** 1.4 + .06
-    while f < frames:
-        if t >= when(f) - dt / 2:
-            p = f / (frames - 1); er = 1.5 * max(0, p - .30) ** 1.3; S = np.clip(g.S * (1 + .30 * p * wisp) - er, 0, 9)
-            fade = 1 - max(0, p - .70) / .30; sig = S * 6 / q * (.06 + .94 * fade) * (1 - .8 * p)
-            o = picture(g.L, sig, g.T, SZ(224), gain=26, glow=.35, albedo=(.036 + .10 * p, .031 + .096 * p, .029 + .093 * p)); save(tone(o), name, f); f += 1; continue
-        hot = np.clip(g.T, 0, 1.2); div = (hot * spread * 8.6 * math.exp(-t / .50)).astype(f32); dt = .05 if t < 1.2 else .1
-        if step % 4 == 0 and t < 3.2:  # stir: the blast keeps tearing at the cloud
-            m = np.clip(g.S * 2, 0, 1) * (10 * q * dt * 4 * math.exp(-t * .40))
-            for i, a in enumerate((g.u, g.v, g.w)): a += (m * np.roll(stir[i], (step * 3, step * 5, -step * 2), (0, 1, 2))).astype(f32)
-        if not kicked and t >= .42:  # punches from inside: each one rolls up into a mushroom that breaks the round outline
-            kicked = True
-            for i in range(11):
-                d = rng.standard_normal(3); d /= np.linalg.norm(d); d[1] *= .6; d[2] = d[2] * .85 + .2; d /= np.linalg.norm(d); o = d * rng.uniform(.10, .16); m = rng.uniform(30, 90) * q * np.exp(-((x - o[0]) ** 2 + (y - o[1]) ** 2 + (z - o[2]) ** 2) / (2 * rng.uniform(.026, .046) ** 2))
-                for e, a in zip(d, (g.u, g.v, g.w)): a += (m * e).astype(f32)
-        step += 1
-        g.step(dt, div, 4.6 * q * rise * min(1, t), .55, 1.3 if t < 1.5 else .55)
-        g.S = np.minimum(g.S + np.clip(g.T, 0, 1) * .25 * dt, 1.3).astype(f32); g.T -= (dt * cool * ((.13 + .16 * max(0, t - 2.2)) * (g.T > 0) + .20 * g.T + .22 * g.T ** 3)).astype(f32); np.maximum(g.T, 0, out=g.T)
-        t += dt
-    sheet(name)
+def save(n, i, a): (a if isinstance(a, Image.Image) else down(a)).save(f'{OUT}/{n}-{i:02d}.png')
 
 
-WHITE = dict(albedo=(.60, .60, .60), key=(1.9, 1.88, 1.84), sky=(.50, .52, .56), fill=(.16, .16, .17), glow=0)  # neutral, the game tints it
+def boom():
+    S, N = 448, 16; c = S / 2; g = np.random.default_rng(11); K = 15
+    th = [k / (K - 1) * TAU + g.uniform(-.25, .25) for k in range(K - 1)]; ra = g.uniform(.5, .78, K); rr = g.uniform(.27, .42, K); ht = g.uniform(-.12, .16, K); die = g.uniform(.62, .84, K); zz = g.uniform(-.3, .35, K)
+    bits = [(g.uniform(0, TAU), g.uniform(.75, 1.2), g.uniform(3, 8), g.integers(999)) for _ in range(16)]; drops = [(g.uniform(0, TAU), g.uniform(.8, 1.25), g.uniform(1.6, 3.6)) for _ in range(26)]
+    for f in range(N):
+        t = f / (N - 1); im, d = layer(S, S); e = 1 - (1 - t) ** 3.4; R = 40 + 128 * e; up = 20 * t
+        if f < 2: star(d, c, c, 22, [62, 88][f], [150, 214][f], 5, [rgbt(FIRE[k]) for k in (2, 3, 4, 6)], [1, .86, .7, .5], .1 * f); save('boom', f, arr(im)); continue
+        P = Pic(S, S, c, c - up, R, 31, 1, 1 - .75 * sm(.25, .6, t))
+        heat = 1.18 - 1.62 * sm(.05, .92, t)
+        P.lump(c, c - up, R * .62, 0, heat + .12, 77, 11, gone=sm(.62, .98, t))
+        for k in range(K - 1):
+            q = sm(die[k] - .06, min(1.03, die[k] + .3), t); dist = ra[k] * R * (1 + .16 * sm(.5, 1, t)); r = rr[k] * R * (1.06 + .1 * t)
+            P.lump(c + np.cos(th[k]) * dist, c - up + np.sin(th[k]) * dist * .86 - 16 * sm(.4, 1, t), r, zz[k] * R, heat + ht[k] - .1, 100 + k, 10, gone=q)
+        a = P.paint(SMOKE, FIRE)
+        if f < 5: star(d, c, c, 26, R * .7, 150 + 26 * f, 5, [rgbt(FIRE[3]), rgbt(FIRE[5])], [1, .8], .1)
+        for th0, v, w in drops:
+            u = R * .55 + (214 - R * .3) * v * e * .92; l = 34 * (1 - t) * v
+            if f < 10 and u < 206: dash(d, c + np.cos(th0) * u, c + np.sin(th0) * u + 40 * t * t, th0, l, w * (1 - t * .9), rgbt(FIRE[5 if f < 5 else 4 if f < 8 else 3]))
+        for th0, v, s, sd in bits:
+            u = R * .5 + 190 * v * e * .8; x, y = c + np.cos(th0) * u, c + np.sin(th0) * u + 90 * t * t
+            if 2 < f < 12 and np.hypot(x - c, y - c) < 212: shard(d, x, y, s * (1 - t * .5), th0 + t * 9, sd, [rgbt(q) for q in (SMOKE[0], SMOKE[1], SMOKE[2], FIRE[2] if f < 7 else SMOKE[3])])
+        save('boom', f, over(arr(im), a) if f < 7 else over(a, arr(im)))
 
 
-def smoke(seed=11, name='smoke', frames=16):
-    """One puff: curls up, swells, falls apart into wisps."""
-    n = round(112 * K / 16) * 16; g = Gas(n, n, n); q = n / 96; x, y, z = g.x, g.y, g.z - .46; r = np.sqrt(x * x + y * y + z * z)
-    lob = fbm3(g.sh, 2.2, 2, seed, 14); fine = fbm3(g.sh, 1.8, 6, seed + 1, 50); wisp = fbm3(g.sh, 2.0, 4, seed + 2, 60)
-    g.S = (np.clip((1.3 - r / (.17 * (1 + .30 * lob).clip(.4, 2))) * .9, 0, 1) * (1 + .6 * fine).clip(.1, 2)).astype(f32); g.T = (np.clip(1.2 - r / .15, 0, 1)).astype(f32)
-    g.u, g.v, g.w = [(14 * q * fbm3(g.sh, 2.0, 3, seed + 5 + i, 30) * np.exp(-(r / .28) ** 2)).astype(f32) for i in range(3)]
-    for f in range(frames):
-        for _ in range(7 if f else 12): g.step(.07, (np.clip(g.S, 0, 1) * (.62 if f < 7 else .10)).astype(f32), 3.2 * q, .6, .25)
-        p = f / (frames - 1); S = np.clip(g.S * (1 + .5 * p * wisp) - .42 * p ** 1.6, 0, 3) * (1 - p ** 3 * .8); save(tone(picture(g.L, S * (3.4 - 1.9 * p) / q, None, SZ(128), **WHITE)), name, f)
-    sheet(name, 4)
+def dirt():
+    W, H, N = 384, 448, 16; c = W / 2; base = H - 28; g = np.random.default_rng(14); J = 13
+    an = np.linspace(-1, 1, J) * .86 + g.uniform(-.07, .07, J); ln = (1 - np.abs(an) ** 1.5 * .45) * np.where(np.arange(J) % 2, g.uniform(.5, .74, J), g.uniform(.82, 1.05, J)); wd = g.uniform(.8, 1.3, J)
+    clods = [(g.uniform(-1.05, 1.05), g.uniform(.45, 1.12), g.uniform(3, 11), g.integers(999)) for _ in range(46)]
+    for f in range(N):
+        t = (f + .7) / N; im, d = layer(W, H); up = 1 - (1 - min(1, t / .4)) ** 2.6; fall = max(0, t - .36) / .64; P = Pic(W, H, c, base - 90, 130, 8, .9, 1.7)
+        for j in range(J):  # jets: long drawn-out lumps that get thin and tear at the tip
+            A, h = an[j], ln[j] * 385 * up; M = 9
+            for k in range(M):
+                q = (k + .6) / M; hh = h * q; y = base - hh * np.cos(A) + fall ** 1.6 * 300 * q ** 1.3; x = c + np.sin(A) * hh * (1 + .35 * t) + an[j] * 22; r = (25 * (1 - q) ** .8 + 3.5) * wd[j] * (.6 + .5 * up)
+                if y < base + 4: P.lump(x, min(y, base - r * .3), r, 30 * (1 - abs(an[j])) - 90 * q - (j % 2) * 26, -9, j * 20 + k, 7, 2.3 - .9 * fall, .8, A - np.pi / 2 + .5 * fall * np.sign(A), [an[j] * .9 - .1, .55 - q * .9, .4], sm(.52 - .3 * q, 1.04 - .34 * q, t))
+        for s in (-1, 1):  # heaps and dust at the foot, uneven on purpose
+            for k in range(5): P.lump(c + s * (14 + (18 + 33 * k) * (.3 + .85 * up)), base - 8 - 9 * ((k * 3 + (s > 0)) % 3), (36 - 5 * k) * (.4 + .6 * up) * [.8, 1.15, .95][(k + (s > 0)) % 3], 64 - k, -9, 300 + k * 2 + s, 9, 1.25, .85, 0, [s * k * .18, .1, .5], sm(.6 + .04 * (4 - k), 1.03, t))
+        a = P.paint(SOIL, None, .035)
+        for A, v, s, sd in clods:
+            x = c + np.sin(A) * v * 215 * (t ** .7); y = base - np.cos(A) * v * 1080 * t + 1080 * t * t * .92
+            if y < base - 4 and 12 < x < W - 12 and y > 14:
+                if f < 7: dash(d, x, y, np.arctan2(-np.cos(A) * v * 1080 + 1990 * t, np.sin(A) * v * 215), 5 * s * (1 - t), s * .5, rgbt(SOIL[1]))
+                shard(d, x, y, s * (1 - .3 * t), A * 5 + t * 8, sd, [rgbt(q) for q in SOIL[[0, 1, 2, 4]]])
+        save('dirt', f, over(a, arr(im)))
 
 
-def dirt(seed=3, name='dirt', frames=20):
-    """Earth thrown up by a shell: fingers of soil on ballistic paths, each trailing dust, then a falling curtain. Foot of the cell is the ground."""
-    n = round(160 * K / 16) * 16; nx, ny, nz = n, n * 3 // 4, n; L = lib(); rng = np.random.default_rng(seed); q = n / 96
-    F, M = 84, 4200; th = rng.uniform(0, 2 * np.pi, F); el = np.abs(rng.normal(0, .46, F)) + .03; sp = rng.uniform(.35, 1.0, F) ** .8 * (1.12 - .38 * el); fat = rng.uniform(.15, 1.0, F) ** 1.6 * 1.5
-    d = np.stack([np.sin(el) * np.cos(th), np.sin(el) * np.sin(th) * .7, np.cos(el)], 1); k = np.repeat(np.arange(F), M); N = F * M; s_ = rng.uniform(0, 1, N) ** .75
-    jit = rng.standard_normal((N, 3)); clump = np.stack([np.interp(s_ * 9 + k * 3.7, np.arange(400), rng.standard_normal(400)) for _ in range(3)], 1); w = fat[k] * rng.uniform(.4, 1.6, N) * (.35 + s_)
-    wob = [fbm3((nz, ny, nx), 2.4, 3, seed + i, 24) for i in range(3)]; tear = fbm3((nz, ny, nx), 2.0, 5, seed + 9, 60)
-    for f in range(frames):
-        p = f / (frames - 1); t = .06 + 1.62 * p ** 1.25; v = sp[k] * (.10 + .90 * s_); fall = .5 * .98 * t * t * (.35 + .65 * s_); reach = (1 - np.exp(-1.5 * t)) / 1.5
-        X = d[k] * (v * reach * 2.35)[:, None]; X[:, 2] -= fall; sd = (.004 + .010 * t + .020 * t * (1 - s_))[:, None]; X += jit * sd * (1 + .6 * fat[k])[:, None] + clump * (.022 * t)
-        X[:, :2] += d[k][:, :2] * .02; low = X[:, 2] < .012; X[low, 2] = np.abs(jit[low, 2]) * .012 + .010; W = w * np.where(low, .10, 1.0)
-        gi = X * nx + np.array([nx / 2, ny / 2, 2]); g0 = np.floor(gi).astype(int); fr = gi - g0; ok = ((g0 >= 0) & (g0 < np.array([nx, ny, nz]) - 1)).all(1); D = np.zeros(nz * ny * nx)
-        for a in (0, 1):
-            for b in (0, 1):
-                for c in (0, 1): e = ((g0[ok, 2] + c) * ny + g0[ok, 1] + b) * nx + g0[ok, 0] + a; D += np.bincount(e, W[ok] * np.abs(1 - a - fr[ok, 0]) * np.abs(1 - b - fr[ok, 1]) * np.abs(1 - c - fr[ok, 2]), minlength=D.size)
-        D = D.reshape(nz, ny, nx).astype(f32); fine = D.copy(); D = .62 * blur(D, .55) + .38 * blur(D, (1.2 + 1.3 * p) * q); D = D * (128 / n) ** -3 * (1 + .55 * tear).clip(.05, 3); out = np.empty_like(D); L.advect(out, np.ascontiguousarray(D), *[np.ascontiguousarray(a * 1.8 * q * (.3 + p)) for a in wob], nx, ny, nz, 1.0, 0.0)
-        S = np.clip(out - .12 * p, 0, None) * (1 - max(0, p - .55) / .45) ** 1.4; e = np.clip(np.minimum(g_edge(nx, n), 1), 0, 1); S = S * e[None, None, :]
-        save(tone(picture(L, S * 2.0 / q, None, SZ(192), **{**WHITE, 'albedo': (.46, .46, .46), 'sky': (.30, .31, .34), 'fill': (.07, .07, .075)})), name, f)
-    sheet(name)
+def smoke():
+    S, N = 192, 12; c = S / 2
+    for v in (0, 1):
+        g = np.random.default_rng(60 + v); K = 7; th = [k / K * TAU + g.uniform(-.4, .4) for k in range(K)]; ra = g.uniform(.42, .72, K); rr = g.uniform(.3, .47, K); die = g.uniform(.35, .7, K)
+        for f in range(N):
+            t = f / (N - 1); R = 52 + 26 * (1 - (1 - t) ** 2); P = Pic(S, S, c, c, R, 40 + v * 9, 1, .15)
+            P.lump(c, c, R * .6, 0, -9, 5 + v, 9, gone=sm(.4, 1.02, t))
+            for k in range(K):
+                q = sm(die[k] - .1, die[k] + .36, t); u = ra[k] * R * (1 + .22 * t); P.lump(c + np.cos(th[k]) * u, c + np.sin(th[k]) * u * .82, rr[k] * R, (k % 3 - 1) * 8, -9, 10 * v + k, 7, gone=q)
+            save('smoke', v * N + f, P.paint(PUFF, None, .06, 1))
 
 
-def g_edge(nx, n): x = (np.arange(nx) + .5) / nx; return (np.minimum(x, 1 - x) / .05).astype(f32)
+def mush():
+    W, H, N = 480, 540, 20; c = W / 2; base = H - 34
+    for f in range(N):
+        t = (f + .4) / N; e = 1 - (1 - t) ** 2.3; top = 66 + 290 * e; R = 52 + 104 * e; cy = base - top; im, d = layer(W, H); heat = 1.2 - 1.42 * sm(0, .74, t); gone = sm(.74, 1.03, t)
+        P = Pic(W, H, c, cy, R * 1.05, 91, 1, 1 - .75 * sm(.2, .5, t)); g = np.random.default_rng(3)
+        for k in range(11):  # stem
+            q = (k + .5) / 11; r = (27 + 92 * abs(q - .5) ** 2) * (.5 + .7 * e)
+            P.lump(c + np.sin(k * 2.1 + t * 2) * 6, base - top * q * .95, r, -40 + k, heat * .8 - .12 + .34 * q * (1 - t), 500 + k, 8, 1.15, .95, 0, [0, .15, .5], sm(.7 + .12 * q, 1.02, t))
+        for ring, (rad, n, zc) in enumerate([(1, 13, -8), (.62, 10, 30), (.25, 5, 52)]):  # rolling cap: upper side goes out and down, lower side goes in
+            for k in range(n):
+                a = (k + .5 * (ring % 2)) / n * TAU; x = np.cos(a) * rad; y = np.sin(a) * rad * .62 - (.26 if ring else .02); r = R * (.34 - .02 * ring) * g.uniform(.8, 1.2); die = sm(.68 + g.uniform(0, .14), 1.02, t); roll = t * 1.1
+                P.lump(c + x * R * (1 + .05 * np.sin(roll + k)), cy + y * R + 6 * np.sin(k * 1.7 + roll * 3), r, zc + np.sin(a) * 26, heat + g.uniform(-.13, .13) + (.16 if y > .1 else -.04), 700 + ring * 40 + k, 10, gone=die)
+        for s in (-1, 1):  # dust collar at the foot
+            for k in range(6): P.lump(c + s * (16 + 34 * k * (.25 + .85 * e)), base - 12 - 5 * (k % 2), (38 - 4 * k) * (.5 + .6 * e) * g.uniform(.75, 1.2), 70 - k * 3, heat - .55, 900 + k * 2 + s, 8, 1.3, .85, 0, [s * k * .13, .05, .5], sm(.68 + .03 * (5 - k), 1.02, t))
+        a = P.paint(SMOKE, FIRE, .04, 1.5, (c, cy + R * .25))
+        if f < 3: star(d, c, cy, 28, R * .9, R * 2.1, 9, [rgbt(FIRE[k]) for k in (3, 5)], [1, .8])
+        save('mush', f, over(arr(im), a))
 
 
-def flame(seed=21, name='flame', frames=16):
-    """Burning ground, loops: licking tongues with almost no smoke."""
-    nx = round(80 * K / 8) * 8; ny, nz = nx * 3 // 4, nx * 3 // 2; g = Gas(nx, ny, nz); q = nx / 96; pics = []; base = np.exp(-(g.x / .19) ** 2 - (g.y / .16) ** 2 - (g.z / .07) ** 2); src = fbm3((frames * 8, ny, nx), 2.4, 4, seed, 20)
-    tb = [fbm3(g.sh, 2.0, 3, seed + 3 + i, 20) for i in range(3)]; every = 5
-    for i in range(70 + (frames + frames // 2) * every):
-        m = np.clip(.55 + .8 * src[(i // 2) % src.shape[0]], 0, 1.6)[None]; a = (base * m).astype(f32); g.T = np.maximum(g.T, 1.35 * a.clip(0, 1)); g.S = np.maximum(g.S, a.clip(0, 1))
-        for c, v in enumerate((g.u, g.v, g.w)): v += (1.7 * q * np.roll(tb[c], (i * 2, i, -i), (0, 1, 2)) * np.clip(g.S * 2, 0, 1)).astype(f32)
-        g.step(.07, (a * 3.0).astype(f32), 105 * q, 1.1, .4, True); g.T -= (.07 * (.42 * (g.T > 0) + .30 * g.T)).astype(f32); np.maximum(g.T, 0, out=g.T); g.S *= .93
-        if i >= 70 and (i - 70) % every == 0: pics.append(picture(g.L, np.clip(g.T * 1.3 - .38, 0, 1) * 2.2 / q, g.T, SZ(96), gain=34, glow=.05, albedo=(.03, .02, .02)))
-    for i in range(frames):  # the end melts into the start
-        j = i + frames; o = pics[i]
-        if j < len(pics): w = 1 - (i + 1) / (frames // 2 + 1); o = pics[i] * (1 - w) + pics[j] * w
-        save(tone(o, .9), name, i)
-    sheet(name, 8)
+def nova():
+    """torn crown of energy in greys; the game maps the greys to violet, teal and electric blue"""
+    S, N = 320, 12; c = S / 2; G = hx('303030 5c5c5c 8c8c8c bebebe e6e6e6 ffffff'); g = np.random.default_rng(21); y, x = np.mgrid[0:S * SS, 0:S * SS] / SS - c; rho = np.hypot(x, y); K = 19
+    pk = [(k / K * TAU + g.uniform(-.13, .13), g.uniform(.35, 1), g.uniform(.13, .24), g.uniform(.55, 1)) for k in range(K)]; n1, n2 = noise(S * SS, S * SS, 34, 3), noise(S * SS, S * SS, 13, 4)
+    for f in range(N):
+        t = (f + .5) / N; e = 1 - (1 - t) ** 2.8; R = 22 + 82 * e; th = np.arctan2(y, x) + .55 * rho / 150 + n1 * .05 * (rho > 8); out = np.zeros_like(rho)
+        for a, l, w, _ in pk: dd = np.abs((th - a + np.pi) % TAU - np.pi); out = np.maximum(out, l * np.clip(1 - dd / w, 0, 1) ** 1.35)
+        edge = R * (1 + .12 * n1 + .05 * n2) + out * 78 * np.sin(np.pi * min(1, .25 + t * .8)) ; hole = np.where(t > .3, (R * 1.42 + 34 * t) * sm(.26, 1.02, t) * (1 + .2 * n1 + .1 * n2), -1); on = (rho < edge) & (rho > hole)
+        q = np.clip((rho - np.maximum(hole, 0)) / np.maximum(edge - np.maximum(hole, 0), 1), 0, 1) + n2 * .06; v = (1.12 - q * 1.05) if t < .3 else (1.05 - np.abs(q - .3) * 1.35); v = v - .25 * t
+        i = np.clip(np.floor(v * 6), 0, 5).astype(int); rim = on & ~erode(on, 1.4 * SS); rgb = G[np.where(rim, 0, i)]; im, d = layer(S, S)
+        for a, l, w, v0 in pk:
+            u = R + 60 * v0 * e
+            if 2 < f < 10 and u < 148: dash(d, c + np.cos(a - .5) * u, c + np.sin(a - .5) * u, a - .5, 18 * (1 - t), 4 * v0 * (1.1 - t), rgbt(G[4])); 
+        save('nova', f, over(np.dstack([rgb, on * 255.]), arr(im)))
 
 
-def mush(seed=8, name='mush', frames=16):
-    """Mushroom cloud: the hot ball rises, rolls into a ring and drags the dust of the ground up as a stem."""
-    nx = round(160 * K / 16) * 16; ny, nz = nx * 7 // 8, nx * 9 // 8; g = Gas(nx, ny, nz); q = nx / 96; r = np.sqrt(g.x ** 2 + g.y ** 2 + ((g.z - .15) * 1.1) ** 2); lob = fbm3(g.sh, 2.2, 3, seed, 24); fine = fbm3(g.sh, 1.8, 7, seed + 1, 60); wisp = fbm3(g.sh, 2.0, 5, seed + 3, 60); rh = np.sqrt(g.x ** 2 + g.y ** 2)
-    rr = r / (.074 * (1 + .14 * lob)); g.T = (np.clip((1.4 - rr) * 2.5, 0, 1) * 1.45).astype(f32); g.S = (np.clip((1.25 - rr) * 2, 0, 1) + np.clip(1 - g.z / (.030 * (1 + .4 * lob).clip(.3, 3)), 0, 1) * np.clip((.36 - rh) * 8, 0, 1) * .8).clip(0, 1.2).astype(f32)
-    cool = np.exp(.5 * fbm3(g.sh, 2.6, 4, seed + 40, 18)).astype(f32); stir = [fbm3(g.sh, 2.0, 5, seed + 20 + i, 30) for i in range(3)]; t = 0; f = 0; step = 0; T1 = 9.0; when = lambda i: .08 + T1 * (i / (frames - 1)) ** 1.25
-    while f < frames:
-        if t >= when(f) - .04:
-            p = f / (frames - 1); S = np.clip(g.S * (1 + .3 * p * wisp) - .62 * max(0, p - .55) ** 1.2, 0, 9); sig = S * 5.5 / q * (1 - .80 * max(0, p - .5) * 2)
-            save(tone(picture(g.L, sig, g.T, SZ(320), gain=24, glow=.45, albedo=(.058 + .075 * p, .046 + .070 * p, .040 + .066 * p))), name, f); f += 1; continue
-        dt = .06 if t < 1.5 else .09; div = (np.clip(g.T, 0, 1.2) * 5.4 * (1 + .3 * lob) * math.exp(-t / .5)).astype(f32)
-        if step % 4 == 0:
-            m = np.clip(g.S * 2, 0, 1) * (5 * q * dt * 4)
-            for i, a in enumerate((g.u, g.v, g.w)): a += (m * np.roll(stir[i], (step, step * 2, -step), (0, 1, 2))).astype(f32)
-        step += 1; g.step(dt, div, 15 * q * min(1, t * .7), .5, .40, True); g.T -= (dt * cool * (.06 * (g.T > 0) + .11 * g.T + .06 * g.T ** 3)).astype(f32); np.maximum(g.T, 0, out=g.T)
-        # fresh dust from the ground keeps feeding the stem
-        g.S = np.maximum(g.S, (np.clip(1 - g.z / .022, 0, 1) * np.clip((.30 - rh) * 6, 0, 1) * .75 * (t < 5.5)).astype(f32)); t += dt
-    sheet(name, 4)
+def muzzle():
+    W, H = 320, 200; y0 = H / 2; x0 = 14
+    for f in range(6):
+        im, d = layer(W, H); t = f / 5
+        def tongue(l, w, a, c, off=0.):
+            u, v = np.cos(a), np.sin(a); p = [(0, -.32), (.16, -.8), (.36, -1), (.5, -.72), (.6, -.8), (.74, -.42), (.83, -.4), (1, 0), (.86, .3), (.72, .38), (.64, .74), (.5, .66), (.34, .96), (.15, .78), (0, .32)]
+            d.polygon([((x0 + (off + q * l) * u - r * w * v) * SS, (y0 + (off + q * l) * v + r * w * u) * SS) for q, r in p], fill=rgbt(FIRE[c]))
+        if f < 4:
+            l, w = [(120, 30), (286, 54), (300, 48), (250, 34)][f]; k = [1, 1, .84, .5][f]
+            for c, s in [(1, 1), (2, .93), (3, .8), (4, .62), (6, .42)][0 if f else 2:]:
+                if f == 3 and c == 6: continue
+                off = [0, 0, 18, 70][f]
+                for a, q in [(-.5, .46), (.5, .46), (-.24, .66), (.24, .7)]: tongue(l * q * s * (.7 + .3 * k), w * .34 * s, a, c, off)
+                tongue(l * s * (.98 if off < 50 else .72), w * s, 0, c, off)
+            for k2, (a, u, q) in enumerate([(-.3, 200, 3.4), (.26, 230, 3), (-.12, 276, 3), (.1, 262, 2.6), (.42, 170, 3), (-.46, 180, 2.6)]):
+                if f in (1, 2): u += 22 * (f - 1); dash(d, x0 + np.cos(a) * u, y0 + np.sin(a) * u, a, 30, q, rgbt(FIRE[4]))
+            a = arr(im)
+        if f >= 4:  # the jet tears off into slivers
+            for a0, u, l, w in [(0, 120, 120, 16), (-.2, 90, 80, 10), (.22, 100, 84, 10), (-.36, 60, 50, 7), (.4, 66, 50, 7)]:
+                for c, q in [(1, 1), (3, .66)] if f == 4 else [(2, .55)]: tongue(l * q, w * q, a0, c, u + 40 * (f - 4) + l * (1 - q) * .3)
+            a = arr(im)
+        save('muzzle', f, a)
 
 
-def muzzle(seed=5, name='muzzle', frames=6):
-    """Gun flash: a jet out of the left edge with a bulb of burning gas around it."""
-    nx = round(112 * K / 16) * 16; ny = nz = nx * 5 // 8; g = Gas(nx, ny, nz); q = nx / 96; zc = nz / nx / 2; a = np.sqrt(g.y ** 2 + (g.z - zc) ** 2); X = g.x + .5; src = np.exp(-(a / .030) ** 2) * np.clip((.10 - X) * 20, 0, 1) * np.clip((X - .02) * 60, 0, 1); ray = np.exp(-(a / (.028 + .17 * X * (1 - X * .9))) ** 2) * np.clip((.74 - X) * 2.4, 0, 1); lob = fbm3(g.sh, 2.0, 4, seed, 40); tb = [fbm3(g.sh, 1.8, 5, seed + i, 40) for i in range(3)]
-    f = 0; caps = [1, 3, 6, 10, 16, 25]
-    for i in range(caps[-1] + 1):
-        on = i < 5; m = np.clip(g.T * 2, 0, 1)
-        if on: body = (ray * (1.15 + .55 * lob) * np.clip((.12 + i * .13 - X) * 6, 0, 1)).clip(0, 1.45).astype(f32); g.T = np.maximum(g.T, body); g.S = np.maximum(g.S, body.clip(0, 1)); g.u = np.maximum(g.u, (ray * 90 * q * (1 + .25 * lob)).astype(f32))
-        for c, v in enumerate((g.u, g.v, g.w)): v += (9 * q * tb[c] * m).astype(f32)
-        g.step(.045, (np.clip(g.T, 0, 1) * (9 if on else 1.2) * (1 + .4 * lob)).astype(f32), 2 * q, .6, .8); g.T -= (.045 * (.8 * (g.T > 0) + .5 * g.T)).astype(f32); np.maximum(g.T, 0, out=g.T); g.S *= .97
-        if i == caps[f]: p = f / 5; save(tone(picture(g.L, (np.clip(g.S - .15, 0, 1) * .9 * p + np.clip(g.T - .30, 0, 1) * 4) / q, g.T, SZ(160), gain=70, glow=.3, albedo=(.08, .075, .07))), name, f); f += 1
-    sheet(name, 3)
+def flame():
+    W, H, N = 160, 240, 12; h, w = H * SS, W * SS; y, x = np.mgrid[0:h, 0:w] / SS; u = (x - W / 2) / (W / 2); v = 1 - y / (H - 6)
+    def loop(cell, seed, t, sp):  # slides up by whole periods in one loop
+        g = np.random.default_rng(seed).uniform(-1, 1, (sp * 2, 16)); yy = y / cell + t * sp; xx = x / cell + 3; yi, xi = np.floor(yy).astype(int), np.floor(xx).astype(int); fy, fx = yy - yi, xx - xi; fy, fx = fy * fy * (3 - 2 * fy), fx * fx * (3 - 2 * fx); p = lambda a, b: g[(yi + a) % sp, (xi + b) % 16]
+        return (p(0, 0) * (1 - fx) + p(0, 1) * fx) * (1 - fy) + (p(1, 0) * (1 - fx) + p(1, 1) * fx) * fy
+    for f in range(N):
+        t = f / N; a, b, c = loop(62, 1, t, 3), loop(30, 2, t, 6), loop(15, 5, t, 10); uu = u + (a * .42 + b * .16) * np.clip(v, 0, 1) ** .8
+        foot = np.clip((v - .01 - .09 * u * u) * 22, 0, 1) ** .5; q = np.full_like(v, -9.)
+        for x0, hh, ww in [(0, .97, .5), (-.4, .62, .34), (.42, .7, .33), (-.68, .36, .22), (.7, .4, .22)]:  # one tall tongue and four lower ones
+            k = np.clip(1 - v / (hh * (1 + .1 * np.sin(TAU * (t + x0)))), 0, 1); q = np.maximum(q, (1 - np.abs(uu - x0 * (1 - v * .4)) / (ww * k ** .75 * (.55 + .45 * foot) + 1e-3)) * .85 + .1 * k + b * .2 * (v + .15) + c * .1 - .06 - (1 - foot) * 1.25 - 9 * (k <= 0))
+        on = (q > 0) & (v > 0); i = np.clip(np.floor(q * 7.4), 0, 5).astype(int); i = np.clip(i, 0, 5 if f >= 0 else 0); rim = on & ~erode(on, 1.2 * SS)
+        # small leftovers in the lowest strip would show as a straight cut
+        save('flame', f, np.dstack([FIRE[np.where(rim, 1, np.maximum(i, 1))], on * 255.]))
+
+
+def stills():
+    S = 512; c = S / 2; names = []; Wt = lambda v: (v, v, v, 255)
+    def put(i, a): save('still', i, a)
+    im, d = layer(S, S)  # 0 bubble
+    for r, v in [(236, 90), (226, 205)]: d.ellipse([(c - r) * SS, (c - r) * SS, (c + r) * SS, (c + r) * SS], fill=Wt(v))
+    d.ellipse([(c - 200) * SS, (c - 212) * SS, (c + 208) * SS, (c + 196) * SS], fill=(150, 150, 150, 255)); d.ellipse([(c - 150) * SS, (c - 176) * SS, (c - 30) * SS, (c - 82) * SS], fill=Wt(255)); d.ellipse([(c + 80) * SS, (c + 90) * SS, (c + 130) * SS, (c + 130) * SS], fill=Wt(225)); put(0, arr(im))
+    im, d = layer(S, S); star(d, c, c, 26, 86, 250, 12, [Wt(150), Wt(205), Wt(255)], [1, .84, .62]); put(1, arr(im))
+    # 2 ring of current: jagged closed lines with forks
+    im, d = layer(S, S); g = np.random.default_rng(8)
+    def jag(R, amp, n, w, col, a0=0., a1=TAU):
+        p = []; q = 0.
+        for k in range(n + 1): a = a0 + (a1 - a0) * k / n; q = g.uniform(-amp, amp); p.append(((c + np.cos(a) * (R + q)) * SS, (c + np.sin(a) * (R + q)) * SS))
+        if a1 - a0 > 6.2: p[-1] = p[0]
+        return p
+    lines = [(jag(204, 22, 46, 0, 0), 1.), (jag(190, 30, 34, 0, 0), .7)] + [(jag(R, 16, 9, 0, 0, a, a + g.uniform(.5, 1)), .6) for R, a in [(236, .4), (232, 2), (160, 3), (150, 5), (238, 4.4), (164, 1)]]
+    for w, v in [(13, 95), (7, 175), (3.2, 255)]:
+        for p, k in lines: d.line(p, fill=Wt(v), width=max(1, round(w * k * SS)), joint='curve')
+    put(2, arr(im))
+    # 3 swirl: blades that curl into the middle
+    im, d = layer(S, S)
+    for k in range(15):
+        a0 = k / 15 * TAU + g.uniform(-.12, .12); r1 = g.uniform(190, 252); w0 = g.uniform(.1, .2)
+        for s, v in [(1, 110), (.66, 180), (.32, 255)]:
+            q = np.linspace(0, 1, 34); r = 66 + (r1 - 66) * q; a = a0 + 2.5 * (1 - q) ** 1.25; ww = w0 * s * np.sin(np.pi * np.clip(q * .93 + .05, 0, 1)) ** .8; d.polygon([((c + np.cos(b) * e) * SS, (c + np.sin(b) * e) * SS) for b, e in [*zip(a - ww, r), *zip((a + ww)[::-1], r[::-1])]], fill=Wt(v))
+    put(3, arr(im))
+    # 4 black hole: disc of light in steps, black ball, the ring in front
+    y, x = np.mgrid[0:S * SS, 0:S * SS] / SS - c; r = np.hypot(x, y); ra = np.hypot(x, y * 4.6); n = noise(S * SS, S * SS, 40, 5) ; V = hx('3a1080 6a28d8 a45cff dcb0ff ffffff'); a = np.zeros((S * SS, S * SS, 4)); an = np.arctan2(y * 4.6, x)
+    streak = .5 * np.sin(an * 5 + ra * .09) + .5 * np.sin(an * 3 - ra * .21 + 1)
+    disc = (ra > 128) & (ra < 246 + 8 * n); q = np.clip(np.floor((1.08 - (ra - 128) / 120 + streak * .16) * 5), 0, 4).astype(int); a[disc] = np.dstack([V[q], np.full(q.shape, 255.)])[disc]
+    for R, k in [(136, 1), (129, 2), (123, 4)]: m = r < R; a[m] = [*V[k], 255]
+    a[r < 116] = [6, 2, 14, 255]; m = (r < 116) & (np.hypot(x + 14, y + 16) > 112); a[m & (x > 0)] = [40, 14, 84, 255]; m = disc & (y > 0); a[m] = np.dstack([V[q], np.full(q.shape, 255.)])[m]; put(4, a)
+    # 5 plain disc: the dark mouth of a portal
+    im, d = layer(S, S); d.ellipse([12 * SS, 12 * SS, (S - 12) * SS, (S - 12) * SS], fill=Wt(255)); put(5, arr(im))
 
 
 def bits():
-    """Debris in one picture, 8 x 3 cells: lumps of earth (neutral, tinted in the game), torn steel, ice crystals."""
-    sys.argv[1:] = [OUT]; sys.path.insert(0, HERE); import bpy, bmesh, kit; from mathutils import Vector, noise, Matrix
-    s = kit.reset(round(48 * K)); s.cycles.max_bounces = 8; kit.studio(3.4, 1.0); rng = np.random.default_rng(12)
-    def earth():
-        m, k = kit.new_mat('earth'); P = (k('ShaderNodeTexCoord'), 3); n = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': 5.0, 'Detail': 8.0, 'Roughness': .7}); f = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': 22.0, 'Detail': 4.0})
-        kit.finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': k.ramp(n, (.3, (.22, .215, .21)), (.7, (.74, .73, .72))), 'Roughness': .95, 'Normal': k('ShaderNodeBump', {'Strength': .8, 'Distance': .06, 'Height': f})})); return m
-    def icy():
-        m, k = kit.new_mat('ice'); n = k('ShaderNodeTexNoise', {'Vector': (k('ShaderNodeTexCoord'), 3), 'Scale': 3.0, 'Detail': 6.0})
-        kit.finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': k.ramp(n, (.35, (.32, .66, .86)), (.65, (.90, .97, 1.0))), 'Roughness': .12, 'Transmission Weight': .35, 'IOR': 1.31, 'Emission Color': (.25, .6, .85, 1), 'Emission Strength': .16, 'Normal': k('ShaderNodeBump', {'Strength': .35, 'Distance': .05, 'Height': n})})); return m
-    E, I, ST, DK = earth(), icy(), kit.metal('st', (.34, .33, .32), .42, .9, wear=.8, bump=.4, scale=3), kit.metal('dk', (.07, .065, .06), .6, .7, wear=.6, bump=.5, scale=4)
-    turn = lambda ob, x, z: setattr(ob, 'matrix_world', Matrix.Translation((x, 0, z)) @ Matrix.Rotation(rng.uniform(0, 6.28), 4, Vector(rng.standard_normal(3)).normalized()))
-    for i in range(8):  # split lumps: a ball cut by random planes, then roughened
-        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=5, radius=.40)
-        cuts = [(Vector(rng.standard_normal(3)).normalized(), rng.uniform(.17, .34)) for _ in range(11)]
-        for v in bm.verts:
-            for d, h in cuts: v.co -= d * max(0, v.co.dot(d) - h)
-            v.co *= 1 + .16 * noise.fractal(v.co * 5 + Vector((i * 7, 0, 0)), .8, 2, 5)
-        turn(kit.mesh('e', bm, E), i, 2); 
-    for i in range(8):  # bent plate, bent plate, road wheel, track link, bolt, pipe, plate, spring
-        if i in (0, 1, 6):
-            bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=24, y_segments=24, size=.40)
-            for v in bm.verts:
-                a = math.atan2(v.co.y, v.co.x); l = v.co.length; edge = .26 + .13 * noise.noise(Vector((math.cos(a) * 2.3 + i * 5, math.sin(a) * 2.3, 1))) * 1.6; l2 = min(l, edge); v.co.x *= l2 / max(l, 1e-4); v.co.y *= l2 / max(l, 1e-4); v.co.z = .9 * v.co.x ** 2 * (1 + i * .3) + .12 * noise.noise(v.co * 4 + Vector((i, 0, 0)))
-            ob = kit.mesh('p', bm, ST if i != 1 else DK); m = ob.modifiers.new('s', 'SOLIDIFY'); m.thickness = .045; turn(ob, i, 1)
+    """rocks and ice are cut from planes; metal keeps its old picture with harder light"""
+    S = 160; old = Image.open('/tmp/s/ag/03/final/bits.png').convert('RGBA') if os.path.exists('/tmp/s/ag/03/final/bits.png') else None; RO = hx('565656 7a7a7a a0a0a0 c8c8c8 f2f2f2')
+    for i in range(8):
+        g = np.random.default_rng(70 + i); im, d = layer(S, S); n = 9; c = 80; R = 66; P = [(c + np.cos(k * TAU / n) * R * q * .98, c + np.sin(k * TAU / n) * R * q * (.72 + .05 * (i % 4))) for k, q in enumerate(g.uniform(.78, 1.08, n))]
+        In = [(c - 7 + (x - c) * q, c - 9 + (y - c) * q) for (x, y), q in zip(P, g.uniform(.42, .66, n))]
+        def tone(x, y, z=.0): m = np.hypot(x, y) or 1; return np.clip((x * L[0] + y * L[1]) / m * .5 + .5 + z, 0, .999)
+        for k in range(n):
+            A, B, C, D = P[k], P[(k + 1) % n], In[(k + 1) % n], In[k]; x, y = (A[0] + B[0]) / 2 - c, (A[1] + B[1]) / 2 - c; q = tone(x, y); d.polygon([(a * SS, b * SS) for a, b in (A, B, C, D)], fill=rgbt(RO[int(q * 5)])); d.polygon([(a * SS, b * SS) for a, b in (B, C, D)], fill=rgbt(RO[int(tone(x, y, g.uniform(-.14, .1)) * 5)]))
+        d.polygon([(a * SS, b * SS) for a, b in In], fill=rgbt(RO[3])); k = i % n; d.polygon([(a * SS, b * SS) for a, b in (In[k], In[(k + 3) % n], In[(k + 5) % n])], fill=rgbt(RO[4]))
+        for k in range(3): x, y = c + g.uniform(-26, 18), c + g.uniform(-22, 14); d.line([x * SS, y * SS, (x + g.uniform(8, 26)) * SS, (y + g.uniform(-6, 18)) * SS], fill=rgbt(RO[1]), width=3)
+        d.line([(a * SS, b * SS) for a, b in P + P[:1]], fill=rgbt(RO[0] * .7), width=5, joint='curve'); save('bit', i, arr(im))
+        if old:
+            m = arr(old.crop((i * 128, 128, i * 128 + 128, 256)).resize((S, S), Image.LANCZOS)); l = m[..., :3].mean(-1) / 255; v = np.clip((l ** .7) * 1.25, 0, 1); q = (np.floor(v * 7) / 6 * .7 + v * .3).clip(0, 1); T = np.stack([.16 + q * .82, .17 + q * .82, .2 + q * .8], -1); al = np.clip((m[..., 3] - 90) * 2.4, 0, 255); save('bit', 8 + i, Image.fromarray(np.dstack([T * 255, al]).clip(0, 255).astype(np.uint8), 'RGBA'))
+        IC = hx('1f6fae 4aa9de 8fd6f5 d3f4ff ffffff'); im, d = layer(S, S)
+        def crys(x, y, a, l, w):  # a six sided prism seen from the side: dark, middle, light plane and a white edge
+            u, v = np.sin(a), -np.cos(a); p = lambda q, r: ((x + u * q * l - v * r * w) * SS, (y + v * q * l + u * r * w) * SS)
+            d.polygon([p(0, -.8), p(.76, -1), p(1, .05), p(.7, 1), p(0, .8)], fill=rgbt(IC[1])); d.polygon([p(0, -.8), p(.76, -1), p(1, .05), p(.72, -.25), p(0, -.3)], fill=rgbt(IC[3])); d.polygon([p(0, .3), p(.7, .42), p(1, .05), p(.7, 1), p(0, .8)], fill=rgbt(IC[0])); d.polygon([p(.72, -.25), p(1, .05), p(.7, .42)], fill=rgbt(IC[2])); d.line([p(0, -.3), p(.72, -.25), p(1, .05)], fill=rgbt(IC[4]), width=4); d.line([p(.12, -.6), p(.5, -.7)], fill=rgbt(IC[4]), width=6); d.line([p(0, .8), p(.7, 1), p(1, .05), p(.76, -1), p(0, -.8)], fill=rgbt(hx('155587')[0]), width=4, joint='curve')
+        if i < 4: a = [.9, 1.9, 1.2, .3][i]; l = [130, 120, 136, 104][i]; crys(80 - np.sin(a) * l / 2, 80 + np.cos(a) * l / 2, a, l, [22, 27, 19, 34][i])
         else:
-            obs = {2: lambda: [kit.cyl((0, -.09, 0), (0, .09, 0), .33, DK), kit.cyl((0, -.11, 0), (0, .11, 0), .22, ST), kit.cyl((0, -.14, 0), (0, .14, 0), .08, DK)], 3: lambda: [kit.box(0, 0, 0, .62, .34, .10, DK, .03), kit.box(0, 0, .08, .12, .34, .10, ST, .03), kit.cyl((-.31, -.18, 0), (-.31, .18, 0), .07, ST)],
-                   4: lambda: [kit.cyl((0, 0, -.2), (0, 0, .2), .09, ST), kit.cyl((0, 0, .2), (0, 0, .34), .18, ST, n=6)], 5: lambda: [kit.tube([(-.36, 0, 0), (-.1, 0, .02), (.12, 0, .12), (.28, .05, .32)], .07, DK)], 7: lambda: [kit.tube([(.16 * math.cos(t * .7), .16 * math.sin(t * .7), -.34 + t * .0145) for t in range(48)], .032, ST)]}[i]()
-            M = Matrix.Translation((i, 0, 1)) @ Matrix.Rotation(rng.uniform(.4, 1.2), 4, 'X') @ Matrix.Rotation(rng.uniform(.3, 1.2), 4, 'Z') @ Matrix.Rotation(rng.uniform(-.6, .6), 4, 'Y')
-            for o in obs: bpy.context.view_layer.update(); o.matrix_world = M @ o.matrix_world
-    for i in range(8):  # 0-3 broken pieces, 4-7 tall crystals that grow from the ground
-        def crystal(x, z, h, w, lean, j):
-            bm = bmesh.new(); n = 6; ph = rng.uniform(0, 1); R = [[bm.verts.new((math.cos((a + ph) / n * 6.283) * w * q * rng.uniform(.85, 1.1), math.sin((a + ph) / n * 6.283) * w * q, h * zz)) for a in range(n)] for zz, q in ((0, .72), (.18, 1), (.70, .82))]; tip = bm.verts.new((w * .2, 0, h))
-            for A, B in zip(R, R[1:]):
-                for a in range(n): bm.faces.new((A[a], A[(a + 1) % n], B[(a + 1) % n], B[a]))
-            for a in range(n): bm.faces.new((R[-1][a], R[-1][(a + 1) % n], tip))
-            bm.faces.new(R[0][::-1]); ob = kit.mesh('c', bm, I, .012, 2, False); return ob
-        if i < 4: ob = crystal(0, 0, .72, .17 + .03 * i, 0, i); ob.data.transform(Matrix.Translation((0, 0, -.36))); turn(ob, i, 0); ob.matrix_world = Matrix.Translation((i, 0, 0)) @ Matrix.Rotation(rng.uniform(-.5, .5), 4, 'X') @ Matrix.Rotation(rng.uniform(0, 3), 4, 'Y')
-        else:
-            for j in range(1 + i % 3 * 2 if i > 4 else 1):
-                l = 0 if j == 0 else (-1) ** j * rng.uniform(.25, .6); ob = crystal(0, 0, (.94 if j == 0 else rng.uniform(.4, .7)), .13 if j == 0 else .085, l, j); ob.matrix_world = Matrix.Translation((i, .02 * j, -.48)) @ Matrix.Rotation(l, 4, 'Y')
-    kit.camera(3.5, 1, 8, 3, round(128 * max(K, .4)), 0, 0); kit.shot(f'{OUT}/bits.png')
+            for a, l, w in [[(0, 154, 17)], [(-.42, 104, 13), (.4, 112, 13), (0, 152, 18)], [(.3, 116, 14), (-.12, 150, 19)], [(-.5, 84, 12), (-.2, 124, 14), (.46, 96, 12), (.1, 150, 17)]][i - 4]: crys(80, 158, a, l, w)
+        save('bit', 16 + i, arr(im))
 
 
-def stills(C=256):
-    """Single pictures in one row-major 3 x 2 sheet: shock ring, light burst, electric ring, accretion disk, black hole, glowing cracks."""
-    N = C * 2; y, x = (np.mgrid[0:N, 0:N] + .5) / N * 2 - 1; r = np.hypot(x, y); th = np.arctan2(y, x) / (2 * np.pi) % 1; tau = 2 * np.pi
-    def field(seed, beta, lo, hi, shape=(512, 512)):  # tileable noise, unit variance
-        g = np.random.default_rng(seed); n = np.fft.rfft2(g.standard_normal(shape)); k = np.hypot(np.fft.fftfreq(shape[0])[:, None] * shape[0], np.fft.rfftfreq(shape[1])[None] * shape[1]); k[0, 0] = 1
-        o = np.fft.irfft2(n * np.where((k >= lo) & (k <= hi), k ** (-beta), 0), s=shape); return o / o.std()
-    def at(F, u, v):  # u, v in turns, wraps
-        h, w = F.shape; u = u % 1 * w; v = v % 1 * h; i = u.astype(int) % w; j = v.astype(int) % h; a = u - np.floor(u); b = v - np.floor(v)
-        return (F[j, i] * (1 - a) + F[j, (i + 1) % w] * a) * (1 - b) + (F[(j + 1) % h, i] * (1 - a) + F[(j + 1) % h, (i + 1) % w] * a) * b
-    white = lambda a: np.dstack([np.ones((N, N, 3)), np.clip(a, 0, 1)]); smooth = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); out = []
-    # shock ring: hard front, torn pressure streaks behind it
-    F, G = field(1, 1.4, 2, 40), field(2, 1.0, 5, 90); R0 = .90 + .012 * at(F, th, r * 0); d = R0 - r; streak = np.clip(.62 + .34 * at(G, th * 2, r * .12), .1, 1.4)
-    out.append(white(np.where(d > 0, .95 * np.exp(-d / .018) + .42 * np.exp(-d / .11) * streak + .10 * np.exp(-d / .3) * streak, np.exp(-(d / .012) ** 2) * .95) * (.80 + .22 * at(F, th, r * 0 + .3))))
-    # light burst: uneven rays from a hot heart
-    H = field(3, .55, 4, 60, (4, 512))[0]; H2 = field(5, .3, 14, 120, (4, 512))[0]; ln = lambda h: np.interp(th * 512, np.arange(513), np.append(h, h[0])); ray = np.clip(ln(H) * .55 + .35, 0, 2) ** 1.7 + .5 * np.clip(ln(H2) - .6, 0, 2) ** 1.5; reach = .22 + .30 * np.clip(ray, 0, 2.2)
-    out.append(white((np.exp(-(r / .13) ** 2) * 1.2 + .5 * np.exp(-r / .13) + ray * np.exp(-r / reach) * .8) * smooth((1 - r) / .35)))
-    # electric ring: several wandering threads
-    a = np.zeros((N, N))
-    for i in range(5): L = .80 + .055 * at(field(10 + i, 1.05, 2, 90, (4, 512)), th, r * 0) + .02 * (i - 2); q = np.abs(r - L); a += (.0045 / (q + .0045)) ** 1.35 * (1.0 if i < 3 else .55) * np.clip(.75 + .4 * at(F, th + i * .3, r * 0 + i * .17), .15, 1.3)
-    out.append(white((a + .16 * np.exp(-((r - .80) / .12) ** 2)) * smooth((1 - r) / .1)))
-    # accretion disk seen from above: gas sheared into spirals, brightest at the inner rim
-    lr = np.log(np.maximum(r, .02)); W = field(21, 1.5, 3, 120); s1 = at(W, th * 2 + lr * .75, lr * .55); s2 = at(W, th * 3 + lr * 1.15 + .4, lr * 1.3 + .2); g = np.clip(.52 + .30 * s1 + .20 * s2, 0, 1.5) ** 1.8
-    out.append(white(g * smooth((r - .20) / .10) * (np.exp(-(r - .26).clip(0) / .27)) * 1.35 * smooth((1 - r) / .4)))
-    # black hole: shadow, photon ring, and the disk bent over and under it, brighter on the side that turns towards us
-    X, Y = x * 1.0, y * 1.0; rr = np.hypot(X, Y); dop = 1 + .55 * -X; tilt = np.hypot(X, (Y - .03) / .17); front = smooth((tilt - .40) / .10) * np.exp(-(tilt - .46).clip(0) / .20) * smooth((1 - tilt) / .3) * np.clip(.8 + .35 * at(W, np.arctan2((Y - .03) / .17, X) / tau * 2, np.log(np.maximum(tilt, .05)) * 1.4), .15, 1.6)
-    ring = np.exp(-((rr - .375) / .011) ** 2) * 1.3 + np.where(rr > .375, np.exp(-(rr - .375) / .05) * .75, 0) * (.75 + .35 * -Y) + .14 * np.exp(-((rr - .40).clip(0) / .2)) * (rr > .37) * smooth((1 - rr) / .4)
-    front = front * ((Y > -.0) | (rr > .37)); L = (front * 1.25 + ring) * dop; dark = smooth((.392 - rr) / .02); al = np.clip(np.maximum(dark, L), 0, 1); t = np.clip(L, 0, 2.2)[..., None]; col = np.clip(np.array([.62, .20, 1.0]) * t * 1.1 + np.array([1, .86, 1.0]) * np.clip(t - .45, 0, 9) * .9, 0, 1); col = np.where(dark[..., None] > L[..., None], col * 1.0, col / np.maximum(al[..., None], .35)); out.append(np.dstack([np.clip(col, 0, 1), al]))
-    # glowing cracks in burnt ground
-    V = field(31, 1.25, 4, 70); c = np.exp(-np.abs(at(V, x * .14, y * .14)) / .085) * .8 + np.exp(-np.abs(at(field(32, 1.1, 8, 90), x * .15, y * .15)) / .06) * .4; out.append(white((c * .9 + .22) * smooth((1 - r) / .75) ** 1.3))
-    S = Image.new('RGBA', (C * 3, C * 2))
-    for i, o in enumerate(out): S.paste(Image.fromarray((o * 255 + .5).astype(np.uint8), 'RGBA').resize((C, C), Image.LANCZOS), (i % 3 * C, i // 3 * C))
-    S.save(f'{OUT}/stills.png'); B = Image.new('RGBA', S.size, (40, 50, 70, 255)); B.alpha_composite(S); B.save(f'{OUT}/look-stills.png')
-
-
-GROUPS = {'boom': boom, 'smoke': smoke, 'dirt': dirt, 'flame': flame, 'mush': mush, 'muzzle': muzzle, 'bits': bits, 'stills': stills}
 if __name__ == '__main__':
-    OUT = sys.argv[1]; K = float(sys.argv[3]) if len(sys.argv) > 3 else 1.0; os.makedirs(OUT, exist_ok=True); SZ = lambda v: max(48, round(v * max(K, .5)))
-    for g in sys.argv[2].split(','): GROUPS[g]()
+    A = dict(boom=boom, dirt=dirt, smoke=smoke, mush=mush, nova=nova, muzzle=muzzle, flame=flame, stills=stills, bits=bits)
+    for k in ONLY or A: A[k](); print(k, flush=True)
