@@ -19,7 +19,7 @@ const N = 512;
 /** Lines of the cap strip are stored in eighths of a pixel, so that the strip follows a slope without steps. */
 const Q = 8, SKY = AIR * Q, LOW = CAP * Q;
 /** Where the wall at the back of a cave begins: a clear, ragged rim, not a fade. */
-const WALL = 60;
+const WALL = 20;
 let noiseTile: Uint8Array | null = null;
 /** Smooth noise that repeats every 512 px, one byte per cell. Read at half speed it gives big patches, at full speed crumbs. */
 function noise() {
@@ -127,7 +127,7 @@ export class TerrainView {
     }
     // the back of a cave comes out of the dark over some distance from its mouth
     if (caves.length) for (let y = 0; y < h; y++) for (const s of [1, -1]) {
-      const wall = this.wall, from = -1 - worn[(y & 511) * N + 60 + 40 * s] * 0.55;
+      const wall = this.wall, from = -1.5 - Math.floor(worn[(y & 511) * N + 60 + 40 * s] * 0.3); // never lands on 0, which means outside
       for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (wall[i]) { v = v ? Math.min(150, v + 7) : from; const q = Math.max(1, v); wall[i] = s > 0 ? q : Math.min(q, wall[i]); } else v = pm[i] ? 150 : 0; }
     }
     // soil lies at a slope against a rock or a wall instead of ending in a vertical line
@@ -197,7 +197,7 @@ export class TerrainView {
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const x = x0 + i * 2, y = y0 + j * 2, k = y * width + x; if (!mask[k] || this.burn[k] < 120) continue;
       const a = air(x - 3, y) || air(x + 3, y) || air(x, y - 3) || air(x, y + 3), b = a || air(x - 7, y) || air(x + 7, y) || air(x, y - 7) || air(x, y + 7); if (!b) continue;
-      const q = n[((y * 3) & 511) * N + ((x * 3) & 511)] / 255, v = Math.max(0, (q - 0.34) * 2.6) * (a ? 1 : 0.4), e = (j * W + i) * 4;
+      const q = n[((y * 3) & 511) * N + ((x * 3) & 511)] / 255, v = Math.max(0, (q - 0.34) * 2.6) * (a ? 1 : 0.15), e = (j * W + i) * 4;
       o[e] = 255; o[e + 1] = 70 + 130 * Math.min(1, v * v); o[e + 2] = 20 + 40 * v; o[e + 3] = 255 * Math.min(1, v);
     }
     c.putImageData(data, 0, 0); tex.refresh();

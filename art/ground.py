@@ -124,14 +124,14 @@ def rock(rng, cols, n=(5, 8), sub=(13, 19), warp=170, crack=16, dark=(30, 28, 36
     t = np.where((r < 5.5) & (a > .45), t + .17, t); t = np.where((r2 < 3.5) & (a2 > .55), t + .09, t); gap = np.clip((wide * (6 + v * 11) + .5 - e) / 2, 0, 1); t = np.where(e2 < 3.2, t - .12, t); lip = np.clip((wide * (6 + v * 11) + 11 - e) / 3, 0, 1) * (a > .55) * (1 - gap); t = t + lip * .15
     c = ramp(t, *cols); c = c + (A(*dark) - c) * (gap * .82)[..., None]; c = cracks(c, rng, crack, dark, light or tuple(q * .9 for q in cols[-1])); return c, a, e, v
 def GREEN_rock(rng):
-    c, a, e, v = rock(rng, ((66, 65, 80), (102, 98, 102), (146, 137, 125), (208, 196, 168)), dark=(42, 39, 50)); m = np.clip((fbm(rng, 5, octv=6) - .585) * 170, 0, 1) * (a > .42); g = ramp(fbm(rng, 60, octv=2) * .7 + (a - .5) * .7 + .1, (58, 70, 40), (104, 122, 56), (150, 164, 80)); c = c + (g - c) * (m * .75)[..., None]; return chips(c, rng, 700, (52, 50, 60), (190, 178, 154), (4, 11))
+    c, a, e, v = rock(rng, ((66, 65, 80), (102, 98, 102), (146, 137, 125), (208, 196, 168)), dark=(42, 39, 50)); m = np.clip((fbm(rng, 5, octv=6) - .69) * 170, 0, 1) * (a > .42); g = ramp(fbm(rng, 60, octv=2) * .7 + (a - .5) * .7 + .1, (58, 70, 40), (104, 122, 56), (150, 164, 80)); c = c + (g - c) * (m * .75)[..., None]; return chips(c, rng, 700, (52, 50, 60), (190, 178, 154), (4, 11))
 def DESERT_soil(rng):
     c, t = earth(rng, (150, 82, 46), (212, 142, 78), (252, 210, 140), 11, .34, 60); rip = (Y + (fbm(rng, 4) - .5) * 200) / M * 46; f = rip % 1; c = c * (1 - .11 * np.clip((.16 - f) / .04, 0, 1) + .06 * (np.abs(f - .24) < .06))[..., None]; c = chips(c, rng, 1700, (146, 86, 48), (248, 208, 142), (4, 12)); R = ((110, 54, 38), (184, 102, 62), (244, 174, 110)); Q = ((132, 82, 56), (206, 146, 94), (252, 218, 160)); tk = scatter(c, rng, 17, (34, 100), (R, Q)); scatter(c, rng, 170, (8, 28), (R, Q), taken=tk); return c
 def DESERT_rock(rng): c, *_ = rock(rng, ((116, 54, 46), (162, 84, 56), (208, 124, 76), (250, 190, 122)), (3, 9), (9, 24), 150, 12, (74, 32, 32), layers=11, gain=.8); return chips(c, rng, 500, (98, 46, 40), (240, 180, 116), (4, 11))
 def FROZEN_soil(rng):
     c, t = earth(rng, (66, 98, 146), (122, 160, 200), (206, 228, 244), 8, .7, 80); c = chips(c, rng, 1400, (76, 108, 154), (226, 240, 250), (4, 13)); c = cracks(c, rng, 16, (66, 104, 156), (230, 243, 252), (3, 8)); R = ((44, 54, 78), (92, 108, 136), (166, 184, 206)); I = ((92, 148, 194), (156, 206, 232), (238, 250, 255)); tk = scatter(c, rng, 22, (38, 110), (R, I, R)); scatter(c, rng, 150, (9, 30), (R, I), taken=tk); return c
 def FROZEN_rock(rng):
-    c, a, e, v = rock(rng, ((58, 78, 118), (90, 114, 154), (134, 162, 196), (208, 228, 244)), (4, 6), (11, 15), 130, 10, (40, 66, 112), open_=.55); q = np.abs(fbm(rng, 4, octv=5) - .5) * 100; k = np.clip((np.clip(fbm(rng, 3) - .42, 0, 1) * 13 - q) * 6, 0, 1); ice = ramp(a * .8 + .1, (92, 156, 204), (156, 212, 238), (238, 250, 255)); c = c + (ice - c) * (k * .9)[..., None]; return chips(c, rng, 500, (44, 56, 84), (206, 224, 240), (4, 11))
+    c, a, e, v = rock(rng, ((58, 78, 118), (90, 114, 154), (134, 162, 196), (208, 228, 244)), (4, 6), (11, 15), 130, 10, (40, 66, 112), open_=.55); q = np.abs(fbm(rng, 4, octv=5) - .5) * 100; k = np.clip((np.clip(fbm(rng, 3) - .50, 0, 1) * 13 - q) * 6, 0, 1); ice = ramp(a * .8 + .1, (92, 156, 204), (156, 212, 238), (238, 250, 255)); c = c + (ice - c) * (k * .9)[..., None]; return chips(c, rng, 500, (44, 56, 84), (206, 224, 240), (4, 11))
 def VOLCANO_soil(rng):
     c, t = earth(rng, (44, 30, 36), (86, 60, 60), (138, 100, 90), 7, .7); c = chips(c, rng, 2600, (42, 28, 34), (146, 106, 94)); D = ((34, 28, 38), (74, 62, 70), (142, 122, 122)); R = ((66, 30, 32), (122, 60, 50), (190, 112, 84)); tk = scatter(c, rng, 28, (40, 112), (D, D, R)); scatter(c, rng, 220, (10, 32), (D, R), taken=tk); return c
 def VOLCANO_rock(rng):
@@ -275,10 +275,15 @@ def cap_DESERT_WAR(rng):
             for k in range(11): blade(put, rng, x + rng.normal(0, 9), G0 + 1 * U, rng.uniform(5, 13) * U, 1.4 * U, rng.normal(0, .6), ((168, 138, 62), (204, 172, 84), (134, 112, 54))[k % 3])
     s.draw(f); s.out('cap-DESERT_WAR')
 def cap_VOLCANO_ISLAND(rng):
-    s = Strip(); top = G0 - (1 + 4 * n1(rng, 24, 4)) * U; bot = G0 + (9 + 13 * n1(rng, 19, 5)) * U; cut = np.sort(rng.uniform(0, CW, 58)); ed = np.min(np.abs((cX[0][:, None] - cut[None] + CW / 2) % CW - CW / 2), 1); idx = np.searchsorted(cut, cX[0]) % 58; tone = rng.uniform(-.16, .16, 58)[idx]; hot = rng.random(58)[idx] > .66; wide = rng.uniform(5, 13, 58)[idx]
+    s = Strip(); top = G0 - (1 + 4 * n1(rng, 24, 4)) * U; bot = G0 + (9 + 13 * n1(rng, 19, 5)) * U; cut = np.sort(rng.uniform(0, CW, 58)); ed = np.min(np.abs((cX[0][:, None] - cut[None] + CW / 2) % CW - CW / 2), 1); idx = np.searchsorted(cut, cX[0]) % 58; tone = rng.uniform(-.16, .16, 58)[idx]
     def col(v, a, b):
-        e = ed[None] + (value(rng, cX / 32, cY / 32, 128, 12) - .5) * 24; c = ramp(np.where(a < 1.8 * U, .92, np.where(v < .5, .5, .3)) + tone[None], (40, 31, 40), (82, 68, 76), (158, 134, 132)); c = np.where((e < 5.5)[..., None], A(26, 18, 26), c); h = hot[None] & (a > 1 * U); ww = wide[None] * np.clip(1.15 - v * 1.35, 0, 1); c = np.where((h & (e < ww))[..., None], A(236, 86, 22), c); c = np.where((h & (e < ww * .5 - 1))[..., None], A(255, 206, 92), c); return np.where((b < 8)[..., None], A(24, 17, 24), c)
-    s.band(top, bot, col); D = ((36, 29, 38), (76, 63, 70), (152, 130, 128)); R = ((62, 30, 32), (112, 56, 48), (182, 108, 82)); s.draw(lambda put: bits(put, rng, 130, (-2, 6), (1, 4.6), (D, D, R))); s.out('cap-VOLCANO_ISLAND')
+        e = ed[None] + (value(rng, cX / 32, cY / 32, 128, 12) - .5) * 24; c = ramp(np.where(a < 1.8 * U, .92, np.where(v < .5, .5, .3)) + tone[None], (40, 31, 40), (82, 68, 76), (158, 134, 132)); c = np.where((e < 5.5)[..., None], A(26, 18, 26), c); return np.where((b < 8)[..., None], A(24, 17, 24), c)
+    def veins(put):  # a few glowing cracks that run down and taper off
+        for q in range(9):
+            x = (q + rng.uniform(.1, .8)) / 9 * CW; y = G0 + 1.2 * U; n = 7; pts = [(x, y)]; lean = rng.choice([-1, 1]) * rng.uniform(.4, 1.5)
+            for k in range(n): pts.append((pts[-1][0] + (lean + rng.uniform(-1.3, 1.3)) * 1.6 * U, pts[-1][1] + rng.uniform(.9, 2) * U))
+            for w, c in ((2.6, (120, 36, 26)), (1.7, (238, 96, 26)), (.75, (255, 212, 100))): put([(p[0] - w * U / 2 * (1 - k / n), p[1]) for k, p in enumerate(pts)] + [(p[0] + w * U / 2 * (1 - k / n), p[1]) for k, p in enumerate(pts)][::-1], c)
+    s.band(top, bot, col); s.draw(veins); D = ((36, 29, 38), (76, 63, 70), (152, 130, 128)); R = ((62, 30, 32), (112, 56, 48), (182, 108, 82)); s.draw(lambda put: bits(put, rng, 130, (-2, 6), (1, 4.6), (D, D, R))); s.out('cap-VOLCANO_ISLAND')
 def cap_MOON_BASE(rng):
     s = Strip(); top = G0 - (1 + 2.6 * n1(rng, 10, 3)) * U; bot = G0 + (8 + 13 * n1(rng, 16, 4)) * U; w = (n1(rng, 12, 3) - .5) * 4 * U
     def col(v, a, b): c = np.where((a + w[None] < 5.5 * U)[..., None], A(206, 207, 214), A(170, 172, 184)); c = np.where((a < 1.4 * U)[..., None], A(246, 246, 248), c); c = np.where((b < 2.6 * U)[..., None], A(126, 128, 146), c); return np.where((b < 8)[..., None], A(68, 70, 92), c)
@@ -310,5 +315,9 @@ if __name__ == '__main__':
     for q in (TILES + CAPS if NAMES == 'all' else NAMES.split(',')):
         rng = np.random.default_rng(sum(map(ord, q)) * 13)
         if q in CAPS: globals()['cap_' + q](rng)
-        else: save('tile-' + q, globals()[q](rng))
+        else:
+            c = globals()[q](rng)
+            if q.endswith('_rock'):  # bed rock stays calmer than the ground above it, so tanks and buttons stand out
+                k = c.mean((0, 1)); hot = (c[..., 0] > 140) & (c[..., 0] - c[..., 2] > 95) & (q == 'VOLCANO_rock'); c = np.where(hot[..., None], c, k + (c - k) * .62)
+            save('tile-' + q, c)
         print('done', q, flush=True)
