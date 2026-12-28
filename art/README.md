@@ -1,5 +1,21 @@
 # Tạo lại hình
 
+## Màn chơi: 2D phẳng, vẽ bằng SVG
+
+Không dựng từ 3D. Cần Node và Playwright (Chromium) để đổi SVG thành webp, mỗi lệnh vài giây. Mở terminal ở thư mục gốc của repo:
+
+```bash
+D=apps/web/src/art
+for s in tanks ground land props fx; do node art/flat/$s.mjs $D; done
+node art/flat/previews.mjs $D $D     # ảnh nhỏ của bản đồ trong menu, chạy sau cùng
+```
+
+`tanks` 6 xe, `ground` đất đá và dải cỏ/tuyết/cát, `land` trời và ba lớp nền, `props` cây, đồ vật, chất lỏng, đạn, tiếp tế và hình trên nút, `fx` nổ, bụi, khói, mảnh vỡ.
+
+## Menu và phần cũ (Blender)
+
+Chỉ còn dùng cho tranh menu, ảnh lớn của xe, thẻ chế độ, logo, và `vfx.py flame,muzzle,stills`. Các lệnh dựng xe `battle`, đất, đồ vật, đạn, nền bên dưới đã bị phần 2D phẳng thay thế; chạy lại sẽ ghi đè hình mới.
+
 Blender Cycles dựng hình trước, Python chỉnh màu rồi đóng gói thành webp. Trong game chỉ có ảnh 2D. Quy định về phong cách: [ART_DIRECTION.md](../docs/ART_DIRECTION.md).
 
 Cần Python 3.13 và gcc, không cần cài Blender riêng. Các file HDRI (Poly Haven, CC0) `park`, `studio`, `sunset`, `warehouse`, `workshop` ở dạng `.exr`, đặt trong `/root/bl/hdri`. Biến `HDRI` đổi được thư mục này, trừ `tanks.py` (đường dẫn ghi trong hàm `hdri`).

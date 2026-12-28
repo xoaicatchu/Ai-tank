@@ -135,7 +135,7 @@ export class TerrainView {
     for (let y = 0; y < h; y++) { const o = y * w; for (const s of [1, -1]) for (let k = 1, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = o + x; if (!depth[i]) { v = 0; continue; } if (v && depth[i] > v) depth[i] = Math.min(depth[i], v + (pm[i] === 2 ? 3 : 1) ); v = depth[i]; } }
     const tile = (n: string) => pixels(n).data, names = tilesOf(map), extra = (n: string) => (names.includes(n) ? tile(n) : null);
     const cap = document.createElement('canvas'); cap.width = N * D; cap.height = CAP * D; const cc = cap.getContext('2d', { willReadFrequently: true })!; cc.imageSmoothingQuality = 'high'; cc.drawImage(art(`cap-${map}`), 0, 0, N * D, CAP * D);
-    const look = LOOK[map], shade = [0, 1, 2].map((c) => Float32Array.from({ length: 256 }, (_, e) => { const k = e / 255, q = 1 - (1 - k) ** 1.5; return 1.14 + (look.deep[c] * 0.6 - 1.14) * q; }));
+    const look = LOOK[map], shade = [0, 1, 2].map((c) => Float32Array.from({ length: 256 }, (_, e) => { const k = e / 255, q = 1 - (1 - k) ** 1.5; return 1.04 + (look.deep[c] * 0.92 - 1.04) * q; }));
     this.pal = { cap: cc.getImageData(0, 0, N * D, CAP * D).data, soil: tile(names[0]), rock: tile(names[1]), stone: extra('tile-brick'), house: extra('tile-CITY_house'), span: extra('tile-CITY_span'), ice: extra('tile-ice'), burn: rgb(THEMES[map].terrain.burn), lava: GROUND[map] === 'VOLCANO', shade, look };
     this.all();
   }
@@ -289,7 +289,7 @@ export class TerrainView {
           break;
         }
       } else {
-        const d = depth[si] - 36 - big * 0.32; mr = mg = mb = 0.9 + big / 1000;
+        const d = depth[si] - 36 - big * 0.32; mr = mg = mb = 1;
         if (mat === 4 && pal.ice) src = pal.ice; else { if (d < 0) src = soil; border = d > -9 && d < 6; rise = d; }
       }
       const ee = wall ? 20 + (e >> 2) : e; mr *= sr[ee]; mg *= sg[ee]; mb *= sbl[ee];
@@ -321,7 +321,7 @@ export class TerrainView {
           r = src[a]; gr = src[a + 1]; bl = src[a + 2];
           if (!(lava && !wall && r > 140 && r - bl > 95)) {
             // a dark contour that cuts the ground out of the scenery, then a lit or a shaded plane with a clear edge
-            const l = s > 7 ? 1 : s < 2.2 ? (lit > 0.35 ? 0.55 : 0.32) : lit > 0.25 ? (s < 6 + crumb * 0.012 ? 1 + (wall ? 0.22 : 0.42) * lit * look.edge : 1) : lit < -0.25 && s < 7 + crumb * 0.01 ? 1 + 0.38 * lit : 1;
+            const l = s > 7 ? 1 : s < 2.2 ? (lit > 0.35 ? 0.55 : 0.32) : lit > 0.25 ? (s < 6 ? 1 + (wall ? 0.16 : 0.24) * lit * look.edge : 1) : lit < -0.25 && s < 7 ? 1 + 0.24 * lit : 1;
             r *= mr * l; gr *= mg * l; bl *= mb * (l > 1 ? 1 + (l - 1) * 0.7 : 1 + (l - 1) * 0.85);
           }
           if (glowR) { r += 215 * glowR; gr += 74 * glowR; bl += 16 * glowR; }

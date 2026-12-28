@@ -1,4 +1,16 @@
-# Art direction: "Steel & Storm", crisp 2D
+# Art direction: flat, clean 2D battle
+
+## Rules for the battle (since 29 December; they win over everything below)
+The player rejected 3D-looking tanks and ground in the battle: "Vẫn khó nhìn. Tao bảo game 2d cơ mà. Ai bảo mày thêm 3d vào màn chơi".
+- **Nothing in the battle is rendered from a 3D model or lit like one.** No relief, no baked light, no photo texture. All of it is vector art drawn by `art/flat/*.mjs`.
+- **Three tones per shape**: base, one darker plane, one light edge. The contour is the shape's own colour made dark. Props in front have it, scenery has none.
+- **Easy to read first.** Scenery: pale, quiet, few big shapes, no contour. Ground: calm tile, a clear bright top edge (grass, snow, sand). Tanks: strongest colour and contrast on the screen, each with its own silhouette.
+- Judge at 393x852 CSS px, `deviceScaleFactor: 3`: both tanks, the ground edge and the shell must be found at once.
+- Sharp: at least one source pixel per device pixel. Quality 0.92 and up. Sharpness wins over file weight.
+- Effects are whole shapes that grow and shrink (`fx.mjs`), no gradients or blur.
+- The menu may keep its painted pictures; the small map pictures there are made from the battle art (`previews.mjs`).
+
+# Older rules (menu and interface only; for the battle the rules above count)
 
 ## Rules since 28 December (they win over anything below)
 The player plays upright on an iPhone (393x852 CSS px, **3 device pixels each**) and called the last version blurred ("mờ tịt"),

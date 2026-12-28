@@ -79,6 +79,10 @@ Một trận PvP kết thúc sau đúng 1 phát. Pháo hạng nặng ném xe nga
 
 vitest 121/121, Playwright 12/12 trên bản vừa build. Xem bằng mắt 6 bản đồ ở 393x852, độ nét 3, và hai trận với máy (dọc, ngang). Chưa thử trên iPhone thật.
 
+## Lần chạy sau khi vẽ lại màn chơi 2D phẳng (2026-12-29)
+
+vitest 121/121, Playwright 12/12 trên bản vừa build; sau đó chỉ xuất lại bản offline từ cùng mã nguồn. Test bom nguyên tử được sửa: hai xe đứng gần hơn nên phát bắn mẫu trúng thẳng và kết thúc trận, test giờ cho mục tiêu nhiều máu hơn. Xem bằng mắt 6 bản đồ ở 393x852, độ nét 3, và hai trận với máy (dọc, ngang). Chưa thử trên iPhone thật.
+
 ## Chưa kiểm chứng
 
 - Chưa chơi trên điện thoại thật, Safari iOS hay máy có GPU. Màn hình điện thoại chỉ là giả lập kích thước trong Chromium.

@@ -35,8 +35,8 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
   const wob = (x: number, size: number, row: number, amp: number) => (noise2(x / size, row, n1) * 2 - 1) * amp;
 
   // --- spawn columns: mirrored with a little jitter; the middle gap is wider because the hero feature stands there
-  // two duellists stand close enough (about 12 distance units) that an upright phone shows both and everything between them
-  const margin = players === 2 ? 555 : 380; // far enough in that one blast cannot throw a tank off the island
+  // two duellists stand close enough (about 10 distance units) that an upright phone shows both and everything between them
+  const margin = players === 2 ? 600 : 380; // far enough in that one blast cannot throw a tank off the island
   const gaps = Array.from({ length: Math.max(0, players - 1) }, (_, i) => (players > 3 && (i * 2 === players - 2) ? 1.55 : 1));
   const unit = (width - margin * 2) / (gaps.reduce((a, b) => a + b, 0) || 1);
   const jitter = Array.from({ length: Math.ceil(players / 2) }, () => rng.range(-0.09, 0.09) * Math.min(unit, 420));

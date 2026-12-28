@@ -140,7 +140,7 @@ describe('weapons', () => {
   it.each(WEAPON_IDS)('%s resolves, leaves its mark and settles', (id: WeaponId) => {
     const g = game([setup('a', 0), setup('b', 1)], { seed: 9 });
     g.until('a');
-    if (id === 'NUKE') g.m.round = 5;
+    if (id === 'NUKE') { g.m.round = 5; g.m.tank('b')!.hp = 5000; } // a direct nuke ends the match; here only the shot itself is checked
     const a = g.m.tank('a')!;
     const before = g.m.terrain.checksum();
     a.ammo[id] = 1; // any tank, whatever it normally carries

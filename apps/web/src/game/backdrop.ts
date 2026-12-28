@@ -99,7 +99,7 @@ export class Backdrop {
     const sky = this.layers[0][0], ks = Math.max(W / sky.width, H / sky.height) * (tall ? 1.02 : SKY_FIT), sw = sky.width * ks, sh = sky.height * ks, freeX = (sw - W) / 2, freeY = (sh - H) / 2;
     // a narrow view shows only a part of the sky, so it is hung with the light in the picture
     const sun = tall ? (0.5 - th.sun.x) * sw + W * 0.2 : 0;
-    const skyX = W / 2 + Phaser.Math.Clamp(sun - Phaser.Math.Clamp((dx / world) * 2, -1, 1) * (tall ? W * 0.25 : freeX), -freeX, freeX), skyY = H / 2 - Phaser.Math.Clamp(alt / (H * 1.2), -1, 1) * freeY; place(sky, skyX, skyY, ks);
+    const skyX = W / 2 + Phaser.Math.Clamp(sun - Phaser.Math.Clamp((dx / world) * 2, -1, 1) * (tall ? W * 0.25 : freeX), 3 - freeX, freeX - 3), skyY = H / 2 - Phaser.Math.Clamp(alt / (H * 1.2), -1, 1) * freeY; place(sky, skyX, skyY, ks);
     const spot = [{ x: skyX - sw / 2, y: skyY - sh / 2, w: sw, h: sh }]; let end = 0;
     // sizes are shares of the picture height; how many pixels a layer has does not matter
     RANGES.forEach(({ par, base, hgt, zi }, i) => {

@@ -1,4 +1,4 @@
-export const ENGINE_VERSION = '1.5.0';
+export const ENGINE_VERSION = '1.6.0';
 
 export type Lang = 'vi' | 'en';
 export type LText = Record<Lang, string>;
