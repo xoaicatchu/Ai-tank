@@ -43,13 +43,7 @@ def i_poison():
 def i_meteor(): m_meteor(12); pose(20, -30, 0, 1.12, (.62, 0, -.62)); lights(accent=((1, .35, .05), 90, (-.8, -1.5, .8))); cam4()
 
 # ------------------------------------------------------------------ items
-def plus(c, s, mat, t=.22, y=0): a, b = s, s * .36; return prism('plus', [(c[0] + x, c[1] + z) for x, z in ((-b, -a), (b, -a), (b, -b), (a, -b), (a, b), (b, b), (b, a), (-b, a), (-b, b), (-a, b), (-a, -b), (-b, -b))], y - t, y + t, mat, .06, 4)
-def i_repair():
-    c = paint((.74, .78, .84), .20, .0, .3, 1.0, .85)
-    h = [(math.cos(a) * .56 + 1.22, math.sin(a) * .56) for a in np.linspace(R(45), R(155), 9)] + [(-1.22 - math.cos(a) * .50, math.sin(a) * .50) for a in np.linspace(R(155), R(35), 9)]
-    jaw = lambda s: [(s * 1.72, .22), (s * 1.18, .24), (s * 1.06, 0), (s * 1.18, -.24), (s * 1.72, -.22)]
-    up = [(1.60, .44), (1.40, .56), (1.15, .57), (.90, .46), (.70, .24), (-.70, .24), (-.90, .46), (-1.15, .57), (-1.40, .56), (-1.60, .44)]; o = [(1.62, .22)] + up + [(-1.62, .22), (-1.20, .24), (-1.08, 0), (-1.20, -.24), (-1.62, -.22)] + [(x, -z) for x, z in up[::-1]] + [(1.62, -.22), (1.20, -.24), (1.08, 0), (1.20, .24)]
-    prism('spanner', o, -.15, .15, c, .06, 4); box(0, -.15, 0, 1.15, .05, .20, paint((.05, .42, .12), .3), .03); pose(0, 45, 8, 1.26, (-.12, -.45, .12)); plus((.98, -.98), .86, paint((.03, .62, .12), .22, .2, .9), .2, -1.0); plus((.98, -.98), .64, glow((.45, 1, .50), 6), .03, -1.22); pose(); lights(accent=((.1, 1, .3), 110, (.6, -2, -.6))); cam4()
+def i_repair(): i_nuke()  # painted as well: one spanner, one plus
 def plate(outline, y, dome, mat, t=.12, n=14):
     """A domed plate with the given outline [(x, z)], bulging towards the camera."""
     bm = bmesh.new(); c = bm.verts.new((0, y - dome, 0)); rows = [[bm.verts.new((x * q, y - dome * (1 - q * q), z * q)) for x, z in outline] for q in np.linspace(0, 1, n)[1:]]; m = len(outline); [bm.faces.new((c, rows[0][i], rows[0][(i + 1) % m])) for i in range(m)]; [bm.faces.new((a[i], a[(i + 1) % m], b[(i + 1) % m], b[i])) for a, b in zip(rows, rows[1:]) for i in range(m)]

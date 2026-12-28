@@ -56,6 +56,18 @@ def poly(pts, col, edge=None, w=.02):
             a = np.asarray(im.resize((n, n), Image.BOX), np.float32)[..., None] / 255; o = np.concatenate([np.array(c, np.float32) / 255 * a, a], 2) + o * (1 - a)
         return o
     return go
+def forged(pts, pal, round_=.016, edge=None):
+    """A solid part from its outline: rounded rim lit from the upper left, flat face with a soft fall of light, in planes."""
+    def go(n):
+        m = poly(pts, (255, 255, 255))(n)[..., 3]; h = gauss(m, round_ * n / (1 + 2 * PAD)); gy, gx = np.gradient(h); k = round_ * n / (1 + 2 * PAD) * 2.2; X, Y = grid(n)
+        li = .66 + (gx * .60 + gy * .80) * k * .62 - (X + Y - 1) * .16; return contour(tint(bands(li, 6), m, pal), 4, .16)
+    return go
+STEEL = ((0, (44, 54, 72)), (.3, (92, 106, 130)), (.55, (156, 172, 196)), (.8, (220, 232, 246)), (1, (255, 255, 255))); LEAF = ((0, (4, 84, 30)), (.3, (12, 146, 48)), (.55, (40, 206, 78)), (.8, (142, 250, 150)), (1, (236, 255, 226)))
+def spanner(c, s, ang):
+    """Outline of an open-ended spanner, 3.4 s long."""
+    u = [(1.72, .46), (1.62, .60), (1.44, .70), (1.22, .74), (1.02, .69), (.86, .56), (.66, .33)]; o = [(1.66, .20)] + u + [(-x, z) for x, z in u[::-1]] + [(-1.66, .20), (-1.22, .24), (-1.06, 0), (-1.22, -.24), (-1.66, -.20)] + [(-x, -z) for x, z in u] + [(x, -z) for x, z in u[::-1]] + [(1.66, -.20), (1.22, -.24), (1.06, 0), (1.22, .24)]
+    a, b = np.cos(np.radians(ang)), np.sin(np.radians(ang)); return [(c[0] + (x * a - z * b) * s, c[1] - (x * b + z * a) * s) for x, z in o]
+def cross(c, a, b): return [(c[0] + x, c[1] + y) for x, y in ((-b, -a), (b, -a), (b, -b), (a, -b), (a, b), (b, b), (b, a), (-b, a), (-b, b), (-a, b), (-a, -b), (-b, -b))]
 def burst(c, r0, r1, k, seed, cols=((214, 44, 6), (255, 138, 16), (255, 222, 90))):
     """A jagged star of fire in three flat planes."""
     g = np.random.default_rng(seed); q = [(i * np.pi / k + g.uniform(-.05, .05), (r1 * g.uniform(.80, 1.0) if i % 2 else r0 * g.uniform(.9, 1.1))) for i in range(2 * k)]
@@ -114,7 +126,7 @@ FX = {  # name: (behind, in front)
     'icon-w-LIGHTNING': ([lumps([(.50, .23, .20, .10), (.28, .31, .17, .04), (.73, .31, .17, .04), (.14, .39, .11, 0), (.87, .39, .11, 0), (.38, .39, .13, .10), (.62, .40, .13, .10)], STORM, 7, .016, 9)], []),
     'icon-w-POISON': ([lumps([(.60, .20, .19, .05), (.36, .27, .15, .02), (.80, .36, .15, .06), (.92, .54, .09, .02), (.20, .44, .13, .05), (.10, .60, .08, 0), (.24, .66, .13, .02), (.40, .82, .15, .05), (.22, .84, .09, .03), (.64, .80, .16, .03), (.83, .70, .12, .05), (.46, .10, .08, .06), (.78, .17, .07, .06)], TOXIC, 5, .024, 9)], []),
     'icon-w-METEOR': ([fire(((.52, .74), (.0, .44), .14, -.04), ((.76, .52), (.46, .0), .14, .04), ((.62, .62), (.02, .02), .25, .05), ((.56, .68), (.01, .24), .15, -.03), ((.70, .56), (.26, .01), .15, .03))], []),
-    'icon-i-REPAIR': ([], []), 'icon-i-SHIELD': ([], [star(.70, .22, .11)]), 'icon-i-DOUBLE': ([], []), 'icon-i-FUEL': ([], []), 'icon-i-AMMO': ([], []),
+    'icon-i-REPAIR': ([forged(spanner((.45, .45), .30, 45), STEEL)], [forged(cross((.75, .75), .22, .085), LEAF, .012)]), 'icon-i-SHIELD': ([], [star(.70, .22, .11)]), 'icon-i-DOUBLE': ([], []), 'icon-i-FUEL': ([], []), 'icon-i-AMMO': ([], []),
     'icon-s-OVERDRIVE': ([fire(((.50, .34), (.04, .22), .10, .03), ((.50, .68), (.04, .80), .10, -.03), ((.56, .5), (-.06, .52), .20, .04))], []),
     'icon-s-FLAME_LINE': ([], [fire(((.44, .57), (.70, .04), .11, -.04), ((.47, .60), (1.02, .40), .11, .04), ((.43, .58), (1.02, .02), .20, .05))]),
     'icon-fly': ([fire(((.36, .62), (.02, .90), .055, .02), ((.44, .66), (.10, .99), .055, -.02), cols=COLD, edge=(8, 24, 110))], [])}
