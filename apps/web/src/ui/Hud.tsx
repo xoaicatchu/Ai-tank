@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent as PE, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type PointerEvent as PE, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { FLY_COOLDOWN, HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, WEAPONS, type ItemId } from '@tl/shared';
 import { battle } from '../game/BattleScene';
@@ -30,7 +30,10 @@ function Hold({ down, up, className = 'cap', children, label, disabled }: { down
 }
 /** Small steel key: sound, settings, flip, chat. */
 const Cap = ({ label, className = '', onClick, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) => <button type="button" aria-label={label} title={label} {...p} className={`cap ${className}`} onClick={(e) => { click(); onClick?.(e); }} />;
-const small = () => window.innerHeight < 520;
+/** Upright phone or tablet, phone held sideways, or a roomy screen. Follows the device when it is turned in the middle of a battle. */
+const shape = () => { const w = window.innerWidth, h = window.innerHeight; return h >= w ? (w < 600 ? 'tall-s' : 'tall') : h <= 520 ? 'low' : 'wide'; };
+const watchSize = (f: () => void) => { const m = matchMedia('(orientation: portrait)'); window.addEventListener('resize', f); m.addEventListener('change', f); return () => { window.removeEventListener('resize', f); m.removeEventListener('change', f); }; };
+const useShape = () => useSyncExternalStore(watchSize, shape);
 
 function Status({ t }: { t: HudTank }) {
   const { t: tr } = useT();
@@ -39,9 +42,9 @@ function Status({ t }: { t: HudTank }) {
 /** light, body and shade of the health bar */
 const hpInk = (q: number): Vars => (q > 0.5 ? { '--k0': '#c9ff9a', '--k': '#4fd13f', '--k1': '#157a2c' } : q > 0.25 ? { '--k0': '#fff0a8', '--k': '#ffab1f', '--k1': '#a5520a' } : { '--k0': '#ffb7a8', '--k': '#f7303c', '--k1': '#8a0a1c' });
 /** Steel portrait frame with cut corners and an inner line in the team colour; lit up on the tank's turn. */
-const Face = ({ t, right, turn }: { t: HudTank; right?: boolean; turn: boolean }) => <div className={`side-face ${turn ? 'on' : ''}`}>
+const Face = ({ t, right, turn }: { t: HudTank; right?: boolean; turn: boolean }) => { const s = useShape(); return <div className={`side-face ${turn ? 'on' : ''}`}>
   <svg viewBox="0 0 84 68" aria-hidden style={right ? { scale: '-1 1' } : undefined}><path className="f0" d="M19 2h59q4 0 4 4v39q0 2-1.4 3.4L64.4 64.6Q63 66 61 66H6q-4 0-4-4V20q0-2 1.4-3.4L15.6 3.4Q17 2 19 2Z" /><path className="f1" d="M19.8 4.5H77q2.5 0 2.5 2.5v37.5q0 1.5-1 2.5L63 62.5q-1 1-2.5 1H7q-2.5 0-2.5-2.5V21q0-1.5 1-2.5l12-13q1-1 2.3-1Z" /><path className="f2" d="M21.5 8.5H74q1.5 0 1.5 1.5v33.5q0 1-.7 1.7L61.5 58.8q-.7.7-1.7.7H10q-1.5 0-1.5-1.5V22.3q0-1 .7-1.7L19.8 9.2q.7-.7 1.7-.7Z" /></svg>
-  <TankPic type={t.type} paint={t.paint} w={small() ? 45 : 61} flip={right} /></div>;
+  <TankPic type={t.type} paint={t.paint} w={s === 'tall-s' ? 37 : s === 'low' ? 45 : 61} flip={right} /></div>; };
 /** One side of the duel: portrait at the edge of the screen, a long bar that empties away from it, and the numbers. */
 const Side = memo(function Side({ t, right, turn }: { t: HudTank; right?: boolean; turn: boolean }) {
   const q = t.hp / t.maxHp, { t: tr } = useT();
@@ -62,10 +65,10 @@ const Mates = memo(function Mates({ list, right, current }: { list: HudTank[]; r
 });
 
 /** Half of the wind instrument: five chevrons that light up towards the side the wind blows to, with its strength next to the clock. */
-function Vane({ side, wind, word }: { side: -1 | 1; wind: number; word: string }) {
+function Vane({ side, wind, word, known }: { side: -1 | 1; wind: number; word: string; known: boolean }) {
   const a = Math.abs(wind), on = a > 0.04 && Math.sign(wind) === side, lead = on || (a <= 0.04 && side === 1);
   return <div className={`vane ${side < 0 ? 'vane-l' : 'vane-r'} ${on ? 'on' : ''}`} style={css({ '--w': a > 3.5 ? '#ff5a4a' : a > 1.8 ? '#ffc53d' : '#7ee85c' })}>
-    {lead ? <b className="num">{a.toFixed(1)}</b> : <span>{word}</span>}
+    {lead ? <b className="num">{known ? a.toFixed(1) : '--'}</b> : <span>{word}</span>}
     <svg viewBox="0 0 70 24" aria-hidden>{Array.from({ length: MAX_WIND }, (_, i) => <path key={i} d={`M${1 + i * 13.5} 2h6l9 10-9 10h-6l9-10Z`} className={on && a > i ? 'lit' : ''} style={on && a > i ? css({ '--o': 0.35 + 0.65 * Math.min(1, a - i), animationDelay: `${i * 0.13}s` }) : undefined} />)}</svg>
   </div>;
 }
@@ -77,9 +80,10 @@ function Clock() {
     <span className="num">{turn ? (endsAt ? Math.ceil(left) : '--') : '\u221e'}</span></div>;
 }
 function TopCenter() {
-  const { round, current, tanks, wind, myTurn, alone } = usePick((s) => ({ round: s.round, current: s.current, tanks: s.tanks, wind: s.wind, myTurn: s.myTurn, alone: s.mine.length === 1 })), { t } = useT(), cur = tanks.find((k) => k.id === current);
+  // the wind is drawn when the first turn starts; until then there is nothing true to show
+  const { round, current, tanks, wind, known, myTurn, alone } = usePick((s) => ({ round: s.round, known: s.turnId > 0, current: s.current, tanks: s.tanks, wind: s.wind, myTurn: s.myTurn, alone: s.mine.length === 1 })), { t } = useT(), cur = tanks.find((k) => k.id === current);
   return <div className="hud-tc">
-    <div className="clock"><div className="wind" role="img" aria-label={`${t('wind')} ${wind}`}><Vane side={-1} wind={wind} word={t('wind')} /><Vane side={1} wind={wind} word={t('wind')} /></div><Clock /></div>
+    <div className="clock"><div className="wind" role="img" aria-label={`${t('wind')} ${known ? wind : '--'}`}><Vane side={-1} wind={wind} known={known} word={t('wind')} /><Vane side={1} wind={wind} known={known} word={t('wind')} /></div><Clock /></div>
     <div className={`whose ${myTurn ? 'on' : ''}`} style={css({ '--t': cur ? teamColor(cur.team) : '#8fa3c2' })}><span>{t('round')} <b className="num">{round}</b></span>{cur && <strong className="truncate">{myTurn && alone ? t('yourTurn') : cur.name}</strong>}</div>
   </div>;
 }
@@ -103,8 +107,8 @@ function PowerBar() {
 }
 /** Only the shells this tank carries, with the rounds that are left. */
 function Shells({ self }: { self: HudTank }) {
-  const { weapon, ammo, round, config, myTurn } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, round: s.round, config: s.config, myTurn: s.myTurn })), { l, t } = useT();
-  return <div className="shells"><Key k="Q" />{TANKS[self.type].shells.map((id) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} data-lock={lock || undefined} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className="shell-btn" style={css({ '--a': w.colors[0], '--b': w.colors[1] })} onClick={() => { click(); if (myTurn) battle()?.select(id); }}><Pic name={`icon-w-${id}`}><ShellPic id={id} w={small() ? 42 : 56} className="ico" /></Pic>{lock ? <span className="shell-lock"><Icon n="lock" />{t('round')} {w.unlockRound}</span> : <span className={`shell-n num ${n === 0 ? 'none' : ''}`}>{n < 0 ? '\u221e' : `x${n}`}</span>}</button>; })}<Key k="E" /></div>;
+  const { weapon, ammo, round, config, myTurn } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, round: s.round, config: s.config, myTurn: s.myTurn })), { l, t } = useT(), phone = ['low', 'tall-s'].includes(useShape());
+  return <div className="shells"><Key k="Q" />{TANKS[self.type].shells.map((id) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} data-lock={lock || undefined} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className="shell-btn" style={css({ '--a': w.colors[0], '--b': w.colors[1] })} onClick={() => { click(); if (myTurn) battle()?.select(id); }}><Pic name={`icon-w-${id}`}><ShellPic id={id} w={phone ? 42 : 56} className="ico" /></Pic>{lock ? <span className="shell-lock"><Icon n="lock" />{t('round')} {w.unlockRound}</span> : <span className={`shell-n num ${n === 0 ? 'none' : ''}`}>{n < 0 ? '\u221e' : `x${n}`}</span>}</button>; })}<Key k="E" /></div>;
 }
 /** A support button. While it recharges, a dark sweep uncovers it turn by turn. */
 const Sup = ({ kind = '', color, name, tip, k, on, off, wait = 0, of = 1, jam, count = 0, use, children }: { kind?: string; color: string; name: string; tip: string; k: string; on?: boolean; off: boolean; wait?: number; of?: number; jam?: boolean; count?: number; use: () => void; children: ReactNode }) => <button type="button" className={`sup ${kind} ${on ? 'on' : ''}`} style={css({ '--k': color })} aria-pressed={on} aria-label={name} title={tip} disabled={off} onClick={() => { click(); use(); }}>
@@ -125,9 +129,16 @@ function Fire() {
   return <Hold label={t('fire')} className={`fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''}`} disabled={!myTurn && !charging} down={() => (hold ? scene?.charge() : undefined)} up={() => (hold ? scene?.release() : scene?.fire())}><i className="fire-ring" style={css({ '--v': `${power * 3.6}deg` })} /><i className="fire-cap" /><span>{t(flying ? 'fly' : 'fire')}</span><Key k={t('space')} /></Hold>;
 }
 
+/** On an upright screen the rival is often outside the picture: an arrow at the edge says where and how far. A tap goes there. */
+function Edge() {
+  const [e, set] = useState<ReturnType<NonNullable<ReturnType<typeof battle>>['edge']>>(null), { t } = useT();
+  useEffect(() => { const i = setInterval(() => set(battle()?.edge() ?? null), 120); return () => clearInterval(i); }, []);
+  return e && <button type="button" className={`edge ${e.right ? 'edge-r' : ''}`} aria-label={`${t('distance')} ${e.far.toFixed(1)}`} style={css({ '--t': teamColor(e.team), top: `${e.y}px` })} onClick={() => { click(); battle()?.lookAt(e.at.x, e.at.y - 30); }}><svg viewBox="0 0 24 24" aria-hidden><path d="M8 2 21 12 8 22l3-10L8 2Z" /></svg><b className="num">{e.far.toFixed(1)}</b></button>;
+}
+
 export function Hud() {
   // everything but what changes every frame; those parts read it themselves
-  const h = usePick(({ power: _p, left: _l, wind: _w, ...s }) => s), { t, l } = useT(), p = usePrefs(), app = useApp(), scene = battle();
+  const h = usePick(({ power: _p, left: _l, wind: _w, ...s }) => s), { t, l } = useT(), p = usePrefs(), app = useApp(), scene = battle(), form = useShape();
   const self = h.tanks.find((k) => k.id === h.self) ?? h.tanks[0];
   if (!h.ready || !self) return null;
   // two people on one screen keep their sides; otherwise you are always on the left
@@ -137,27 +148,28 @@ export function Hud() {
   const rival = foes.find((k) => k.id === h.current && k.alive) ?? foes[0], rest = h.tanks.filter((k) => k.team !== left.team && k !== rival);
   const watch = !h.mine.length, fuel = Math.max(0, h.fuel), gun = WEAPONS[h.weapon], dock = h.myTurn || h.charging ? 'dock' : 'dock away';
   return <div className={`hud ${watch ? '' : dock.endsWith('away') ? 'idle' : ''}`}>
-    <div className="hud-tl"><Side t={left} turn={h.current === left.id} /><Mates list={mates} current={h.current} />{!small() && <MiniMap />}
+    <div className="hud-tl"><Side t={left} turn={h.current === left.id} /><Mates list={mates} current={h.current} /><div className="under">{form !== 'low' && <MiniMap />}
       {h.config?.mode === 'practice' && <Practice />}
-      {h.kind !== 'local' && h.config?.mode !== 'practice' && <Chat />}</div>
+      {h.kind !== 'local' && h.config?.mode !== 'practice' && <Chat />}</div></div>
     <TopCenter />
     <div className="hud-tr">
       {rival && <Side t={rival} right turn={h.current === rival.id} />}
-      <div className="tools"><Mates list={rest} right current={h.current} />
+      <div className="tools"><Mates list={rest} right current={h.current} /><div className="caps">
         {h.kind === 'online' && <span className="num ping" style={{ color: app.ping > 200 ? '#ff6a70' : app.ping > 90 ? '#ffc24a' : '#6fe58c' }}>{app.online ? `${app.ping} ms` : t('reconnecting')}</span>}
         <Cap label={t('sound')} onClick={() => p.set({ muted: !p.muted })}><Icon n={p.muted ? 'soundOff' : 'soundOn'} /></Cap>
-        <Cap label={t('settings')} onClick={() => useHud.setState({ menu: true })}><Icon n="gear" /></Cap>
+        <Cap label={t('settings')} onClick={() => useHud.setState({ menu: true })}><Icon n="gear" /></Cap></div>
       </div>
     </div>
+    {form.startsWith('tall') && <Edge />}
     {h.banner && <div key={h.banner.key} className="banner"><b>{h.banner.text}</b>{h.banner.sub && <span>{h.banner.sub}</span>}</div>}
     {h.flying && h.myTurn && <div className="tip"><div className="tip-in">{t('flyHint')}</div></div>}
     {(h.teleporting || h.placing) && <div className="tip"><div className="tip-in">{t(h.placing ? 'placeTarget' : 'pickSpot')}</div><Cap label={t('cancel')} className="wide" onClick={() => useHud.setState({ teleporting: false, placing: false })}>{t('cancel')}</Cap></div>}
 
     {!watch && <>
       <div className={`hud-bl ${dock}`}>
-        <div className="row"><Cap label={t('flip')} disabled={!h.myTurn} onClick={() => scene?.flip()}><Icon n="flip" /><Key k="X" /></Cap>
+        <div className="keys"><Cap label={t('flip')} disabled={!h.myTurn} onClick={() => scene?.flip()}><Icon n="flip" /><Key k="X" /></Cap>
           {h.free && <Cap label={t('recenter')} className="lit" onClick={() => scene?.recenter()}><Icon n="target" /><Key k="C" /></Cap>}</div>
-        <div className="row pads"><Hold label="←" className="cap pad" disabled={!h.myTurn} down={() => scene?.setMove(-1)} up={() => scene?.setMove(0)}><Icon n="left" /><Key k="A" /></Hold><Hold label="→" className="cap pad pad-r" disabled={!h.myTurn} down={() => scene?.setMove(1)} up={() => scene?.setMove(0)}><Icon n="right" /><Key k="D" /></Hold></div>
+        <div className="keys pads"><Hold label="←" className="cap pad" disabled={!h.myTurn} down={() => scene?.setMove(-1)} up={() => scene?.setMove(0)}><Icon n="left" /><Key k="A" /></Hold><Hold label="→" className="cap pad pad-r" disabled={!h.myTurn} down={() => scene?.setMove(1)} up={() => scene?.setMove(0)}><Icon n="right" /><Key k="D" /></Hold></div>
         <div className={`fuel ${fuel > 30 ? '' : 'low'}`} title={t('fuel')}><ItemIcon id="FUEL" /><div><i style={{ width: `${Math.min(100, fuel)}%` }} /></div><span className="num">{Math.round(fuel)}</span></div>
       </div>
 
@@ -186,7 +198,7 @@ export function Hud() {
 }
 
 function Practice() {
-  const { wind, gravity, config } = usePick((s) => ({ wind: s.wind, gravity: s.gravity, config: s.config })), { t } = useT(), [open, set] = useState(!small());
+  const { wind, gravity, config } = usePick((s) => ({ wind: s.wind, gravity: s.gravity, config: s.config })), { t } = useT(), [open, set] = useState(shape() === 'wide');
   return <div className="lab" data-hit><button type="button" onClick={() => set(!open)}>{t('practice')}<Icon n={open ? 'up' : 'down'} /></button>
     {open && <><label>{t('wind')}<span className="num">{wind.toFixed(1)}</span><input type="range" min={-MAX_WIND} max={MAX_WIND} step={0.1} value={wind} onChange={(e) => battle()?.practice({ wind: +e.target.value })} /></label>
       <label>{t('gravity')}<span className="num">{(gravity || MAPS[config!.map].gravity).toFixed(2)}</span><input type="range" min={0.2} max={2} step={0.05} value={gravity} onChange={(e) => battle()?.practice({ gravity: +e.target.value })} /></label>

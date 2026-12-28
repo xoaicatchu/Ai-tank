@@ -62,7 +62,8 @@ const AIR: Record<SceneTheme['air'], Kind[]> = {
   dust: [{ n: 24, f: 'dot', s: [0.05, 0.12], v: [-3, 3, -3, 3], wind: 0, sway: 6, a: 0.7, c: [0xdfe8ff, 0xffffff], add: true, twinkle: 0.8 }, { n: 3, f: 'puff', s: [2.4, 4], v: [-4, 6, -1, 1], wind: 0, sway: 4, a: 0.05, c: [0xaebcff] }],
 };
 interface Mote { img: Phaser.GameObjects.Image; k: Kind; x: number; y: number; vx: number; vy: number; d: number; s: number; ph: number }
-interface View { W: number; H: number; z: number; mx: number; my: number; wind: number; dt: number; t: number }
+/** `full` is the height of the whole screen when H is only the stage, the part above the controls of an upright phone. */
+interface View { full?: number; W: number; H: number; z: number; mx: number; my: number; wind: number; dt: number; t: number }
 
 /**
  * What floats between the viewer and the hills. A fixed set of sprites wraps around the view instead of being born and
@@ -118,7 +119,7 @@ export class Atmosphere {
     this.haze.forEach((h, i) => place(h, W / 2, foot[i], (W * 1.04) / 4, (H * [0.34, 0.3, 0.26][i]) / 128));
     place(this.bloom, sun.x, sun.y, (H * th.sun.r * 2) / 128); this.bloom.setAlpha(th.sun.bloom * (0.93 + 0.07 * n(0.5, 1)));
     this.rays.forEach((r, i) => { place(r, sun.x, sun.y - H * 0.04, (H * 2) / 320, (H * 1.25) / 256); r.setRotation(-0.05 + (i ? -1 : 1) * 0.07 * Math.sin(t * 0.11 + i * 2)).setAlpha(th.sun.rays * (i ? 0.45 : 0.8) * (0.75 + 0.25 * Math.sin(t * 0.23 + i * 2.6))); });
-    if (this.vig) place(this.vig, W / 2, H / 2, (W * 1.01) / 192, (H * 1.01) / 108);
+    if (this.vig) place(this.vig, W / 2, (v.full ?? H) / 2, (W * 1.01) / 192, ((v.full ?? H) * 1.01) / 108);
     if (th.life.includes('birds')) {
       this.flock += dt * (0.018 + wind * 0.0004); if (this.flock > 1.35) this.flock = -0.6;
       for (const b of this.birds) { const y = 0.24 + b.y + 0.05 * Math.sin(this.flock * 5) + 0.006 * Math.sin(t + b.ph), g = Math.sin(t * 0.5 + b.ph) > 0.35 ? 0.75 : Math.sin(t * 9 * b.v + b.ph); place(b.img, W * (this.flock + b.x), H * y, (H / 768) * 0.36 * b.s, (H / 768) * 0.36 * b.s * (0.3 + 0.7 * g)); }

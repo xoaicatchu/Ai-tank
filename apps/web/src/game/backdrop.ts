@@ -24,7 +24,7 @@ export class Backdrop {
   private clouds: { img: Img; x: number; y: number; s: number; k: number }[] = [];
   private props: Prop[] = [];
   private sea: { img: Img; back: boolean }[] = []; private glints: Img[] = []; private shine: Img | null = null; private lume: Img | null = null; private deep!: Phaser.GameObjects.Rectangle; private bands: Phaser.GameObjects.Graphics | null = null;
-  private air: Air; private sky: Atmosphere;
+  private air: Air; private sky: Atmosphere; private floor: Phaser.GameObjects.Rectangle;
   private t = 0;
   constructor(private scene: Phaser.Scene, private map: MapId, private terrain: Terrain, private hazardY: number, seed: number, low: boolean, private onPropLost: (x: number, y: number) => void) {
     buildScene(scene, map, low); buildAir(scene);
@@ -34,6 +34,7 @@ export class Backdrop {
     // big clouds high up, long flat banks low over the horizon
     for (let i = 0; i < th.cloud.count; i++) { const bank = i % 3 === 2; this.clouds.push({ img: scene.add.image(0, 0, `cloud-${map}-${i % 3}`).setDepth(i % 2 ? -39 : -34.5).setAlpha(th.cloud.alpha * r.range(0.7, 1) * (bank ? 0.8 : 1)), x: (i + r.range(0, 0.7)) / th.cloud.count, y: bank ? r.range(0.3, 0.42) : r.range(0.05, 0.26), s: r.range(0.55, 1) * (bank ? 1.15 : i % 3 ? 0.7 : 1), k: r.range(0.6, 1.3) }); }
     this.sky = new Atmosphere(scene, map, low, usePrefs.getState().reduceFlash ? 0.3 : 1);
+    this.floor = scene.add.rectangle(0, 0, 10, 10, hexNum(th.haze[0][0])).setOrigin(0).setDepth(-39.9).setVisible(false);
     this.plant(r);
     this.fill(low);
     this.air = new Air(scene, map, low ? 0.4 : 1);
@@ -78,15 +79,17 @@ export class Backdrop {
   /** Props standing on ground that has just been removed fall and break. */
   carved() { for (const p of this.props) if (!p.falling && !this.terrain.solid(p.x, p.y + 3) && !this.terrain.solid(p.x, p.y + 7)) p.falling = true; }
 
-  /** tanks: the foreground fades away before it could cover one of them. */
-  update(dt: number, cam: Phaser.Cameras.Scene2D.Camera, wind: number, tanks: Iterable<{ x: number; y: number }> = []) {
+  /** tanks: the foreground fades away before it could cover one of them. stage: how much of the screen, from the top, the scenery is laid out for; an upright phone has its controls below that. */
+  update(dt: number, cam: Phaser.Cameras.Scene2D.Camera, wind: number, tanks: Iterable<{ x: number; y: number }> = [], stage = cam.height) {
     this.t += dt; const near = [...tanks];
-    const z = cam.zoom, W = cam.width, H = cam.height, mx = cam.scrollX + W / 2, my = cam.scrollY + H / 2, world = this.terrain.width;
-    const place = (img: Img, sx: number, sy: number, sc: number, sy2 = sc) => { img.setPosition(mx + (sx - W / 2) / z, my + (sy - H / 2) / z).setScale(sc / z, sy2 / z); };
-    const alt = (my - 780) * z, zr = Phaser.Math.Clamp(z / (W / 1500), 0.4, 1.6), dx = mx - world / 2;
+    const z = cam.zoom, W = cam.width, F = cam.height, H = Math.min(F, stage), tall = H < F, mx = cam.scrollX + W / 2, my = cam.scrollY + F / 2, world = this.terrain.width;
+    const place = (img: Img, sx: number, sy: number, sc: number, sy2 = sc) => { img.setPosition(mx + (sx - W / 2) / z, my + (sy - F / 2) / z).setScale(sc / z, sy2 / z); };
+    const alt = (my - (F - H) / 2 / z - 780) * z, zr = Phaser.Math.Clamp(z / ((tall ? H * 1.78 : W) / 1500), 0.4, 1.6), dx = mx - world / 2;
     // the sky picture is a little larger than the view and gives way slightly
     const sky = this.layers[0][0], ks = Math.max(W / sky.width, H / sky.height) * SKY_FIT, freeX = (sky.width * ks - W) / 2, freeY = (sky.height * ks - H) / 2;
-    const skyX = W / 2 - Phaser.Math.Clamp((dx / world) * 2, -1, 1) * freeX, skyY = H / 2 - Phaser.Math.Clamp(alt / (H * 1.2), -1, 1) * freeY; place(sky, skyX, skyY, ks);
+    // a narrow view shows only a part of the sky, so it is hung with the light in the picture
+    const sun = tall ? Phaser.Math.Clamp((0.5 - THEMES[this.map].sun.x) * sky.width * ks + W * (THEMES[this.map].sun.rays ? 0.44 : 0.12), -freeX, freeX) : 0;
+    const skyX = W / 2 + Phaser.Math.Clamp(sun - Phaser.Math.Clamp((dx / world) * 2, -1, 1) * (tall ? Math.min(freeX, W * 0.3) : freeX), -freeX, freeX), skyY = H / 2 - Phaser.Math.Clamp(alt / (H * 1.2), -1, 1) * freeY; place(sky, skyX, skyY, ks);
     const spot = [{ x: skyX - (sky.width * ks) / 2, y: skyY - (sky.height * ks) / 2, w: sky.width * ks, h: sky.height * ks }], foot: number[] = [];
     RANGES.forEach(({ par, base, hgt, zi }, i) => {
       const L = this.layers[i + 1], s = ((H * hgt) / L[0].height) * (1 + (zr - 1) * zi), w = L[0].width * s, h = L[0].height * s;
@@ -96,16 +99,18 @@ export class Backdrop {
       L.forEach((img, k) => place(img, x + (k - 1) * w, y, s + 0.002));
       spot.push({ x: x - w / 2, y: y - h / 2, w, h }); foot.push(y - h * [0.02, 0.06, 0.08][i]);
     });
+    // below the feet of the ranges a tall screen goes on: the haze of the valley
+    if (this.floor.setVisible(tall).visible) { const y0 = Math.min(...foot) - H * 0.04; this.floor.setPosition(mx - W / 2 / z - 2, my + (y0 - F / 2) / z).setSize(W / z + 4, (F - y0) / z + 4); }
     for (const c of this.clouds) {
       c.x += dt * (wind * 0.0016 + 0.0022) * c.k; c.x = ((c.x % 1.5) + 1.5) % 1.5;
       place(c.img, (c.x - 0.25) * Math.max(W, H * 1.6) - dx * 0.05 * c.k * z, c.y * H - alt * 0.06, (c.s * H * 0.36) / c.img.height);
     }
-    this.sky.update({ W, H, z, mx, my, wind, dt, t: this.t }, place, (l, x, y) => { const p = spot[l]; let px = p.x + x * p.w; if (l) while (px > W + p.w / 2) px -= p.w; return { x: px, y: p.y + y * p.h }; }, foot);
-    this.air.update({ W, H, z, mx, my, wind, dt, t: this.t });
+    this.sky.update({ W, H, full: F, z, mx, my, wind, dt, t: this.t }, place, (l, x, y) => { const p = spot[l]; let px = p.x + x * p.w; if (l) while (px > W + p.w / 2) px -= p.w; return { x: px, y: p.y + y * p.h }; }, foot);
+    this.air.update({ W, H: F, z, mx, my, wind, dt, t: this.t });
     this.sway(dt, wind, near);
-    const x0 = mx - W / 2 / z - 20, x1 = mx + W / 2 / z + 20, y1 = my + H / 2 / z + 20;
+    const x0 = mx - W / 2 / z - 20, x1 = mx + W / 2 / z + 20, y1 = my + F / 2 / z + 20;
     if (this.bands) this.drawBands(this.bands, x0, x1, y1); else this.liquid(x0, x1, y1, W, z);
-    if (this.fore.length) this.foreground(place, W, H, z, dx, alt, mx, my, dt, near);
+    if (this.fore.length) this.foreground(place, W, F, z, dx, alt, mx, my, dt, near);
   }
 
   private sway(dt: number, wind: number, tanks: { x: number; y: number }[]) {
