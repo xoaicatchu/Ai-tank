@@ -35,20 +35,23 @@ function bolt(seed: number) {
   });
 }
 
-export function buildAir(scene: Phaser.Scene) {
+/** Painted once and kept for the next battle; only what this map shows is painted at all. */
+const kept = new Map<string, HTMLCanvasElement>();
+function keep(scene: Phaser.Scene, key: string, make: () => HTMLCanvasElement) { let o = kept.get(key); if (!o) kept.set(key, (o = make())); scene.textures.addCanvas(key, o); }
+export function buildAir(scene: Phaser.Scene, map: MapId) {
   const T = scene.textures; if (T.exists('air')) return;
   const tex = T.createCanvas('air', 512, 128)!, c = tex.getContext(); let x = 1;
   for (const [k, w, h, draw] of FRAMES) { c.save(); c.translate(x, 0); draw(c); c.restore(); tex.add(k, 0, x, 0, w, h); x += w + 3; }
   tex.refresh();
-  T.addCanvas('air-glow', perPixel(128, 128, (u, v) => { const d = Math.hypot(u - 0.5, v - 0.5) * 2; return d > 1 ? 0 : (1 - d) ** 2.4; }));
-  T.addCanvas('air-haze', perPixel(4, 128, (_, v) => (v < 0.72 ? ease(v / 0.72) : ease((1 - v) / 0.28))));
-  T.addCanvas('air-vig', perPixel(192, 108, (u, v) => { const d = Math.hypot((u - 0.5) * 1.02, (v - 0.46) * 0.98); return ease(Phaser.Math.Clamp((d - 0.4) / 0.42, 0, 1)); }));
+  keep(scene, 'air-glow', () => perPixel(128, 128, (u, v) => { const d = Math.hypot(u - 0.5, v - 0.5) * 2; return d > 1 ? 0 : (1 - d) ** 2.4; }));
+  keep(scene, 'air-haze', () => perPixel(4, 128, (_, v) => (v < 0.72 ? ease(v / 0.72) : ease((1 - v) / 0.28))));
+  keep(scene, 'air-vig', () => perPixel(192, 108, (u, v) => { const d = Math.hypot((u - 0.5) * 1.02, (v - 0.46) * 0.98); return ease(Phaser.Math.Clamp((d - 0.4) / 0.42, 0, 1)); }));
   const a = wave(3), b = wave(8);
   // shafts fan out below their source at the top centre
-  T.addCanvas('air-rays', perPixel(320, 256, (u, v) => { const X = (u - 0.5) * 1.25, Y = v + 0.04, t = Math.atan2(X, Y), r = Math.hypot(X, Y), n = a(t * 9 + 50) * 0.65 + b(t * 24 + 50) * 0.35; return ease(Phaser.Math.Clamp((n - 0.42) * 2.6, 0, 1)) * Math.min(1, r * 3) * Math.max(0, 1 - r) ** 1.1 * ease(Phaser.Math.Clamp((0.6 - Math.abs(X)) * 4, 0, 1)); }));
+  if (THEMES[map].sun.rays) keep(scene, 'air-rays', () => perPixel(320, 256, (u, v) => { const X = (u - 0.5) * 1.25, Y = v + 0.04, t = Math.atan2(X, Y), r = Math.hypot(X, Y), n = a(t * 9 + 50) * 0.65 + b(t * 24 + 50) * 0.35; return ease(Phaser.Math.Clamp((n - 0.42) * 2.6, 0, 1)) * Math.min(1, r * 3) * Math.max(0, 1 - r) ** 1.1 * ease(Phaser.Math.Clamp((0.6 - Math.abs(X)) * 4, 0, 1)); }));
   const p = wave(5), q = wave(12), s = wave(21);
-  T.addCanvas('air-aurora', perPixel(384, 160, (u, v) => { const base = 0.72 + 0.2 * (p(u * 4) - 0.5) * 2 * 0.7, top = 0.05 + 0.4 * q(u * 7), k = v < base ? (v - top) / (base - top) : 1 - (v - base) / 0.09; return ease(Phaser.Math.Clamp(k, 0, 1)) ** 1.5 * (0.4 + 0.6 * s(u * 60)) * (0.35 + 0.65 * q(u * 11 + 9)) * ease(Math.min(1, u * 5, (1 - u) * 5)); }));
-  for (let i = 0; i < 3; i++) T.addCanvas(`air-bolt${i}`, bolt(i * 9 + 4));
+  if (THEMES[map].life.includes('aurora')) keep(scene, 'air-aurora', () => perPixel(384, 160, (u, v) => { const base = 0.72 + 0.2 * (p(u * 4) - 0.5) * 2 * 0.7, top = 0.05 + 0.4 * q(u * 7), k = v < base ? (v - top) / (base - top) : 1 - (v - base) / 0.09; return ease(Phaser.Math.Clamp(k, 0, 1)) ** 1.5 * (0.4 + 0.6 * s(u * 60)) * (0.35 + 0.65 * q(u * 11 + 9)) * ease(Math.min(1, u * 5, (1 - u) * 5)); }));
+  if (THEMES[map].life.includes('lightning')) for (let i = 0; i < 3; i++) keep(scene, `air-bolt${i}`, () => bolt(i * 9 + 4));
 }
 
 /** One population of floating things. Speeds are world px per second, sizes shares of the frame. */

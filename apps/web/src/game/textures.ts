@@ -19,14 +19,16 @@ const STRIPS: [string, string, number, number, number, number, number][] = [
 const STILLS = ['fx-shock', 'fx-burst', 'fx-zap', 'fx-swirl', 'fx-hole', 'fx-crack'];
 
 /** The fireball without its smoke and without its colour: the light alone, to be tinted (plasma, violet and teal blasts, small flames). */
+let hot: HTMLCanvasElement | null = null;
 function plasma() {
+  if (hot) return hot;
   const [cols, w] = CLIPS.boom, im = art('fx-boom');
-  return sheet(512, 512, (c) => {
+  return (hot = sheet(512, 512, (c) => {
     for (let i = 0; i < 16; i++) { const k = i + 2; c.drawImage(im, (k % cols) * w, Math.floor(k / cols) * w, w, w, (i % 4) * 128, (i >> 2) * 128, 128, 128); }
     const d = c.getImageData(0, 0, 512, 512), p = d.data;
     for (let i = 0; i < p.length; i += 4) { const heat = Math.max(0, Math.min(1, (p[i] - 125) / 110)), v = 150 + p[i + 1] * 0.42; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] *= heat * heat * (3 - 2 * heat); }
     c.putImageData(d, 0, 0);
-  });
+  }));
 }
 
 /** All particles and shells share one atlas, so hundreds of them batch into a few draw calls. */
@@ -50,18 +52,13 @@ export function buildAtlas(scene: Phaser.Scene) {
     ...Array.from({ length: 16 }, (_, i) => cut(`plasma-${i}`, glow, (i % 4) * 128, (i >> 2) * 128, 128, 128)),
   ].sort((a, b) => b.h - a.h);
   const W = 2048;
-  const tex = scene.textures.createCanvas('fx', W, 2048)!;
-  const c = tex.getContext(); c.imageSmoothingQuality = 'high';
   let x = 2, y = 2, row = 0;
-  for (const d of defs) {
-    if (x + d.w + 2 > W) { x = 2; y += row + 4; row = 0; }
-    c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, d.w, d.h); c.clip(); d.draw(c); c.restore();
-    tex.add(d.key, 0, x, y, d.w, d.h);
-    x += d.w + 4; row = Math.max(row, d.h);
-  }
+  const at = defs.map((d) => { if (x + d.w + 2 > W) { x = 2; y += row + 4; row = 0; } const p = { d, x, y }; x += d.w + 4; row = Math.max(row, d.h); return p; });
+  // painted before it becomes a texture, and no taller than needed: the graphics card gets it once
+  const tex = scene.textures.addCanvas('fx', sheet(W, y + row + 2, (c) => { c.imageSmoothingQuality = 'high'; for (const { d, x, y } of at) { c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, d.w, d.h); c.clip(); d.draw(c); c.restore(); } }))!;
+  for (const { d, x, y } of at) tex.add(d.key, 0, x, y, d.w, d.h);
   // names that other files use for a still picture
   for (const [name, of] of [['fx-smoke1', 'smoke-5'], ['fx-smoke2', 'smoke-8'], ['fx-shard', 'ice-0'], ['fx-fire', 'plasma-5'], ['fx-chunk0', 'earth-0'], ['fx-chunk1', 'earth-3'], ['fx-chunk2', 'earth-5'], ['fx-link', 'metal-3']]) { const f = tex.get(of); tex.add(name, 0, f.cutX, f.cutY, f.cutWidth, f.cutHeight); }
-  tex.refresh();
 }
 
 function add(scene: Phaser.Scene, key: string, make: () => HTMLImageElement | HTMLCanvasElement) {

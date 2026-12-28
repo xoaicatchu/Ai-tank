@@ -13,8 +13,16 @@ function fetchArt(n: string) {
 }
 async function loadAll(names: string[], onProgress?: (part: number) => void) { let done = 0; await Promise.all(names.map((n) => fetchArt(n).then(() => onProgress?.(++done / names.length)))); }
 const names = (re: RegExp) => Object.keys(urls).filter((n) => re.test(n)), there = (list: string[]) => list.filter((n) => n in urls);
-/** What the first screen needs. Scenery, large portraits and explosions follow when something asks for them. */
-export const loadArt = (onProgress: (part: number) => void) => loadAll(names(/^(tank|shell|gear)-/), onProgress);
+/** What the first screen needs: the player's own tank. Everything else follows when something asks for it. */
+export const loadArt = (type: TankTypeId, onProgress: (part: number) => void) => loadAll(names(tankRe(type)), onProgress);
+const tankRe = (type: TankTypeId) => new RegExp(`^tank-${type}-`);
+export const loadTank = (type: TankTypeId) => loadAll(names(tankRe(type)));
+export const tankReady = (type: TankTypeId) => names(tankRe(type)).every(hasArt);
+/** Fetches, without decoding, what every battle needs while the player looks at the menu. The one-file page has it all inside. */
+export async function warmUp() {
+  if (import.meta.env.VITE_OFFLINE || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  for (const n of names(/^(tank|fx|shell|gear)-/)) if (!loading.has(n)) try { await (await fetch(urls[n])).blob(); } catch { return; }
+}
 /** Any other pictures by name, for example the large portrait of one tank. */
 export const loadNamed = (...list: string[]) => loadAll(there(list));
 const lands = (map: MapId) => there([`sky-${map}`, ...[1, 2, 3].map((i) => `land-${map}-${i}`)]);
@@ -25,8 +33,8 @@ export const mapReady = (map: MapId) => small(map).every(hasArt);
 export const loadMap = (map: MapId) => loadAll(small(map));
 /** The liquid at the bottom of each map. */
 export const LIQUID: Record<MapId, string> = { GREEN_VALLEY: 'water', DESERT_WAR: 'quicksand', FROZEN_MOUNTAIN: 'icewater', VOLCANO_ISLAND: 'lava', DESTROYED_CITY: 'toxic', MOON_BASE: 'void' };
-/** Everything a battle on this map draws. */
-export const loadBattle = (map: MapId) => { const p = new Set([...THEMES[map].props, LIQUID[map], ...(THEMES[map].props.includes('banner') ? ['cloth'] : [])]); return loadAll([...new Set([...lands(map), ...there([`fore-${map}`]), ...(THEMES[map].cloud.count ? clouds3 : []), ...names(/^(boom|smoke|fx-)/), `cap-${map}`, ...tilesOf(map), ...names(/^prop-/).filter((n) => p.has(n.split('-')[1]))])]); };
+/** Everything a battle on this map with these tanks draws. */
+export const loadBattle = (map: MapId, tanks: TankTypeId[]) => { const p = new Set([...THEMES[map].props, LIQUID[map], ...(THEMES[map].props.includes('banner') ? ['cloth'] : [])]); return loadAll([...new Set([...lands(map), ...there([`fore-${map}`]), ...(THEMES[map].cloud.count ? clouds3 : []), ...names(/^(fx|shell|gear)-/), ...[...new Set(tanks)].flatMap((t) => names(tankRe(t))), `cap-${map}`, ...tilesOf(map), ...names(/^prop-/).filter((n) => p.has(n.split('-')[1]))])]); };
 /** The ground pictures of a map: soil, rock, and only the walls and ice that really stand on it. */
 export const tilesOf = (map: MapId) => ['soil', 'rock'].map((k) => `tile-${GROUND[map]}_${k}`).concat(map === 'DESTROYED_CITY' ? ['tile-CITY_house', 'tile-CITY_span'] : map === 'FROZEN_MOUNTAIN' ? ['tile-ice'] : map === 'GREEN_VALLEY' || map === 'DESERT_WAR' ? ['tile-brick'] : []);
 export const GROUND: Record<MapId, string> = { GREEN_VALLEY: 'GREEN', DESERT_WAR: 'DESERT', FROZEN_MOUNTAIN: 'FROZEN', VOLCANO_ISLAND: 'VOLCANO', DESTROYED_CITY: 'CITY', MOON_BASE: 'MOON' };
@@ -53,7 +61,7 @@ export function tankPart(type: TankTypeId, part: 'hull' | 'turret' | 'barrel', p
 }
 function repaint(name: string, paint: string) {
   const a = pixels(`${name}-a`), b = pixels(`${name}-b`), n = hexNum(paint), p = [LIN[(n >> 16) & 255], LIN[(n >> 8) & 255], LIN[n & 255]], A = a.data, B = b.data;
-  for (let i = 0; i < A.length; i += 4) { if (!B[i + 3]) continue; for (let k = 0; k < 3; k++) { const v = LIN[A[i + k]], d = LIN[B[i + k]] - v; A[i + k] = OUT[Math.min(4096, ((v + (d > 0 ? d * 2 * p[k] : 0)) * 2 * 1024) | 0)]; } A[i + 3] = B[i + 3]; }
+  for (let i = 0; i < A.length; i += 4) { if (!B[i + 3]) { A[i + 3] = 0; continue; } for (let k = 0; k < 3; k++) { const v = LIN[A[i + k]], d = LIN[B[i + k]] - v; A[i + k] = OUT[Math.min(4096, ((v + (d > 0 ? d * 2 * p[k] : 0)) * 2 * 1024) | 0)]; } A[i + 3] = B[i + 3]; }
   return sheet(a.width, a.height, (c) => c.putImageData(a, 0, 0));
 }
 /** The same part after heavy fire: burn marks and torn paint. Level 1 and 2 are damage, 3 is the burnt-out wreck. */

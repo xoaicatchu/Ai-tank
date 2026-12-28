@@ -18,8 +18,10 @@ let noiseTile: Uint8Array | null = null;
 function noise() {
   if (noiseTile) return noiseTile;
   noiseTile = new Uint8Array(N * N);
-  const oct = (x: number, y: number, s: number, seed: number) => { // lattice wraps, so the tile has no seam
-    const n = N / s, u = x / s, v = y / s, i = Math.floor(u), j = Math.floor(v), f = (k: number) => k * k * (3 - 2 * k), a = f(u - i), b = f(v - j), g = (p: number, q: number) => noise2(p % n, q % n, seed);
+  const lat = new Map<number, Float64Array>(), oct = (x: number, y: number, s: number, seed: number) => { // lattice wraps, so the tile has no seam
+    const n = N / s, u = x / s, v = y / s, i = Math.floor(u), j = Math.floor(v), f = (k: number) => k * k * (3 - 2 * k), a = f(u - i), b = f(v - j); let L = lat.get(s);
+    if (!L) { L = Float64Array.from({ length: n * n }, (_, k) => noise2(k % n, Math.floor(k / n), seed)); lat.set(s, L); }
+    const l = L, g = (p: number, q: number) => l[(q % n) * n + (p % n)];
     return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b;
   };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) noiseTile[y * N + x] = 255 * (oct(x, y, 64, 5) * 0.5 + oct(x, y, 32, 9) * 0.25 + oct(x, y, 16, 13) * 0.14 + oct(x, y, 4, 17) * 0.11);
@@ -101,7 +103,7 @@ export class TerrainView {
     }
     // the back of a cave comes out of the dark over some distance from its mouth
     const worn = noise(); // its rim is bent and worn, not a straight curtain
-    for (let y = 0; y < h; y++) for (const s of [1, -1]) { const from = -1 - worn[((y >> 1) & 511) * N + 60 + 40 * s] * 1.1 - worn[((y * 2) & 511) * N + 200] * 0.12; for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (this.cap[i] > BACK) { v = v ? Math.min(150, v + 7) : from; const q = Math.max(1, v); this.cap[i] = BACK + (s > 0 ? q : Math.min(q, this.cap[i] - BACK)); } else v = pm[i] ? 150 : 0; } }
+    if (caves.length) for (let y = 0; y < h; y++) for (const s of [1, -1]) { const from = -1 - worn[((y >> 1) & 511) * N + 60 + 40 * s] * 1.1 - worn[((y * 2) & 511) * N + 200] * 0.12; for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (this.cap[i] > BACK) { v = v ? Math.min(150, v + 7) : from; const q = Math.max(1, v); this.cap[i] = BACK + (s > 0 ? q : Math.min(q, this.cap[i] - BACK)); } else v = pm[i] ? 150 : 0; } }
     // blend sideways, so the foot of a rock does not end in a straight line
     this.depth = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) { const o = y * w; let s = 0, n = 0; for (let x = -16; x < w; x++) { const a = x + 16, b = x - 17; if (a < w && depth[o + a]) { s += depth[o + a]; n++; } if (b >= 0 && depth[o + b]) { s -= depth[o + b]; n--; } if (x >= 0 && depth[o + x]) this.depth[o + x] = s / n; } }
@@ -109,14 +111,28 @@ export class TerrainView {
     const cap = document.createElement('canvas'); cap.width = N; cap.height = CAP; const cc = cap.getContext('2d', { willReadFrequently: true })!; cc.imageSmoothingQuality = 'high'; cc.drawImage(art(`cap-${map}`), 0, 0, N, CAP);
     const look = LOOK[map], shade = [0, 1, 2].map((c) => Float32Array.from({ length: 256 }, (_, e) => { const k = e / 255, q = 1 - (1 - k) ** 1.7; return 1.06 + (look.deep[c] - 1.06) * q; }));
     this.pal = { cap: cc.getImageData(0, 0, N, CAP).data, soil: tile(names[0]), rock: tile(names[1]), stone: extra('tile-brick'), house: extra('tile-CITY_house'), span: extra('tile-CITY_span'), ice: extra('tile-ice'), burn: rgb(THEMES[map].terrain.burn), lava: GROUND[map] === 'VOLCANO', shade, look };
-    this.repaint({ x: 0, y: 0, w, h });
+    this.all();
   }
   destroy() { for (const c of this.chunks) if (c) { c.img.destroy(); this.scene.textures.remove(c.tex); } for (const g of [...this.glows]) this.cool(g); this.chunks = []; }
 
   /** Only the chunks in the picture are drawn. */
   cull(x0: number, y0: number, x1: number, y1: number) { for (const c of this.chunks) if (c) { const { x, y } = c.img; c.img.visible = x < x1 && y < y1 && x + C + 2 > x0 && y + C + 2 > y0; } }
 
-  replace(t: Terrain) { this.t = t; this.repaint({ x: 0, y: 0, w: t.width, h: t.height }); }
+  /** Chunks that still wait for their first picture. What the camera sees is painted at once, the rest one by one in the following frames. */
+  private wait = new Set<number>(); private rest = 0;
+  private all() { for (let i = 0; i < this.cols * this.rows; i++) this.wait.add(i); }
+  private whole(i: number) { this.wait.delete(i); const cx = i % this.cols, cy = Math.floor(i / this.cols), { width: w, height: h } = this.t, ax = cx * C - PAD, ay = cy * C - PAD; this.paint(cx, cy, ax, ay, Math.min(w, (cx + 1) * C) + PAD - ax, Math.min(h, (cy + 1) * C) + PAD - ay); }
+  show(cam: Phaser.Cameras.Scene2D.Camera) {
+    if (!this.wait.size) return;
+    const W = cam.width / cam.zoom / 2 + 60, H = cam.height / cam.zoom / 2 + 60, mx = cam.scrollX + cam.width / 2, my = cam.scrollY + cam.height / 2; let next = -1, best = Infinity, seen = false;
+    for (const i of [...this.wait]) {
+      const x = (i % this.cols) * C, y = Math.floor(i / this.cols) * C;
+      if (x < mx + W && x + C > mx - W && y < my + H && y + C > my - H) { this.whole(i); seen = true; } else { const d = Math.hypot(x + C / 2 - mx, y + C / 2 - my); if (d < best) { best = d; next = i; } }
+    }
+    if (!seen && next >= 0 && ++this.rest % 3 === 0) this.whole(next);
+  }
+
+  replace(t: Terrain) { this.t = t; this.all(); }
 
   scorch(op: CarveOp) {
     const { width: w, height: h, mask } = this.t, x2 = op.x2 ?? op.x, y2 = op.y2 ?? op.y, n = noise();
@@ -158,6 +174,7 @@ export class TerrainView {
     const { width: w, height: h } = this.t;
     const x0 = Math.max(0, r.x), y0 = Math.max(0, r.y), x1 = Math.min(w, r.x + r.w), y1 = Math.min(h, r.y + r.h);
     for (let cy = Math.floor(y0 / C); cy * C < y1; cy++) for (let cx = Math.floor(x0 / C); cx * C < x1; cx++) {
+      if (this.wait.has(cy * this.cols + cx)) continue; // comes with its first picture
       // one extra pixel around each chunk hides filtering seams
       const ax = Math.max(x0 - PAD, cx * C - PAD), ay = Math.max(y0 - PAD, cy * C - PAD), bx = Math.min(x1 + PAD, (cx + 1) * C + PAD), by = Math.min(y1 + PAD, (cy + 1) * C + PAD);
       if (bx > ax && by > ay) this.paint(cx, cy, ax, ay, bx - ax, by - ay); // a crater past the border leaves nothing to paint
@@ -166,7 +183,7 @@ export class TerrainView {
 
   private paint(cx: number, cy: number, x0: number, y0: number, w: number, h: number) {
     const idx = cy * this.cols + cx;
-    let ch = this.chunks[idx];
+    const ch = this.chunks[idx]; let fresh: HTMLCanvasElement | null = null;
     const { mask, width: W, height: H } = this.t, { cap, edge, depth, burn, along } = this;
     if (!ch) {
       let any = false;
@@ -174,16 +191,13 @@ export class TerrainView {
       if (!any) return;
       const key = `chunk-${idx}`;
       if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
-      const tex = this.scene.textures.createCanvas(key, C + PAD * 2, C + PAD * 2)!;
-      const img = this.scene.add.image(cx * C - PAD, cy * C - PAD, key).setOrigin(0).setDepth(0);
-      ch = this.chunks[idx] = { tex, img };
-      img.setCrop(PAD, PAD, C, C);
+      fresh = document.createElement('canvas'); fresh.width = fresh.height = C + PAD * 2;
     }
     // the outline, smoothed twice: its slope says which way a cut face looks, its value how close the edge is
     const S = w + 2 * B, T = h + 2 * B;
     for (let j = 0; j < T; j++) { const y = y0 - B + j, o = j * S; if (y < 0) { loc.fill(0, o, o + S); continue; } const yy = Math.min(y, H - 1) * W; for (let i = 0; i < S; i++) { const x = x0 - B + i; loc[o + i] = x < 0 || x >= W ? 0 : mask[yy + x] ? 1 : 0; } }
     box(loc, sa, T, S, 1, S); box(sa, sb, S, T, S, 1); box(sb, sa, T, S, 1, S); box(sa, sb, S, T, S, 1);
-    const c = ch.tex.getContext(), data = c.createImageData(w, h), out = data.data, pal = this.pal, { soil, rock, look } = pal, [sr, sg, sbl] = pal.shade, n = noise(), burnC = pal.burn, capPx = pal.cap;
+    const c = ch ? ch.tex.getContext() : fresh!.getContext('2d')!, data = c.createImageData(w, h), out = data.data, pal = this.pal, { soil, rock, look } = pal, [sr, sg, sbl] = pal.shade, n = noise(), burnC = pal.burn, capPx = pal.cap;
     const blocks = this.blocks.filter((b) => b.kind !== 'cave' && b.x < x0 + w && b.x + b.w > x0 && b.y < y0 + h && b.y + b.h > y0);
     let tr = 0, tg = 0, tb = 0, x = 0, y = 0, f = 0, p1 = 0;
     /** Two copies of each picture, shifted against each other and mixed in patches, hide the repeat. */
@@ -245,6 +259,9 @@ export class TerrainView {
       out[o] = Rr; out[o + 1] = G; out[o + 2] = Bl; out[o + 3] = !m ? cover * 38 : backed(mi) ? 255 : 150 + cover * 17.5;
     }
     c.putImageData(data, x0 - (cx * C - PAD), y0 - (cy * C - PAD));
-    ch.tex.refresh();
+    if (ch) { ch.tex.refresh(); return; }
+    // a new chunk becomes a texture after it is painted, so it is uploaded once
+    const key = `chunk-${idx}`, tex = this.scene.textures.addCanvas(key, fresh!)!, img = this.scene.add.image(cx * C - PAD, cy * C - PAD, key).setOrigin(0).setDepth(0);
+    this.chunks[idx] = { tex, img }; img.setCrop(PAD, PAD, C, C);
   }
 }
