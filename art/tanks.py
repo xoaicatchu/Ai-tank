@@ -9,8 +9,9 @@ Other scripts: `import tanks; tanks.build('TITAN')` puts the whole tank at the o
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 
-YAW, PITCH = 18, 14
-PIVOT = 2.15          # barrel axis; with the camera below it lands 24 game px above the ground line
+YAW, PITCH = 0, 4     # a true side view: the battle is a 2D game
+PIVOT = 2.15          # barrel axis
+PPU = 120 / PIVOT     # picture px per unit: the axis lands 24 game px (120 picture px) above the ground line
 COLORS = {'RANGER': '6f8a38', 'TITAN': '7c858f', 'FALCON': 'd39a35', 'PHANTOM': '5f4b94', 'THUNDER': '3a74b8', 'INFERNO': 'b5382a'}
 def lin(h): return tuple(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))
 CREAM = (.78, .72, .58); YELLOW = (.80, .38, .02); ORANGE = (.85, .16, .01)
@@ -602,11 +603,11 @@ def scene(samples, exposure=0.0):
     s = reset(samples); s.view_settings.exposure = exposure; s.cycles.max_bounces = 4; s.cycles.use_auto_tile = False; _shared.clear(); return s
 
 
-BW, BH = 5.6, 2.0  # barrel frame in units, the axis starts .4 from its left edge
+BW, BH = 280 / PPU, 100 / PPU  # barrel frame in units, the axis starts 20 px from its left edge
 def frame(part, ppu):
-    if part != 'barrel': camera(0, 2.6 - 1.30 * math.sin(R(PITCH)), 9.6, 6.4, ppu, YAW, PITCH); return
+    if part != 'barrel': camera(0, PIVOT + 10 / PPU, 480 / PPU, 320 / PPU, ppu, YAW, PITCH); return
     # the same lens as the hull, rolled so that the axis lies level in the picture
-    o = camera(0, 0, BW, BH, ppu, YAW, PITCH); m = o.matrix_world.to_3x3(); ax = m.transposed() @ V(1, 0, 0); o.matrix_world = o.matrix_world @ Matrix.Rotation(math.atan2(ax.y, ax.x), 4, 'Z'); r = o.matrix_world.to_3x3() @ V(1, 0, 0); o.location = o.matrix_world.translation + r * (BW / 2 - .4)
+    o = camera(0, 0, BW, BH, ppu, YAW, PITCH); m = o.matrix_world.to_3x3(); ax = m.transposed() @ V(1, 0, 0); o.matrix_world = o.matrix_world @ Matrix.Rotation(math.atan2(ax.y, ax.x), 4, 'Z'); r = o.matrix_world.to_3x3() @ V(1, 0, 0); o.location = o.matrix_world.translation + r * (BW / 2 - 20 / PPU)
 
 
 HERO_YAW = 38
@@ -621,7 +622,7 @@ def main():
         if mode == 'look':
             what = sys.argv[4] if len(sys.argv) > 4 else 'hero'; size = float(sys.argv[5]) if len(sys.argv) > 5 else .5
             for w in ('hero', 'battle') if what == 'both' else (what,):
-                scene(16); hero = w == 'hero'; make(name, lin(COLORS[name]), raise_=9 if hero else 20); ground(hero); lights(*((HERO_YAW, 9, 152) if hero else (YAW,))); hero_camera(size) if hero else frame('hull', 50 * size); shot(f'{OUT}/look-{w}-{name}.png')
+                scene(16); hero = w == 'hero'; make(name, lin(COLORS[name]), raise_=9 if hero else 20); ground(hero); lights(*((HERO_YAW, 9, 152) if hero else (YAW,))); hero_camera(size) if hero else frame('hull', PPU * size); shot(f'{OUT}/look-{w}-{name}.png')
             continue
         # Painted parts are rendered with black and with mid grey paint. The difference is what the player's colour multiplies.
         for tag, paint in (('a', (0, 0, 0)), ('b', (.5, .5, .5))):
@@ -630,11 +631,11 @@ def main():
             def show(vis, hold=()):
                 for q, obs in p.items():
                     for o in obs: o.visible_camera = q in vis or q in hold; o.is_holdout = q in hold
-            frame('hull', 50); show(('hull',), ('track',)); shot(f'{OUT}/tank-{name}-hull-{tag}.png'); show(('turret',)); shot(f'{OUT}/tank-{name}-turret-{tag}.png')
-            scene(40, -1); make(name, paint, ('barrel',)); lights(YAW); frame('barrel', 50); shot(f'{OUT}/tank-{name}-barrel-{tag}.png')
+            frame('hull', PPU); show(('hull',), ('track',)); shot(f'{OUT}/tank-{name}-hull-{tag}.png'); show(('turret',)); shot(f'{OUT}/tank-{name}-turret-{tag}.png')
+            scene(40, -1); make(name, paint, ('barrel',)); lights(YAW); frame('barrel', PPU); shot(f'{OUT}/tank-{name}-barrel-{tag}.png')
         if mode == 'battle':
             for i in range(FRAMES):
-                scene(32, -1); p = make(name, (.2, .2, .2), ('track', 'hull'), i / FRAMES); ground(); lights(YAW); frame('hull', 50)
+                scene(32, -1); p = make(name, (.2, .2, .2), ('track', 'hull'), i / FRAMES); ground(); lights(YAW); frame('hull', PPU)
                 for o in p['hull']: o.visible_camera = False
                 shot(f'{OUT}/tank-{name}-track-{i}.png')
 

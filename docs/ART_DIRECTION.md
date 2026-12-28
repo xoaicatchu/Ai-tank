@@ -14,7 +14,10 @@ wants a **2D** battle without 3D effects, really **sharp**, drawn with great car
 - Tank, shells and ground edge must read at once at arm's length on the phone.
 - **The ground stands out from the scenery** ("hình nền lẫn với địa hình", 28 December): the three ranges are drawn towards one quiet colour per map
   (`haze` in themes.ts), light behind dark ground and dark behind light ground; the ground has a dark contour. Check every new map for it.
-- Weight comes second: whole art folder at most 12 MB, one map at most 1.5 MB.
+- **Detail comes from relief, not from flat planes and lines** (28 December, evening): flat tanks with black outlines were what looked childish.
+  Battle tanks are the detailed models in strict side view (`tanks.py battle`), soil, rock, ice and brick are lit height fields (`relief.py`). No drawn outlines on them.
+- The start picture is the one place where the background may be out of focus (`keyart.py`).
+- Weight comes second: sharpness and detail win.
 
 One picture, one light, one lens. Every asset and every screen has to look like it came out of the same high-budget
 mobile artillery game (think of the finish of Tank Stars, World of Tanks Blitz menus, Brawl/Clash loading art), with our own

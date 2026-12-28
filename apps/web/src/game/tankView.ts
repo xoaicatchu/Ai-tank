@@ -10,9 +10,9 @@ import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
 const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
 
 /** The models are drawn a little larger than their hit box so they read well, and larger again on an upright phone. */
-const GROW = 1.16; export const GROW_TALL = 1.6;
+const GROW = 1.16; export const GROW_TALL = 1.8;
 /** Barrel length in the picture, in world pixels before growing, so the flash sits on the muzzle that is drawn. */
-const BARREL: Record<TankState['type'], number> = { RANGER: 40, TITAN: 37, FALCON: 45, PHANTOM: 41, THUNDER: 41, INFERNO: 37 };
+const BARREL: Record<TankState['type'], number> = { RANGER: 44, TITAN: 38, FALCON: 49, PHANTOM: 41, THUNDER: 43, INFERNO: 42 };
 
 /** The pictures hold 5 pixels per world pixel for close views. Seen from afar the graphics card would skip some of them, so there
  *  are copies in steps of the square root of 2, made when first needed. Every second one is an exact 2:1 average. */
@@ -129,7 +129,7 @@ export class TankView {
     const show = this.alive && this.vis > 0.15;
     this.plate.clear(); this.label.setVisible(show);
     if (!show) return;
-    const u = (dpr / zoom) * Phaser.Math.Clamp((zoom / dpr) * 1.3, 0.72, 1), by = this.y - 6 - 47 * g - 13 * u; // smaller when the view is wide, or a row of tanks hides behind its own bars
+    const u = (dpr / zoom) * Phaser.Math.Clamp((zoom / dpr) * 1.3, 0.72, 1), by = this.y - 6 - 58 * g - 10 * u; // smaller when the view is wide, or a row of tanks hides behind its own bars
     this.label.setPosition(this.x + 5 * u, by - 3 * u).setScale(0.26 * u).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffc4c8' : '#ffffff');
     // the dial says it all while aiming; the bar would only stand in its way
     if (!this.aiming) drawPlate(this.plate, this.x, by, u, { hp: this.hp / this.maxHp, shown: this.shownHp / this.maxHp, step: HP_NOTCH / this.maxHp, shield: this.shield / 350, team: this.s.team, bob: current ? Math.sin(time * 6) : null });

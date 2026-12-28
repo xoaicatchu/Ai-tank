@@ -75,6 +75,10 @@ Từ đó tới nay đã đổi cân bằng sát thương, gió, đường đạ
 
 Một trận PvP kết thúc sau đúng 1 phát. Pháo hạng nặng ném xe ngang gần 280 px, xe đứng gần bờ trượt xuống nước dù còn 834 máu. Đã sửa: giảm lực hất hai loại đạn (260 xuống 175, 200 xuống 165), dời điểm xuất phát vào trong. Test `fair openings` giữ lỗi này không quay lại: xe nhẹ nhất trúng Pháo hạng nặng ở điểm xuất phát phải sống, trên cả 6 bản đồ.
 
+## Lần chạy sau khi thay xe, mặt đất và tranh menu (2026-12-28)
+
+vitest 121/121, Playwright 12/12 trên bản vừa build. Xem bằng mắt 6 bản đồ ở 393x852, độ nét 3, và hai trận với máy (dọc, ngang). Chưa thử trên iPhone thật.
+
 ## Chưa kiểm chứng
 
 - Chưa chơi trên điện thoại thật, Safari iOS hay máy có GPU. Màn hình điện thoại chỉ là giả lập kích thước trong Chromium.

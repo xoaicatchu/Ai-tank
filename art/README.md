@@ -11,7 +11,7 @@ python -m venv .venv && .venv/bin/pip install bpy numpy pillow
 P=.venv/bin/python; R=/tmp/raw; D=apps/web/src/art; mkdir -p $R
 
 # xe: từng lớp cho trận đấu và ảnh lớn cho menu
-$P art/tanks.py $R/tanks hero && $P art/pack_tanks.py $R/tanks $D && $P art/tank_paint.py $R/battle $D
+$P art/tanks.py $R/tanks hero && $P art/tanks.py $R/tanks battle && $P art/pack_tanks.py $R/tanks $D     # tank_paint.py (xe phẳng cũ) không dùng nữa
 
 # đạn, thùng tiếp tế, biểu tượng (shell_icons.py và shell_fx.py là phần của shells.py)
 for g in shells gear icons; do $P art/shells.py $R/shells $g; done; $P art/pack_shells.py $R/shells $D
@@ -20,10 +20,12 @@ for g in shells gear icons; do $P art/shells.py $R/shells $g; done; $P art/pack_
 $P art/vfx.py $R/vfx boom,smoke,dirt,flame,mush,muzzle,stills,bits && $P art/pack_vfx.py $R/vfx $D
 
 # đất, đá, tường và dải phủ bề mặt
-$P art/ground.py $R/ground tiles GREEN_soil,GREEN_rock,DESERT_soil,DESERT_rock,FROZEN_soil,FROZEN_rock,VOLCANO_soil,VOLCANO_rock,CITY_soil,CITY_rock,MOON_soil,MOON_rock,ice
-$P art/ground.py $R/ground walls house,span,stone     # stone thành tile-brick
+$P art/relief.py $R/ground     # đất, đá, băng, gạch cầu có gồ ghề (khoảng 40 giây mỗi hình)
+$P art/ground.py $R/ground walls house,span
 $P art/ground.py $R/ground caps GREEN_VALLEY,DESERT_WAR,FROZEN_MOUNTAIN,VOLCANO_ISLAND,DESTROYED_CITY,MOON_BASE
 $P art/pack_07.py $R/ground $D
+# tranh menu: BACK chứa wide.webp và tall.webp, là key-home*.webp của commit 102178b; cần thêm opencv-python-headless
+$P art/keyart.py $BACK $R/ground $D
 
 # cây, đồ vật, chất lỏng, mây
 $P art/props.py $R/props all && $P art/props.py $R/props liquid && $P art/clouds.py $R/props && $P art/pack_08.py $R/props $D

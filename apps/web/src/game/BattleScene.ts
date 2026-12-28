@@ -567,9 +567,9 @@ export class BattleScene extends Phaser.Scene {
     const px = this.gaugePx, say: { s: string; x: number; y: number; big: boolean; color: string }[] = [];
     if (foe) {
       const side = Math.sign(foe.x - t.x) || 1, len = Math.abs(foe.x - t.x), far = Math.max(len, ...[land, ...marks].map((m) => (m ? (m.x - t.x) * side : 0))), y = Math.max(t.y, foe.y) + 26 * u, X = (d: number) => t.x + side * d;
-      for (const [w, c] of [[5, 0x05080d], [2, 0xffffff]] as const) {
-        g.lineStyle(w * u, c, 1).lineBetween(X(0), y, X(Math.min(far, len + DISTANCE_UNIT * 6)), y);
-        for (let n = 0; n * DISTANCE_UNIT <= Math.min(far, len + DISTANCE_UNIT * 6); n++) { const h = (n % 5 ? 4 : 9) * u, e = w > 2 ? 1.5 * u : 0; g.lineBetween(X(n * DISTANCE_UNIT), y - h - e, X(n * DISTANCE_UNIT), y + e); }
+      for (const [w, c] of [[3.4, 0x05080d], [1.2, 0xffffff]] as const) {
+        g.lineStyle(w * u, c, w > 2 ? 0.55 : 0.9).lineBetween(X(0), y, X(Math.min(far, len + DISTANCE_UNIT * 6)), y);
+        for (let n = 0; n * DISTANCE_UNIT <= Math.min(far, len + DISTANCE_UNIT * 6); n++) { const h = (n % 5 ? 3 : 8) * u, e = w > 2 ? 1.1 * u : 0; g.lineBetween(X(n * DISTANCE_UNIT), y - h - e, X(n * DISTANCE_UNIT), y + e); }
       }
       for (let n = 5; n * DISTANCE_UNIT < len + 1; n += 5) say.push({ s: `${n}`, x: X(n * DISTANCE_UNIT), y: y + 11 * u, big: false, color: '#ffffff' });
       const flag = (x: number, c: number, k: number) => { g.fillStyle(0x05080d).fillTriangle(x, y - 2.5 * u, x - (k + 2.6) * u, y - (k * 1.6 + 3.6) * u, x + (k + 2.6) * u, y - (k * 1.6 + 3.6) * u); g.fillStyle(c).fillTriangle(x, y - 4 * u, x - k * u, y - (k * 1.6 + 2) * u, x + k * u, y - (k * 1.6 + 2) * u); };
