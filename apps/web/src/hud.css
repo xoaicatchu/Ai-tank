@@ -195,3 +195,6 @@
   .minimap { display: none; }
   .hud { --fire: 88px; --sup: 46px; --g: 6px; } .hud-bc { gap: 3px; } .hud-bc.dock { bottom: calc(var(--g) + var(--sb) + var(--fire) + var(--sups) + 34px); } .shell-btn { height: 48px; } .force-hit { height: 32px; } .force { padding: 2px 6px 4px 9px; } .fire { width: 88px; height: 88px; font-size: 28px; } .aim .cap { height: 44px; width: 46px; } .pad { width: 54px; height: 52px; } .sup .pic { width: 40px; height: 40px; }
 }
+/* the same phones on their side: two rows of support buttons and slimmer mates, or they would reach the settings button */
+@media (orientation: landscape) and (max-height: 385px) { .support, .support.many { grid-template-rows: repeat(2, 44px); }
+  .mates { width: min(140px, calc((100vw - 250px - var(--sl) - var(--sr)) / 2 - 106px)); } .mate { grid-template-columns: 1fr; padding-bottom: 2px; line-height: 12px; } .mate-bar { height: 4px; } }
