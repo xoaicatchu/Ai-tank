@@ -6,7 +6,7 @@ import numpy as np, time
 from pack_05 import ss, SIZE
 from scene_desert import W, n3, raw_mesh, put, field, grid, at, boulder, shoot
 
-CONC, PANEL, GLASS, STEEL, DARK, FIRE, BRICK, REBAR = range(8)
+CONC, PANEL, GLASS, STEEL, DARK, FIRE, BRICK, REBAR, SOIL = range(9)
 
 
 class Soup:
@@ -32,7 +32,7 @@ def tower(sp, w, d, floors, fh=.8, bay=.8, style='glass', cut=(.0, 0, 0), bites=
         for a, b, c, R_ in bites: q = max(q, R_ - math.sqrt((x - a) ** 2 + (y - b) ** 2 + ((z - c) * .8) ** 2) + j * 4 + k * 2.2)
         return q
     q = np.array([[[hurt((i + .5) * bx - w / 2, (j + .5) * by - d / 2, k * fh) for j in range(ny)] for i in range(nx)] for k in range(floors + 1)]); alive = lambda k, i, j: 0 <= i < nx and 0 <= j < ny and 0 <= k <= floors and q[k, i, j] < 0
-    hot = lambda i, j, k: float(n3(i * 1.0, j * 1.0, k * 1.3, .22, 0, seed + 8)); burn = lambda i, j, k: fire > 0 and hot(i, j, k) > .74 - fire * .9 and r.random() < .75  # fires spread to neighbours, they do not dot the wall
+    hot = lambda i, j, k: float(n3(i * 1.0, j * 1.0, k * 1.3, .22, 0, seed + 8)); burn = lambda i, j, k: fire > 0 and hot(i, j, k) > .79 - fire * .75 and r.random() < .6  # fires spread to neighbours, they do not dot the wall
     fx = lambda i: x0 + (i + .5) * bx - w / 2; fy = lambda j: y0 + (j + .5) * by - d / 2
     for k in range(floors + 1):
         z = z0 + k * fh
@@ -113,7 +113,7 @@ def rubble(sp, H, x, y, n, where, size=.6, rng=None):
         if c >= n: break
         a, b = r.uniform(-W / 2, W / 2), r.uniform(y[0], y[-1])
         if r.random() > where(a, b): continue
-        c += 1; s_ = size * (.25 + r.random() ** 3 * 2.2); z = at(H, x, y, a, b); M = Matrix.Rotation(r.uniform(0, 6.3), 3, 'Z') @ Matrix.Rotation(r.gauss(0, .5), 3, 'X') @ Matrix.Rotation(r.gauss(0, .4), 3, 'Y'); k = r.choices((CONC, PANEL, BRICK, STEEL), (6, 1, 2, .6))[0]
+        c += 1; s_ = size * (.25 + r.random() ** 3 * 2.2); z = at(H, x, y, a, b); M = Matrix.Rotation(r.uniform(0, 6.3), 3, 'Z') @ Matrix.Rotation(r.gauss(0, .5), 3, 'X') @ Matrix.Rotation(r.gauss(0, .4), 3, 'Y'); k = r.choices((CONC, PANEL, BRICK, STEEL), (6, 1, .9, .8))[0]
         for q in ((-W, 0, W) if abs(a) > W / 2 - 4 else (0,)): sp.add(a + q, b, z + s_ * .1, s_ * r.uniform(.7, 1.9), s_ * r.uniform(.5, 1.2), s_ * (.22 if r.random() < .6 else .6), k, M, soot=r.uniform(0, .5))
         if r.random() < .25: p = Vector((a, b, z)); e = p + Vector((r.gauss(0, 1), r.gauss(0, .5), r.uniform(.4, 1.6))) * s_ * 1.6; sp.beam(p, e, .05, REBAR); sp.beam(e, e + Vector((r.gauss(0, .5), 0, r.gauss(.1, .4))) * s_, .05, REBAR)
 
@@ -124,20 +124,20 @@ def highway(sp, x, y, z, spans, L=9., yaw=0.):
     for i, k in enumerate(spans):
         X = lambda u: (x + (i * L + u) * c, y + (i * L + u) * s_); p = X(0); near = i == 0 or spans[i - 1] in '.' or k == '.'
         if not (i and spans[i - 1] == '.' and k == '.'):
-            sp.add(p[0], p[1], z / 2 - .8 - 4, 1.15, 1.5, z - 1.6 + 8, CONC); a = (p[0], p[1], z - 1.25); sp.add(*a, 1.35, 5.4, .75, CONC); sp.add(a[0], a[1], z - 1.75, 1.25, 3.4, .5, CONC)
+            sp.add(p[0], p[1], z / 2 - .8 - 4, 1.15, 1.5, z - 1.6 + 8, CONC, soot=.3, tone=.1); [sp.add(p[0] + u, p[1] - .8, z / 2 - 4.8, .12, .14, z + 6.4, CONC, soot=.5, tone=0.) for u in (-.4, .4)]; a = (p[0], p[1], z - 1.25); sp.add(*a, 1.35, 5.4, .75, CONC, soot=.3, tone=.1); sp.add(a[0], a[1], z - 1.75, 1.25, 3.4, .5, CONC, soot=.3, tone=.1)
             if k == '.' or (i and spans[i - 1] == '.'): [sp.beam((a[0] + r.uniform(-.4, .4), a[1] + u, z - .9), (a[0] + r.uniform(-1, 1), a[1] + u * 1.1, z + r.uniform(-.1, .8)), .05, REBAR) for u in np.linspace(-2, 2, 9)]
         if k == '.': continue
         dz = {'=': (0, 0), '\\': (0, -z * .72), '/': (-z * .72, 0)}[k]; n = 9; torn = [(0 if i == 0 or spans[i - 1] != '=' or dz[0] else 9), (0 if i == len(spans) - 1 or spans[i + 1] != '=' or dz[1] else 9)]
-        P = lambda u, v, h: Vector((X(u * L)[0] - s_ * v, X(u * L)[1] + c * v, z + dz[0] * (1 - u) + dz[1] * u + h)); d = (P(1, 0, 0) - P(0, 0, 0)).normalized(); M = Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(-math.asin(d.z), 3, 'Y')
+        P = lambda u, v, h: Vector((X(u * L)[0] - s_ * v, X(u * L)[1] + c * v, z + dz[0] * (1 - u) + dz[1] * u + h)); d = P(1, 0, 0) - P(0, 0, 0); G = d.length; d.normalize(); M = Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(-math.asin(d.z), 3, 'Y')
         for j in range(n):
             for v in range(6):
                 u = (j + .5) / n; e = min(j + torn[0], n - 1 - j + torn[1])
                 if e < 1.6 and r.random() < .5 - .28 * e: [sp.beam(P(u, (v - 2.5) * .95 + w_, 0), P(u, (v - 2.5) * .95 + w_, 0) + Vector((r.uniform(-.8, .8), 0, r.uniform(-.8, .3))), .05, REBAR) for w_ in (-.3, 0, .3)]; continue
-                sp.add(*P(u, (v - 2.5) * .95, -.2), L / n * 1.01, .96, .30, CONC if v in (0, 5) else DARK, M, soot=.25, tone=.55)
+                sp.add(*P(u, (v - 2.5) * .95, -.2), G / n * 1.01, .96, .30, CONC if v in (0, 5) else DARK, M, soot=.35, tone=.1)
             if min(j + torn[0], n - 1 - j + torn[1]) > .5:
-                [sp.add(*P((j + .5) / n, v, .22), L / n * .97, .16, .62, CONC, M, tone=.8) for v in (-2.85, 2.85) if r.random() < .93]; [sp.add(*P((j + .5) / n, v, -.72), L / n * 1.01, .35, .85, CONC, M, tone=.45) for v in (-1.8, 0, 1.8)]
+                [sp.add(*P((j + .5) / n, v, .22), G / n * .97, .16, .62, CONC, M, soot=r.uniform(.1, .5), tone=r.uniform(0, .4)) for v in (-2.85, 2.85) if r.random() < .93]; [sp.add(*P((j + .5) / n, v, -.72), G / n * 1.01, .35, .85, CONC, M, soot=.45, tone=.1) for v in (-1.8, 0, 1.8)]
         if k == '=':
-            for u in (.25, .75): a = P(u, 2.7, .3); t = r.uniform(-.06, .06) if r.random() < .7 else .45; e = a + Vector((t * 3.6, 0, 3.6)); sp.beam(a, e, .09, STEEL); sp.beam(e, e + Vector((.2, -1.4, .15)), .06, STEEL); sp.add(e.x + .25, e.y - 1.5, e.z + .12, .22, .6, .08, PANEL)
+            for u in (.25, .75): a = P(u, 2.7, .3); t = r.uniform(-.06, .06) if r.random() < .7 else .45; e = a + Vector((t * 3.6, 0, 3.6)); sp.beam(a, e, .15, STEEL); sp.beam(e, e + Vector((1.1, -.8, .25)), .11, STEEL); sp.add(e.x + 1.4, e.y - .9, e.z + .24, .75, .3, .14, PANEL)
 def car(sp, x, y, z, yaw=0., s_=1., roll=0., long=1.):
     M = Matrix.Rotation(yaw, 3, 'Z') @ Matrix.Rotation(roll, 3, 'X'); q = lambda a, b, c: Vector((x, y, z)) + M @ (Vector((a, b, c)) * s_); t = sp.r.random()
     sp.add(*q(0, 0, .42), 2.5 * s_ * long, 1.05 * s_, .38 * s_, PANEL, M, .6, t); sp.add(*q(-.1, 0, .76), 1.35 * s_ * long, .92 * s_, .36 * s_, DARK if long == 1 else PANEL, M, .6, t); sp.add(*q(-.1, 0, .96), 1.2 * s_ * long, .88 * s_, .06 * s_, PANEL, M, .6, t); [sp.add(*q(a * long, b, .2), .42 * s_, .16 * s_, .42 * s_, DARK, M) for a in (-.8, .8) for b in (-.5, .5)]
@@ -152,8 +152,8 @@ def mats():
         col = k.mix(k.math('MULTIPLY', (so, 2), k.ramp(n, (.25, .35), (.6, .95))), col, (.018, .015, .014)); b = k('ShaderNodeBsdfPrincipled', {'Base Color': (col, 2), 'Roughness': rough, 'Metallic': metal_, 'Specular IOR Level': spec, 'Normal': k('ShaderNodeBump', {'Strength': bump, 'Distance': .12, 'Height': k.math('ADD', f, k.math('MULTIPLY', n, .6))})}); finish(k, b); return m
     g, k = new_mat('glass'); P = (k('ShaderNodeNewGeometry'), 0); tn = k('ShaderNodeAttribute', attribute_name='tone'); n = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': .8, 'Detail': 5.0}); so = k('ShaderNodeAttribute', attribute_name='soot')
     col = k.mix((tn, 2), (.030, .055, .070), (.085, .12, .135)); finish(k, k('ShaderNodeBsdfPrincipled', {'Base Color': (col, 2), 'Metallic': .55, 'Specular IOR Level': .9, 'Roughness': k.math('ADD', k.math('MULTIPLY', k.ramp(n, (.35, 0.0), (.7, 1.0)), .35), k.math('ADD', k.math('MULTIPLY', (so, 2), .4), .07)), 'Normal': k('ShaderNodeBump', {'Strength': .10, 'Distance': .2, 'Height': n})}))
-    fi, k = new_mat('fire'); P = (k('ShaderNodeNewGeometry'), 0); n = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': 1.6, 'Detail': 4.0}); finish(k, k('ShaderNodeEmission', {0: k.ramp(n, (.30, (.4, .02, .0)), (.50, (1, .13, .008)), (.68, (1, .38, .05))), 1: k.math('MULTIPLY', k.ramp(n, (.30, .12), (.62, 1.0)), 5.0)}))
-    return [base('concrete', (.34, .31, .285), (.56, .51, .455), .9), base('panel', (.20, .235, .26), (.52, .49, .45), .55, .15), g, base('steel', (.10, .085, .075), (.28, .17, .10), .6, .5, .5), base('dark', (.012, .012, .014), (.035, .033, .034), .95, 0, 0, .1, dust=.15), fi, base('brick', (.27, .115, .075), (.46, .27, .18), .92), base('rebar', (.12, .055, .03), (.22, .10, .05), .8, .4, 0, dust=0)]
+    fi, k = new_mat('fire'); P = (k('ShaderNodeNewGeometry'), 0); n = k('ShaderNodeTexNoise', {'Vector': P, 'Scale': 2.4, 'Detail': 4.0}); finish(k, k('ShaderNodeEmission', {0: k.ramp(n, (.30, (.4, .02, .0)), (.50, (1, .13, .008)), (.68, (1, .38, .05))), 1: k.math('MULTIPLY', k.ramp(n, (.36, .06), (.66, 1.0)), 5.5)}))
+    return [base('concrete', (.34, .31, .285), (.56, .51, .455), .9), base('panel', (.20, .235, .26), (.52, .49, .45), .55, .15), g, base('steel', (.10, .085, .075), (.28, .17, .10), .6, .5, .5), base('dark', (.012, .012, .014), (.035, .033, .034), .95, 0, 0, .1, dust=.15), fi, base('brick', (.27, .115, .075), (.46, .27, .18), .92), base('rebar', (.12, .055, .03), (.22, .10, .05), .8, .4, 0, dust=0), base('ground', (.085, .075, .07), (.12, .105, .095), .95, 0, .3, dust=.18, bump=.8)]
 def light(sun=9.5, sky=.95, az=-58, el=22):
     """The sun has broken through under the clouds on the left; the rest of the sky is a cold grey dome."""
     s = bpy.context.scene; w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes.clear(); k = Nodes(w.node_tree); v = k('ShaderNodeSeparateXYZ', {0: (k('ShaderNodeTexCoord'), 0)}); n = k('ShaderNodeTexNoise', {'Vector': k('ShaderNodeMapping', {0: (k('ShaderNodeTexCoord'), 0), 3: (1.5, 1.5, 5)}), 'Scale': 1.3, 'Detail': 5.0})
@@ -171,8 +171,8 @@ def scene(layer):
     if layer == '0':
         r = random.Random(4); x = -56
         while x < 56:
-            h = r.uniform(9, 17) * (.62 + .5 * abs((x + 18) / 50)); w = r.uniform(3, 6); k = r.choice(('glass', 'grid', 'ribbon', 'brick')); T(int(x * 10) + 900, x, r.uniform(20, 45), r.uniform(-35, 35), w=w, d=w * r.uniform(.6, 1), floors=int(h / .62), fh=.62, bay=.62, style=k, cut=(r.choice((0, 2, 4, 7)), r.uniform(-.7, .7), 0), bites=[(r.uniform(-2, 2), -w / 2, r.uniform(.5, .9) * h, r.uniform(1, 2.2))]); x += w * r.uniform(.75, 1.5)
-        return dict(h=320, w=1920, pitch=3, cz=7.4, near=0, far=60)
+            h = r.uniform(8, 13.5) * (.62 + .5 * abs((x + 18) / 50)); w = r.uniform(3, 6); k = r.choice(('glass', 'grid', 'ribbon', 'brick')); T(int(x * 10) + 900, x, r.uniform(20, 45), r.uniform(-35, 35), w=w, d=w * r.uniform(.6, 1), floors=int(h / .62), fh=.62, bay=.62, style=k, cut=(r.choice((0, 2, 4, 7)), r.uniform(-.7, .7), 0), bites=[(r.uniform(-2, 2), -w / 2, r.uniform(.5, .9) * h, r.uniform(1, 2.2))]); x += w * r.uniform(.75, 1.5)
+        return dict(h=400, w=1920, pitch=3, cz=9.4, near=0, far=60)
     if layer == '1':
         # heights are kept low round x = -22, where the sun stands
         B = lambda sd, x, y, rz, top, s_=1.22, tilt=(0, 0), **k: T(sd, x, y, rz, s_, tilt, top - k['floors'] * k['fh'] * s_ * math.cos(R(tilt[1])), **k)  # placed by the height of the top
@@ -180,27 +180,27 @@ def scene(layer):
         B(2, 28.5, 5, 24, 32.6, tilt=(3, -17), w=7.2, d=7.2, floors=34, fh=.86, bay=.8, style='glass', cut=(2, -.5, 0), bites=[(-3.6, -3.6, 20, 3.2), (3, -3.6, 25, 2.2)], fire=.09, peel=1.5)
         B(3, 41, 18, -24, 28.5, w=7.5, d=7, floors=24, fh=.95, bay=.95, style='brick', bites=[(-3, -3.5, 19, 2.8), (3.5, -3, 21, 2.2)], fire=.10)
         B(4, -46, 9, 32, 33.5, w=8.4, d=8, floors=33, fh=.88, bay=.86, style='ribbon', cut=(5, -.6, 0), bites=[(3.8, -4, 21, 3.0)], fire=.10)
-        B(5, -35.5, 22, -36, 28.0, w=6.4, d=6.4, floors=24, fh=.92, bay=.9, style='brick', cut=(2, .5, 0), bites=[(3, -3, 17, 2.0)])
+        B(5, -35.5, 22, -36, 27.0, w=6.4, d=6.4, floors=24, fh=.92, bay=.9, style='brick', cut=(2, .5, 0), bites=[(3, -3, 17, 2.0)])
         B(6, -26, 15, 20, 23.6, w=7.5, d=6, floors=20, fh=.88, bay=.88, style='grid', cut=(4, .7, 0), bites=[(0, -3, 13, 2.2)], fire=.14)
         B(7, -13.5, 24, -27, 25.0, w=8, d=6, floors=22, fh=.88, bay=.8, style='glass', bites=[(-4, -3, 18.5, 2.8), (3, -3, 14, 2)])
         B(8, -3.5, 13, 34, 30.0, w=6.2, d=6.2, floors=27, fh=.9, bay=.8, style='ribbon', cut=(8, 1.0, 0), bites=[(-2, -3, 15, 2.6)], fire=.10)
-        B(9, 5, 30, -18, 33.5, 1.1, w=5.6, d=5.6, floors=31, fh=.86, bay=.86, style='glass', bites=[(2.4, -3, 26, 2.2)])
-        B(10, 36, 34, 32, 31.5, 1.1, w=6.4, d=6.4, floors=29, fh=.86, bay=.86, style='grid', cut=(5, -.7, 0), bites=[(-2, -3, 20, 2.6)])
-        B(12, 47.5, 30, 28, 30.5, 1.1, w=5.5, d=5.5, floors=28, fh=.88, bay=.8, style='glass', cut=(3, .8, 0))
-        sp = Soup(61); crane(sp, -20.5, 18, 0, 24.5, 11.5, 4.2, math.radians(-14)); crane(sp, 43.5, 12, 0, 25.5, 9, 4, math.radians(200), True); mast(sp, 5, 30, 32, 5, .45, bend=.9); put(sp.mesh('cranes', M), 0, 0, 0)
-        x, y, X, Y, H = ground(5, -24, 40, 5); field('g', H, x, y, M[CONC]); return dict(pitch=5, cz=17.2, near=-4, far=48)
+        B(9, 5, 30, -18, 29.6, 1.1, w=5.6, d=5.6, floors=31, fh=.86, bay=.86, style='glass', bites=[(2.4, -3, 26, 2.2)])
+        B(10, 36, 34, 32, 27.5, 1.1, w=6.4, d=6.4, floors=29, fh=.86, bay=.86, style='grid', cut=(5, -.7, 0), bites=[(-2, -3, 20, 2.6)])
+        B(12, 47.5, 30, 28, 28.5, 1.1, w=5.5, d=5.5, floors=28, fh=.88, bay=.8, style='glass', cut=(3, .8, 0))
+        sp = Soup(61); crane(sp, -20.5, 18, 0, 24.5, 11.5, 4.2, math.radians(-14)); crane(sp, 43.5, 12, 0, 25.5, 9, 4, math.radians(200), True); mast(sp, 5, 30, 29, 3.4, .45, bend=.9); put(sp.mesh('cranes', M), 0, 0, 0)
+        x, y, X, Y, H = ground(5, -24, 40, 5); field('g', H, x, y, M[SOIL]); return dict(pitch=5, cz=17.2, near=-4, far=48)
     if layer == '2':
-        x, y, X, Y, H = ground(6, -30, 30, 5, 2); H -= .5 * np.clip(-Y - 4, 0, None); field('g', H, x, y, M[CONC])
-        sp = Soup(71); highway(sp, -36, 1, 15.5, '==\\..==', 10.2, math.radians(3)); car(sp, -29, .6, 15.7, .1, 1.15); car(sp, -24, 2, 15.8, .4, 1.1); car(sp, 24, 3.6, 16.2, -.2, 1.15); car(sp, -13.6, 1.8, 12.4, .06, 1.2, .1, 1.7); rubble(sp, H, x, y, 900, lambda a, b: .5 if b < 14 else .15, .9); put(sp.mesh('road', M), 0, 0, 0)
+        x, y, X, Y, H = ground(6, -30, 30, 5, 2); H -= .5 * np.clip(-Y - 4, 0, None); field('g', H, x, y, M[SOIL])
+        sp = Soup(71); highway(sp, -36, 1, 20.6, '==\\..==', 10.2, math.radians(3)); car(sp, -29, .6, 20.8, .1, 1.15); car(sp, -24, 2, 20.8, .4, 1.1); car(sp, 24, 3.6, 20.8, -.2, 1.15); car(sp, -14.2, 1.8, 18.2, .06, 1.2, .1, 1.7); rubble(sp, H, x, y, 900, lambda a, b: .5 if b < 14 else .15, .9); put(sp.mesh('road', M), 0, 0, 0)
         T(11, -45, 9, 26, w=11, d=8, floors=13, fh=1.55, bay=1.4, style='brick', cut=(3.5, .6, 0), bites=[(4, -4, 14, 3.4)], fire=.05)
-        T(12, 1.5, 13, -24, w=9, d=8, floors=11, fh=1.55, bay=1.5, style='grid', cut=(4, -.8, 0), bites=[(-3, -4, 9, 3.2)], fire=.10)
+        T(12, 3.5, 14, -24, w=9, d=8, floors=10, fh=1.55, bay=1.5, style='grid', cut=(4, -.8, 0), bites=[(-3, -4, 9, 3.2)], fire=.10)
         T(13, 46, 7, -30, w=9, d=8, floors=15, fh=1.5, bay=1.4, style='ribbon', cut=(4, -.9, 0), bites=[(-4, -4, 16, 3.6)], fire=.05)
-        T(14, 13, 18, 20, w=8, d=7, floors=9, fh=1.55, bay=1.5, style='brick', cut=(3, .5, 0)); return dict(pitch=8, cz=9.4, near=-12, far=60)
+        return dict(pitch=8, cz=9.4, near=-12, far=60)
     if layer == '3':
-        x, y, X, Y, H = ground(8, -26, 20, 6, 1); H += 5 * np.exp(-((X + 34) / 9) ** 2 - ((Y - 3) / 6) ** 2) + 4 * np.exp(-((X - 30) / 10) ** 2 - ((Y - 2) / 6) ** 2); H -= .55 * np.clip(-Y - 3, 0, None); field('g', H, x, y, M[CONC])
+        x, y, X, Y, H = ground(8, -26, 20, 6, 1); H += 5 * np.exp(-((X + 34) / 9) ** 2 - ((Y - 3) / 6) ** 2) + 4 * np.exp(-((X - 30) / 10) ** 2 - ((Y - 2) / 6) ** 2); H -= .55 * np.clip(-Y - 3, 0, None); field('g', H, x, y, M[SOIL])
         T(21, -38, 6, 24, w=10, d=8, floors=5, fh=2.3, bay=2.2, style='grid', cut=(2.4, .9, 0), bites=[(4, -4, 5, 2.5)], fire=.08); T(22, 34, 7, -28, w=11, d=8, floors=6, fh=2.2, bay=2.0, style='brick', cut=(3, -.8, 0), bites=[(-4, -4, 7, 3)], fire=.06)
-        sp = Soup(81); rubble(sp, H, x, y, 1500, lambda a, b: .25 + .7 * math.exp(-((a + 32) / 13) ** 2) + .7 * math.exp(-((a - 30) / 13) ** 2), 1.2); [car(sp, a, b, at(H, x, y, a, b) - .2, q, 1.9, t, l) for a, b, q, t, l in ((-14, 0, .4, .1, 1), (8, 2, -.3, .15, 1), (16, -3, 2.6, -.2, 1.6))]; put(sp.mesh('r', M), 0, 0, 0); return dict(pitch=9, cz=-1.8, near=-14, far=60)
-    x, y, X, Y, H = ground(9, -26, 8, 3, 1); H += 4 * ss(18, 46, np.abs(X)) - .5 * np.clip(-Y, 0, None); field('g', H, x, y, M[CONC]); sp = Soup(91); rubble(sp, H, x, y, 420, lambda a, b: (.1 + .9 * ss(14, 40, abs(a))) * (b > -3), 2.0)
+        sp = Soup(81); rubble(sp, H, x, y, 2600, lambda a, b: .25 + .7 * math.exp(-((a + 32) / 13) ** 2) + .7 * math.exp(-((a - 30) / 13) ** 2), .75); [car(sp, a, b, at(H, x, y, a, b) - .2, q, 1.9, t, l) for a, b, q, t, l in ((-14, 0, .4, .1, 1), (8, 2, -.3, .15, 1), (16, -3, 2.6, -.2, 1.6))]; put(sp.mesh('r', M), 0, 0, 0); return dict(pitch=9, cz=-1.8, near=-14, far=60)
+    x, y, X, Y, H = ground(9, -26, 8, 3, 1); H += 4 * ss(18, 46, np.abs(X)) - .5 * np.clip(-Y, 0, None); field('g', H, x, y, M[SOIL]); sp = Soup(91); rubble(sp, H, x, y, 420, lambda a, b: (.1 + .9 * ss(14, 40, abs(a))) * (b > -3), 1.5)
     for a, l in ((-44, 7), (-38, 5), (-31, 3.5), (40, 6), (46, 8), (30, 3.5), (12, 2), (-14, 1.8)):
         for _ in range(5): p = Vector((a + sp.r.gauss(0, .7), 0, at(H, x, y, a, 0) - .5)); e = p + Vector((sp.r.gauss(0, .25), 0, 1)) * l * sp.r.uniform(.5, 1); sp.beam(p, e, .14, REBAR); sp.beam(e, e + Vector((sp.r.gauss(0, .8), 0, sp.r.uniform(-.4, .5))) * l * .35, .12, REBAR)
     put(sp.mesh('r', M), 0, 0, 0); return dict(pitch=6, cz=5.8, near=-14, far=60)

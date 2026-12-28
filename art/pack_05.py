@@ -120,7 +120,7 @@ def bank(w, h, top, seed=0., light=(-.80, -.52, -.30), warm=(.92, .66, .42), coo
     """Heaped clouds seen from the side. top(x) is their height in px above the lower edge."""
     A, B, C = tex(); v, u = np.mgrid[0:h, 0:w].astype(np.float32); y0 = h - v; D = h * .5; ld = np.array(light) / np.linalg.norm(light)
     def dens(x, y, z):
-        e = 1 - (y / np.maximum(top(x), 1)) - (z / D) ** 2 * .55; n = tri(B, x * q + seed, y * q * 1.15, z * q + 9) * .6 + tri(C, x * q * 1.5, y * q * 1.6 + seed, z * q * 1.5) * .28 + tri(A, x * q * .3, y * q * .3, z * q * .3 + seed) * .35; return np.clip(e * 1.15 + (n - .72) * 1.7, 0, 1)
+        e = 1 - (y / np.maximum(top(x), 1)) - (z / D) ** 2 * .55; n = tri(B, x * q + seed, y * q * 1.15, z * q + 9) * .6 + tri(C, x * q * 1.5, y * q * 1.6 + seed, z * q * 1.5) * .28 + tri(A, x * q * .3, y * q * .3, z * q * .3 + seed) * .35; return np.clip(e * 1.15 + (n - .72) * 1.7 - 2.5 * np.clip(-e - .10, 0, None), 0, 1)
     T = np.ones((h, w), np.float32); L = np.zeros_like(T); Am = np.zeros_like(T)
     for i in range(steps):
         z = ((i + .5) / steps * 2 - 1) * D; m = T > .02; x, y = u[m], y0[m]; d = dens(x, y, z); a = np.zeros_like(d); k = d > .004
@@ -164,13 +164,13 @@ def sky(raw, name, w=1920, h=1080):
     sh = resize(blur(acc[..., None] / 20, 2), w, h); im = im + sh * np.array((.55, .38, .18)) * (.8 if name == 'DESERT_WAR' else 1.3)
     if name == 'DESTROYED_CITY':  # smoke columns behind the skyline, bent by the same wind
         for x, y, k, sd, wide in smoke:
-            pw, ph = 900, 620; pl = plume(pw // 2, ph // 2, lambda t: 80 + 190 * t ** 1.4, lambda t: (22 + wide * t ** .85) / 2, seed=sd, warm=(.80, .50, .31), cool=(.24, .24, .27), glow=.9, dense=2.6, scale=.17); pl = resize(np.concatenate([pl[..., :3] * pl[..., 3:], pl[..., 3:]], -1), pw, ph) * (k * ss(0, .28, np.linspace(0, 1, ph))[:, None] * ss(1, .8, np.linspace(0, 1, pw))[None])[..., None]
+            pw, ph = 900, 620; pl = plume(pw // 2, ph // 2, lambda t: 80 + 190 * t ** 1.4, lambda t: (22 + wide * t ** .85) / 2, seed=sd, warm=(.50, .31, .20), cool=(.155, .155, .18), glow=.9, dense=2.9, scale=.17); pl = resize(np.concatenate([pl[..., :3] * pl[..., 3:], pl[..., 3:]], -1), pw, ph) * (k * ss(0, .28, np.linspace(0, 1, ph))[:, None] * ss(1, .8, np.linspace(0, 1, pw))[None])[..., None]
             x0 = x - 160; q = max(0, -x0); n = min(pw, w - x0) - q; y0 = y - ph; o0 = max(0, -y0); b = im[y0 + o0:y, x0 + q:x0 + q + n]; f = pl[o0:, q:q + n]; im[y0 + o0:y, x0 + q:x0 + q + n] = b * (1 - f[..., 3:]) + f[..., :3]
     p = f'{raw}/{name}-0.png'
     if os.path.exists(p):
         r = load(p); r = haze(np.concatenate([grade(r[..., :3], name), r[..., 3:]], -1), name, 0, np.load(p[:-4] + '.npy').astype(np.float32)); r = resize(r, w, round(r.shape[0] * w / r.shape[1])); y = int(h * .665) - r.shape[0]; full = np.zeros((h, w, 4), np.float32); full[y:y + r.shape[0]] = r; full[y + r.shape[0]:] = np.append(np.array(M['haze'][0]), 1); im = over(im, full); k = ss(.545, .625, v)[..., None] * .9; im = im * (1 - k) + np.array(M['haze'][0]) * k
         if name == 'DESERT_WAR':  # a dust column behind the far mesas, leaning with the wind
-            pw, ph = 820, 400; pl = plume(pw, ph, lambda t: 170 + 210 * t ** 1.5, lambda t: 44 + 100 * t ** .8, seed=4., warm=(.62, .44, .24), cool=(.56, .45, .32), dense=1.5, scale=.10); pl[..., 3] *= .70 * ss(0, .40, np.linspace(0, 1, ph))[:, None] * ss(1.02, .72, np.linspace(0, 1, pw))[None]; x0 = int(w * .50); y0 = int(h * .575) - ph; back = im[y0:y0 + ph, x0:x0 + pw]; m = 1 - full[y0:y0 + ph, x0:x0 + pw, 3:]; im[y0:y0 + ph, x0:x0 + pw] = back * (1 - m) + over(back, pl) * m
+            pw, ph = 820, 400; pl = plume(pw, ph, lambda t: 170 + 210 * t ** 1.5, lambda t: 44 + 100 * t ** .8, seed=4., warm=(.80, .56, .30), cool=(.60, .47, .32), dense=1.5, scale=.10); pl[..., 3] *= .70 * ss(0, .40, np.linspace(0, 1, ph))[:, None] * ss(1.02, .72, np.linspace(0, 1, pw))[None]; x0 = int(w * .50); y0 = int(h * .575) - ph; back = im[y0:y0 + ph, x0:x0 + pw]; m = 1 - full[y0:y0 + ph, x0:x0 + pw, 3:]; im[y0:y0 + ph, x0:x0 + pw] = back * (1 - m) + over(back, pl) * m
         im = im + np.exp(-d / .20)[..., None] * np.array((.30, .18, .06)) * full[..., 3:]
     im = tone(im); save(im, f'{raw}/sky-{name}.png')
 
@@ -193,7 +193,7 @@ def haze(im, name, layer, depth=None):
 def finish(raw, name, layer):
     """Haze, a little grading and an alpha edge without a halo."""
     p = f'{raw}/{name}-{layer}'; im = load(p + '.png'); im = np.concatenate([grade(im[..., :3], name), im[..., 3:]], -1); d = np.load(p + '.npy').astype(np.float32); rgb = im[..., :3]
-    if layer == 'fore': im = np.concatenate([rgb * (.36, .32, .36), im[..., 3:]], -1); pm = np.concatenate([im[..., :3] * im[..., 3:], im[..., 3:]], -1); pm = blur(pm, 3.2, True); return np.concatenate([pm[..., :3] / np.maximum(pm[..., 3:], 1e-3), pm[..., 3:]], -1)
+    if layer == 'fore': im = np.concatenate([rgb * ((.36, .32, .36) if name == 'DESERT_WAR' else (.26, .29, .34)), im[..., 3:]], -1); pm = np.concatenate([im[..., :3] * im[..., 3:], im[..., 3:]], -1); pm = blur(pm, 3.2, True); return np.concatenate([pm[..., :3] / np.maximum(pm[..., 3:], 1e-3), pm[..., 3:]], -1)
     if name == 'DESTROYED_CITY':  # flames glow into the air around them
         g = np.clip(rgb[..., :1] - rgb[..., 2:] * 1.15 - .52, 0, 1) * np.clip(rgb[..., :1] - .8, 0, 1) * 9 * im[..., 3:]; k = im.shape[1] / 2048; g = blur(g, 5 * k, True) * .7 + blur(g, 22 * k, True) * .9; im[..., :3] = im[..., :3] + g * np.array((1., .36, .08))
     return haze(im, name, layer, d)
