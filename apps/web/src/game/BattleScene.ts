@@ -391,20 +391,20 @@ export class BattleScene extends Phaser.Scene {
     this.winAt = 0; const d = this.dpr(); if (this.fitDpr) this.zoom *= d / this.fitDpr; this.fitDpr = d; // zoom counts canvas pixels, which change size when the quality steps down
     this.cameras.main.setSize(this.scale.width, this.scale.height); }
   private small() { return !this.tall() && window.innerHeight <= 520; }
-  private winAt = 0; private winCss: { t: number; b: number; solid: Solid[] } = { t: 110, b: 500, solid: [] };
+  private winAt = 0; private winCss: { t: number; b: number; solid: Solid[]; side: number } = { t: 110, b: 500, solid: [], side: 0 };
   /** An upright screen: the battlefield is the window between the plates at the top and the controls at the bottom. In CSS px, read from the page now and then. */
   private win() {
     const now = performance.now();
     if (now > this.winAt) {
       this.winAt = now + 500; const q = (s: string) => document.querySelector<HTMLElement>(s), a = q('.hud-tc'), b = q('.hud-bc'), H = window.innerHeight, solid: Solid[] = [];
       if (b?.classList.contains('thumbs')) {
-        const c = document.querySelectorAll('.side,.minimap,.cap.back,.clock,.whose,.mate,.caps .cap,.lab,.stick,.thumbs .fire,.loaded,.sup,.thumbs .force');
+        const c = document.querySelectorAll('.side,.minimap,.cap.back,.clock,.whose,.mate,.caps .cap,.lab,.stick,.thumbs .fire,.loaded,.sup,.thumbs .sup-skill > b,.thumbs .sup-fly > b,.thumbs .force');
         // where they rest: while the rival plays the controls stand below the screen
         const gone = b.getBoundingClientRect().top - b.offsetTop;
         for (const e of c) { const r = e.getBoundingClientRect(), k = b.contains(e) ? gone : 0; if (r.width) solid.push({ l: r.left, t: r.top - k, r: r.right, b: r.bottom - k, up: (r.top + r.bottom) / 2 - k < H * 0.4 }); }
       }
       const low = solid.filter((s) => !s.up).map((s) => s.t);
-      this.winCss = { t: a ? a.offsetTop + a.offsetHeight : 110, b: low.length ? Math.min(...low) - 4 : b ? b.offsetTop + 6 : H * 0.62, solid };
+      this.winCss = { t: a ? a.offsetTop + a.offsetHeight : 110, b: low.length ? Math.min(...low) - 4 : b ? b.offsetTop + 6 : H * 0.62, solid, side: b ? Math.max(0, (b.querySelector<HTMLElement>('.stick')?.offsetLeft ?? 12) - 12) : 0 };
     }
     return this.winCss;
   }
@@ -419,7 +419,7 @@ export class BattleScene extends Phaser.Scene {
   showLast = () => { const l = this.lastImpact, h = useHud.getState(); if (l) { this.mode = 'free'; this.point = { x: l.x, y: l.y - 40, until: Infinity }; this.fx.mark(l.x, l.y, 0xffc53d); useHud.setState({ free: true }); } if (h.last) useApp.getState().say(`${tr('lastShot')}: ${h.last.angle.toFixed(1)}°, ${h.last.power.toFixed(1)}%`); };
   private camera(dt: number) {
     const cam = this.cameras.main, h = useHud.getState(), base = this.baseZoom(), H = this.scale.height;
-    let x = this.cx, y = this.cy, z = base * this.userZoom, speed = 3.6;
+    let x = this.cx, y = this.cy, z = base * this.userZoom, speed = 3.6; this.loose = 120;
     const flying = this.shells.filter((s) => !s.drill);
     // until the next turn starts the picture stays where the shell came down, instead of dashing home and out again
     if (this.mode === 'point' && this.point.until <= this.clock) this.mode = h.phase === 'resolving' ? 'shell' : 'tank';
@@ -442,7 +442,7 @@ export class BattleScene extends Phaser.Scene {
     this.zoom += (z - this.zoom) * (1 - Math.exp(-dt * 3));
     if (!hold) this.cx += (x - this.cx) * e; if (!hold) this.cy += (y - lift / this.zoom - this.cy) * e;
     const hh = H / this.zoom / 2;
-    this.cx = this.clampX(this.cx, this.zoom);
+    this.past = Math.max(this.loose, this.past + (this.loose - this.past) * e); this.cx = this.clampX(this.cx, this.zoom, this.past);
     this.cy = Math.min(this.cy, this.terrain.height + (tall ? H - this.win().b * this.dpr() + 60 : panel * 1.5) / this.zoom - hh);
     this.shakeP *= Math.exp(-dt * 5.5);
     const s = (this.shakeP * this.dpr()) / this.zoom, w = this.fx.sway();
@@ -466,17 +466,28 @@ export class BattleScene extends Phaser.Scene {
   /** Thumb controls: the last word on the height of the picture. The tank with its tracks, however it leans, stays above every button in its
    *  own column, and the dial below the plates. The bottom wins: a tank behind a button cannot be aimed with. */
   private clear(t: TankView, x: number, y: number, z: number, dial: boolean): [number, number, number] {
-    const { solid } = this.win(), d = this.dpr(), W = this.scale.width, H = this.scale.height; if (!solid.length) return [x, y, z];
-    x = this.clampX(x, z); const cx = (wx: number) => ((wx - x) * z + W / 2) / d, u = d / z, r = dial ? 66 * Math.max(1, u * 0.8) + 48 * u : 0, lean = Math.abs(Math.sin(t.tilt)) * 32, m = t.muzzle();
-    const hit = (s: Solid, a: number, b: number) => s.l < Math.max(a, b) && s.r > Math.min(a, b), body = [cx(t.x - 36) - 6, cx(t.x + 36) + 6], arc = dial ? [cx(m.px) - 14, cx(m.px + t.dir * r)] : body;
-    let lo = -Infinity, hi = Infinity;
-    for (const s of solid) {
-      if (s.up) { if (hit(s, arc[0], arc[1])) hi = Math.min(hi, (dial ? m.py - r : t.y - 78) - ((s.b + 4) * d - H / 2) / z); }
-      else { const at = ((s.t - 8) * d - H / 2) / z; if (hit(s, body[0], body[1])) lo = Math.max(lo, t.y + 5 + lean - at); if (dial && hit(s, arc[0], arc[1])) lo = Math.max(lo, m.py + 14 * u - at); }
-    }
-    return [x, Math.max(lo, Math.min(hi, y)), z];
+    const { solid, side } = this.win(), d = this.dpr(), W = this.scale.width, H = this.scale.height; if (!solid.length) return [x, y, z];
+    const u = d / z, R = dial ? this.dialR(u) + 48 * u : 0, lean = Math.abs(Math.sin(t.tilt)) * 32, m = t.muzzle(), x0 = this.clampX(x, z), first = Math.sign(t.x - x0) || 1, l = side;
+    const hit = (s: Solid, a: number, b: number) => s.l < Math.max(a, b) && s.r > Math.min(a, b);
+    const look = (x: number) => {
+      const cx = (wx: number) => ((wx - x) * z + W / 2) / d, body = [cx(t.x - 36) - 6, cx(t.x + 36) + 6], arc = dial ? [cx(m.px) - 14, cx(m.px + t.dir * R)] : body; let lo = -Infinity, hi = Infinity;
+      for (const s of solid) {
+        if (s.up) { if (hit(s, arc[0], arc[1])) hi = Math.min(hi, (dial ? m.py - R : t.y - 78) - ((s.b + 4) * d - H / 2) / z); }
+        else { const at = ((s.t - 8) * d - H / 2) / z; if (hit(s, body[0], body[1])) lo = Math.max(lo, t.y + 5 + lean - at); if (dial && hit(s, arc[0], arc[1])) lo = Math.max(lo, m.py + 14 * u - at); }
+      }
+      const out = Math.max(0, l + 4 - Math.min(...body, ...arc), Math.max(...body, ...arc) - (W / d - l - 4));
+      return { x, lo, hi, bad: Math.max(0, lo - hi) * (z / d) + out };
+    };
+    // no room between the buttons and the plates, or the dial runs off the screen: step the picture sideways, as little as will do, even past the end of the world
+    let best = look(x0); for (let k = 12; k <= 264 && best.bad > 0.5; k += 12) for (const way of [first, -first]) { const q = look(x0 + way * k * u); if (q.bad < best.bad - 0.5) best = q; if (best.bad <= 0.5) break; }
+    this.loose = Math.max(120, Math.abs(best.x - x0) + 120);
+    return [best.x, Math.max(best.lo, Math.min(best.hi, y)), z];
   }
-  private clampX(x: number, z: number) { const hw = this.scale.width / z / 2; return hw * 2 > this.terrain.width + 240 ? this.terrain.width / 2 : clamp(x, hw - 120, this.terrain.width - hw + 120); }
+  /** the dial in world px; smaller where the picture is low */
+  private dialR(u: number) { return this.small() ? Math.max(48, 42 * u) : 66 * Math.max(1, u * 0.8); }
+  /** how far the picture may look past the end of the world */
+  private loose = 120; private past = 120;
+  private clampX(x: number, z: number, past = 120) { const hw = this.scale.width / z / 2; return hw * 2 > this.terrain.width + past * 2 ? this.terrain.width / 2 : clamp(x, hw - past, this.terrain.width - hw + past); }
   /** the nearest opponent in sight */
   private rival(t: TankView) {
     const team = this.state.get(t.s.id)!.team; let foe: TankView | null = null;
@@ -520,7 +531,7 @@ export class BattleScene extends Phaser.Scene {
     const g = this.gauge, h = useHud.getState(), t = this.me; g.clear();
     for (const v of this.tanks.values()) v.aiming = v === t && !t.motion;
     if (!t || t.motion) { for (const l of this.gaugeText) l.setVisible(false); return; }
-    const u = this.dpr() / this.zoom, r0 = 66 * Math.max(1, u * 0.8), m = t.muzzle(), pt = (a: number, r: number) => ({ x: m.px + t.dir * Math.cos(rad(a)) * r, y: m.py - Math.sin(rad(a)) * r });
+    const u = this.dpr() / this.zoom, r0 = this.dialR(u), m = t.muzzle(), pt = (a: number, r: number) => ({ x: m.px + t.dir * Math.cos(rad(a)) * r, y: m.py - Math.sin(rad(a)) * r });
     const clear = r0 + 52 * u - 45; // the first beads start outside the dial and its figure
     drawDial(g, pt, u, r0, h.angle, h.last?.angle ?? null, h.flying);
     // letters are drawn at the size they are shown, one texture pixel to one screen pixel
