@@ -13,23 +13,23 @@ export function drawDial(g: G, pt: (a: number, r: number) => P, u: number, r: nu
   const hot = blue ? 0x4cc6ff : 0xffb52e;
   // filled ring pieces instead of thick strokes: translucent strokes show their joints
   const ring = (a0: number, a1: number, r0: number, r1: number, c: number, al: number) => { const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / 3)), p: P[] = []; for (let i = 0; i <= n; i++) p.push(pt(a0 + ((a1 - a0) * i) / n, r1)); for (let i = n; i >= 0; i--) p.push(pt(a0 + ((a1 - a0) * i) / n, r0)); g.fillStyle(c, al).fillPoints(p as Phaser.Math.Vector2[], true); };
-  ring(-3, 93, r - 1 * u, r + 15 * u, 0x070c14, 0.62);
-  ring(-3, 93, r + 14 * u, r + 15.2 * u, 0xdfeaff, 0.75); ring(-3, 93, r - 1 * u, r, 0xdfeaff, 0.28);
-  if (angle > 0.5) { ring(0, angle, r * 0.42, r - 2 * u, hot, 0.1); ring(0, angle, r, r + 3 * u, hot, 0.95); }
-  for (let a = 0; a <= 90; a += 5) { const big = a % 30 === 0, mid = a % 15 === 0, p = pt(a, r + 14 * u), q = pt(a, r + (big ? 5 : mid ? 7.5 : 10) * u); g.lineStyle((mid ? 1.7 : 1) * u, mid ? 0xffffff : 0x9fb3cf, mid ? 0.95 : 0.8).lineBetween(p.x, p.y, q.x, q.y); }
-  if (last !== null) { const a = pt(last, r + 1 * u), b = pt(last - 3.2, r + 14 * u), c = pt(last + 3.2, r + 14 * u); g.fillStyle(0x7ff0ff, 0.95).fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y); }
-  // needle: a long blade with a dark edge, and a pointer that rides on the scale
-  const blade = (w: number, r0: number, r1: number, c: number, al: number) => { const e = pt(angle, r1), k = (w / r0) * 57.3, a = pt(angle - k, r0), b = pt(angle + k, r0); g.fillStyle(c, al).fillTriangle(a.x, a.y, b.x, b.y, e.x, e.y); };
-  blade(3.4 * u, r * 0.5, r + 5 * u, 0x070c14, 0.7); blade(2 * u, r * 0.52, r + 2 * u, hot, 1);
+  // a thin line with ticks, no plate behind it: the battlefield stays in sight. Dark seams keep it readable on snow and sky
+  ring(-1, 91, r + 7.2 * u, r + 11.8 * u, 0x05080d, 0.8); ring(-0.5, 90.5, r + 8.6 * u, r + 10.4 * u, 0xffffff, 0.95);
+  if (angle > 0.3) { ring(0, angle, r + 5.8 * u, r + 11.8 * u, 0x05080d, 0.9); ring(0, angle, r + 7.2 * u, r + 10.6 * u, hot, 1); }
+  for (const [w, e, c, al] of [[3.6, 1.2, 0x05080d, 0.75], [1.5, 0, 0xffffff, 1]] as const) for (let a = 0; a <= 90; a += 5) { const p = pt(a, r + 8 * u), q = pt(a, r + ((a % 30 === 0 ? -2 : a % 15 === 0 ? 1 : 4) - e) * u); g.lineStyle((a % 15 ? w * 0.8 : w) * u, c, al).lineBetween(p.x, p.y, q.x, q.y); }
+  if (last !== null) { const a = pt(last, r - 1 * u), b = pt(last - 2.6, r - 9 * u), c = pt(last + 2.6, r - 9 * u); g.fillStyle(0x05080d, 0.9).fillCircle((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, 6 * u); g.fillStyle(0x7ff0ff).fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y); }
+  // needle: a thin line out of the turret and a pointer that rides on the scale
+  const bar = (w: number, r0: number, r1: number, c: number, al = 1) => { const a = pt(angle, r0), b = pt(angle, r1); g.lineStyle(w * u, c, al).lineBetween(a.x, a.y, b.x, b.y); };
+  bar(4.4, r * 0.5, r + 12.5 * u, 0x05080d, 0.85); bar(2, r * 0.51, r + 11.5 * u, 0xffffff);
   const knob = (w: number, r0: number, r1: number, c: number) => { const k = (w / r1) * 57.3, e = pt(angle, r0), a = pt(angle - k, r1), b = pt(angle + k, r1); g.fillStyle(c, 1).fillTriangle(a.x, a.y, b.x, b.y, e.x, e.y); };
-  knob(9 * u, r + 1.5 * u, r + 20.5 * u, 0x070c14); knob(6.4 * u, r + 5 * u, r + 18.8 * u, 0xffffff);
+  knob(7.4 * u, r + 5.5 * u, r + 19.5 * u, 0x05080d); knob(5 * u, r + 9 * u, r + 18 * u, hot);
 }
 /** Beads along a path [x, y, x, y ...] at an even distance, smaller and fainter towards the end. */
 export function drawPath(g: G, p: ArrayLike<number>, u: number, color: number, skip = 0) {
   let walked = 0, next = skip + 12 * u, total = 0; for (let i = 2; i < p.length; i += 2) total += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
   for (let i = 2; i < p.length && next < total; i += 2) {
     const dx = p[i] - p[i - 2], dy = p[i + 1] - p[i - 1], l = Math.hypot(dx, dy); if (!l) continue;
-    while (walked + l >= next && next < total) { const k = (next - walked) / l, x = p[i - 2] + dx * k, y = p[i - 1] + dy * k, f = 1 - next / total, r = (1.5 + f * 1.6) * u; g.fillStyle(0x050a12, 0.35 + f * 0.3).fillCircle(x, y, r + 1.3 * u); g.fillStyle(color, 0.55 + f * 0.45).fillCircle(x, y, r); next += 12 * u; }
+    while (walked + l >= next && next < total) { const k = (next - walked) / l, x = p[i - 2] + dx * k, y = p[i - 1] + dy * k, f = 1 - next / total, r = (1.5 + f * 1.6) * u; g.fillStyle(0x050a12, 0.55 + f * 0.35).fillCircle(x, y, r + 1.1 * u); g.fillStyle(color, 0.75 + f * 0.25).fillCircle(x, y, r); next += 12 * u; }
     walked += l;
   }
 }
@@ -63,6 +63,6 @@ export type Pop = 'hit' | 'critical' | 'burn' | 'gas' | 'shield' | 'heal' | 'wor
 /** top and bottom of the metal in the figure, then its edge */
 const INK: Record<Pop, [string, string, string]> = { hit: ['#ffffff', '#ffc9a8', '#3a0a06'], critical: ['#fff6c2', '#ff8a12', '#4a0d00'], burn: ['#ffe2a0', '#ff6a1c', '#3d0f00'], gas: ['#f2ffb8', '#93d322', '#1b2c02'], shield: ['#f0fcff', '#58cfff', '#04283f'], heal: ['#eafff0', '#4fdc7f', '#04301a'], word: ['#ffe9c4', '#ff9440', '#3a1000'], gold: ['#fff6c2', '#ffb01f', '#4a1c00'] };
 export function inkText(t: Phaser.GameObjects.Text, text: string, kind: Pop) {
-  const [a, b, edge] = INK[kind]; t.setText(text).setStroke(edge, 11);
+  const [a, b, edge] = INK[kind]; t.setText(text).setStroke(edge, 20);
   const f = t.context.createLinearGradient(0, t.height * 0.22, 0, t.height * 0.8); f.addColorStop(0, a); f.addColorStop(0.45, a); f.addColorStop(1, b); return t.setFill(f as unknown as string);
 }

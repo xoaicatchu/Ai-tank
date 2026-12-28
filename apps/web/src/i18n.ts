@@ -16,6 +16,7 @@ const D = {
   distance: ['Khoảng cách', 'Distance'],
   fly: ['Bay', 'Fly'], flyHint: ['Ngắm rồi bắn: xe bay tới đúng chỗ rơi. Tốn lượt bắn, hồi 2 lượt.', 'Aim and fire: the tank flies to where the shell would land. Uses the shot, 2 turns to recharge.'],
   minimap: ['Bản đồ nhỏ, bấm để xem chỗ khác', 'Mini map, tap to look around'], space: ['Cách', 'Space'],
+  holdShort: ['Giữ', 'Hold'], dragShort: ['Kéo', 'Set'], stickDrive: ['Ngang: lái xe', 'Sideways: drive'], stickGun: ['Dọc: nâng nòng', 'Up, down: gun'], stickFine: ['Đẩy nhẹ: từng 0,1°', 'Gently: 0.1° steps'],
   hold: ['Giữ để nạp', 'Hold to charge'], drag: ['Kéo rồi bắn', 'Set and fire'], flip: ['Đổi hướng', 'Turn around'], skill: ['Kỹ năng', 'Skill'], items: ['Vật phẩm', 'Items'], recenter: ['Về xe hiện tại', 'Centre on tank'], lastShot: ['Lần trước', 'Last shot'],
   pickSpot: ['Chạm vào bản đồ để chọn nơi dịch chuyển', 'Tap the map to choose where to land'], placeTarget: ['Chạm vào bản đồ để đặt mục tiêu', 'Tap the map to place the target'], place: ['Đặt mục tiêu', 'Place target'], cancel: ['Hủy', 'Cancel'], gravity: ['Trọng lực', 'Gravity'],
   resume: ['Chơi tiếp', 'Resume'], surrender: ['Bỏ trận', 'Leave match'], skip: ['Bỏ lượt', 'Skip turn'], fullscreen: ['Toàn màn hình', 'Fullscreen'],

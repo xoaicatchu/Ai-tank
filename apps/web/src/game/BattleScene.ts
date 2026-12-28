@@ -33,6 +33,8 @@ export const autoQuality = (): Exclude<Quality, 'auto'> => {
   return cores <= 2 ? 'low' : touch || cores <= 4 ? 'medium' : 'high';
 };
 interface Shell { id: number; owner: string; visual: string; path: number[]; dt: number; t: number; img: Phaser.GameObjects.Image; end: string; drill?: { x: number; y: number; dx: number; dy: number; dur: number; t: number }; main: boolean }
+/** a part of the interface in CSS px that a tank must not stand behind; `up` = it hangs at the top */
+interface Solid { l: number; t: number; r: number; b: number; up: boolean }
 type CamMode = 'tank' | 'shell' | 'point' | 'free';
 
 let active: BattleScene | null = null;
@@ -338,11 +340,11 @@ export class BattleScene extends Phaser.Scene {
 
   private popup(x: number, y: number, text: string, kind: Pop, k: number) {
     let t = this.popups.find((q) => !q.visible);
-    if (!t) { t = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: '64px', fontStyle: 'italic 800', padding: { x: 10, y: 4 } }).setOrigin(0.5).setDepth(30).setShadow(0, 5, '#000000b0', 6, true, false); this.popups.push(t); }
+    if (!t) { t = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: '116px', fontStyle: 'italic 800', padding: { x: 18, y: 8 } }).setOrigin(0.5).setDepth(30).setShadow(0, 8, '#000000b0', 6, true, false); this.popups.push(t); }
     // numbers that arrive together stand in a column instead of covering each other
     const u = this.dpr() / this.zoom, n = this.popups.filter((q) => q !== t && q.visible && q.alpha > 0.5 && Math.abs(q.getData('x') - x) < 60 * u).length, y0 = y - 48 - (40 + n * 34) * u, x0 = x + (n ? 0 : (Math.random() - 0.5) * 14 * u);
-    this.tweens.killTweensOf(t); inkText(t, text, kind).setData('x', x).setPosition(x0, y0).setVisible(true).setAlpha(1).setScale(1.1 * k * u);
-    this.tweens.add({ targets: t, scale: 0.6 * k * u, duration: 190, ease: 'Back.Out' });
+    this.tweens.killTweensOf(t); inkText(t, text, kind).setData('x', x).setPosition(x0, y0).setVisible(true).setAlpha(1).setScale(0.61 * k * u);
+    this.tweens.add({ targets: t, scale: 0.33 * k * u, duration: 190, ease: 'Back.Out' });
     this.tweens.add({ targets: t, y: y0 - 46 * u, delay: 260, duration: 1100, ease: 'Cubic.In' });
     this.tweens.add({ targets: t, alpha: 0, delay: 1000, duration: 360, onComplete: () => t!.setVisible(false) });
   }
@@ -389,15 +391,25 @@ export class BattleScene extends Phaser.Scene {
     this.winAt = 0; const d = this.dpr(); if (this.fitDpr) this.zoom *= d / this.fitDpr; this.fitDpr = d; // zoom counts canvas pixels, which change size when the quality steps down
     this.cameras.main.setSize(this.scale.width, this.scale.height); }
   private small() { return !this.tall() && window.innerHeight <= 520; }
-  private winAt = 0; private winCss = { t: 110, b: 500 };
+  private winAt = 0; private winCss: { t: number; b: number; solid: Solid[] } = { t: 110, b: 500, solid: [] };
   /** An upright screen: the battlefield is the window between the plates at the top and the controls at the bottom. In CSS px, read from the page now and then. */
   private win() {
     const now = performance.now();
-    if (now > this.winAt) { this.winAt = now + 500; const q = (s: string) => document.querySelector<HTMLElement>(s), a = q('.hud-tc'), b = q('.hud-bc'); this.winCss = { t: a ? a.offsetTop + a.offsetHeight : 110, b: b ? b.offsetTop + (b.classList.contains('thumbs') ? 70 : 6) : window.innerHeight * 0.62 }; }
+    if (now > this.winAt) {
+      this.winAt = now + 500; const q = (s: string) => document.querySelector<HTMLElement>(s), a = q('.hud-tc'), b = q('.hud-bc'), H = window.innerHeight, solid: Solid[] = [];
+      if (b?.classList.contains('thumbs')) {
+        const c = document.querySelectorAll('.side,.minimap,.cap.back,.clock,.whose,.mate,.caps .cap,.lab,.stick,.thumbs .fire,.loaded,.sup,.thumbs .force');
+        // where they rest: while the rival plays the controls stand below the screen
+        const gone = b.getBoundingClientRect().top - b.offsetTop;
+        for (const e of c) { const r = e.getBoundingClientRect(), k = b.contains(e) ? gone : 0; if (r.width) solid.push({ l: r.left, t: r.top - k, r: r.right, b: r.bottom - k, up: (r.top + r.bottom) / 2 - k < H * 0.4 }); }
+      }
+      const low = solid.filter((s) => !s.up).map((s) => s.t);
+      this.winCss = { t: a ? a.offsetTop + a.offsetHeight : 110, b: low.length ? Math.min(...low) - 4 : b ? b.offsetTop + 6 : H * 0.62, solid };
+    }
     return this.winCss;
   }
   /** Where the ground line should run in that window, in canvas px. It sinks a little while the controls are away. */
-  private line(idle = true) { const { t, b } = this.win(), h = useHud.getState(), low = idle || h.myTurn || h.charging ? b : (b + window.innerHeight) / 2; return (t + (low - t) * 0.72) * this.dpr(); }
+  private line(idle = true) { const { t, b, solid } = this.win(), h = useHud.getState(), low = idle || h.myTurn || h.charging ? b : (b + window.innerHeight) / 2; return (t + (low - t) * (solid.length ? 0.8 : 0.72)) * this.dpr(); }
   /** The scenery is composed for a landscape picture with its ground line at 58 %. */
   private stage() { return Math.min(this.scale.height, this.line() / 0.58); }
   private baseZoom() { const w = window.innerWidth, view = this.tall() ? clamp(w * 1.65, 600, 1150) : this.small() ? 1160 : clamp(w * 0.92, 1180, 1720); return (w / view) * this.dpr(); }
@@ -422,15 +434,15 @@ export class BattleScene extends Phaser.Scene {
     } else if (this.mode === 'point' && this.point.until > this.clock) { x = this.point.x; y = this.point.y; z = base * 0.98; speed = 4; }
     else if (hold) z = this.zoom;
     else if (this.mode === 'free') { if (this.point.until === Infinity) { x = this.point.x; y = this.point.y; } speed = 8; }
-    else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { [x, y, z] = this.frame(t, base); if (!this.tall()) z *= this.userZoom; } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; if (this.tall()) y -= (this.line(false) - H / 2) / z; } speed = 3.4; }
+    else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { [x, y, z] = this.frame(t, base); if (!this.tall()) z *= this.userZoom; if (h.phase === 'aiming') [x, y, z] = this.clear(t, x, y, z, h.myTurn); } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; if (this.tall()) y -= (this.line(false) - H / 2) / z; } speed = 3.4; }
     // the controls have stepped aside while something flies, so keep the ground low there too
     const tall = this.tall(), panel = (this.small() ? 0.29 : 0.08) * H, aimed = this.mode === 'shell' || this.mode === 'point' || (tall && this.mode === 'free' && this.point.until === Infinity), lift = !aimed ? 0 : tall ? this.line(false) - H / 2 : 0.09 * H;
     const minZ = Math.max(this.scale.width / (this.terrain.width + 260), base * 0.42); z = clamp(z, minZ, base * 2.4);
     const e = 1 - Math.exp(-dt * speed);
     this.zoom += (z - this.zoom) * (1 - Math.exp(-dt * 3));
     if (!hold) this.cx += (x - this.cx) * e; if (!hold) this.cy += (y - lift / this.zoom - this.cy) * e;
-    const hw = this.scale.width / this.zoom / 2, hh = H / this.zoom / 2;
-    this.cx = hw * 2 > this.terrain.width + 240 ? this.terrain.width / 2 : clamp(this.cx, hw - 120, this.terrain.width - hw + 120);
+    const hh = H / this.zoom / 2;
+    this.cx = this.clampX(this.cx, this.zoom);
     this.cy = Math.min(this.cy, this.terrain.height + (tall ? H - this.win().b * this.dpr() + 60 : panel * 1.5) / this.zoom - hh);
     this.shakeP *= Math.exp(-dt * 5.5);
     const s = (this.shakeP * this.dpr()) / this.zoom, w = this.fx.sway();
@@ -443,7 +455,7 @@ export class BattleScene extends Phaser.Scene {
     // the band between the plates at the top and the controls at the bottom, where a tank is in plain sight; on the right it ends above the support buttons
     const top = (small ? 122 : 190) * d, low = H - (small ? 146 : 196) * d, right = W - (small ? 0 : 510 * d), lab = useHud.getState().config?.mode === 'practice', lowR = small ? low : H - (lab ? 350 : 268) * d;
     // on a phone those buttons stand in two columns, so the picture is framed to the left of them
-    const pad = (!small ? 0 : lab ? 246 : 124) * d, z = foe ? clamp(Math.min((W - pad) / (Math.abs(dx) + (small ? 300 : 360)), (lowR - top) / (Math.abs(dy) + 1)), base * 0.6, base) : base;
+    const pad = (!small ? 0 : this.win().solid.length ? 60 : lab ? 246 : 124) * d, z = foe ? clamp(Math.min((W - pad) / (Math.abs(dx) + (small ? 300 : 360)), (lowR - top) / (Math.abs(dy) + 1)), base * 0.6, base) : base;
     // too far apart: stay with the shooter and lean towards the target
     const room = Math.max(0, (W - pad) / z / 2 - 170), x = t.x + clamp(dx / 2, -room, room) + pad / z / 2, at = (px: number) => (px - H / 2) / z;
     let ground = 0; const n = 8; for (let i = 0; i < n; i++) ground += Math.min(this.hazardY, this.terrain.scanDown(clamp(Math.round(x + ((i + 0.5) / n - 0.5) * (W / z)), 1, this.terrain.width - 2), 0)) / n;
@@ -451,6 +463,20 @@ export class BattleScene extends Phaser.Scene {
     for (const v of foe && Math.abs(dy) * z < lowR - top + 2 ? [foe, t] : [t]) y = clamp(y, v.y - at((v.x - x) * z + W / 2 > right ? lowR : low), v.y - at(top));
     return [x, y, z];
   }
+  /** Thumb controls: the last word on the height of the picture. The tank with its tracks, however it leans, stays above every button in its
+   *  own column, and the dial below the plates. The bottom wins: a tank behind a button cannot be aimed with. */
+  private clear(t: TankView, x: number, y: number, z: number, dial: boolean): [number, number, number] {
+    const { solid } = this.win(), d = this.dpr(), W = this.scale.width, H = this.scale.height; if (!solid.length) return [x, y, z];
+    x = this.clampX(x, z); const cx = (wx: number) => ((wx - x) * z + W / 2) / d, u = d / z, r = dial ? 66 * Math.max(1, u * 0.8) + 48 * u : 0, lean = Math.abs(Math.sin(t.tilt)) * 32, m = t.muzzle();
+    const hit = (s: Solid, a: number, b: number) => s.l < Math.max(a, b) && s.r > Math.min(a, b), body = [cx(t.x - 36) - 6, cx(t.x + 36) + 6], arc = dial ? [cx(m.px) - 14, cx(m.px + t.dir * r)] : body;
+    let lo = -Infinity, hi = Infinity;
+    for (const s of solid) {
+      if (s.up) { if (hit(s, arc[0], arc[1])) hi = Math.min(hi, (dial ? m.py - r : t.y - 78) - ((s.b + 4) * d - H / 2) / z); }
+      else { const at = ((s.t - 8) * d - H / 2) / z; if (hit(s, body[0], body[1])) lo = Math.max(lo, t.y + 5 + lean - at); if (dial && hit(s, arc[0], arc[1])) lo = Math.max(lo, m.py + 14 * u - at); }
+    }
+    return [x, Math.max(lo, Math.min(hi, y)), z];
+  }
+  private clampX(x: number, z: number) { const hw = this.scale.width / z / 2; return hw * 2 > this.terrain.width + 240 ? this.terrain.width / 2 : clamp(x, hw - 120, this.terrain.width - hw + 120); }
   /** the nearest opponent in sight */
   private rival(t: TankView) {
     const team = this.state.get(t.s.id)!.team; let foe: TankView | null = null;
@@ -474,7 +500,7 @@ export class BattleScene extends Phaser.Scene {
     const h = useHud.getState(), t = this.tanks.get(h.self ?? ''); if (!this.tall() || !t || h.result || this.shells.length) return null;
     const foe = this.rival(t), d = this.dpr(), W = this.scale.width; if (!foe) return null;
     const px = (foe.x - this.cx) * this.zoom + W / 2, { t: top, b } = this.win(); if (px > 0 && px < W) return null;
-    return { right: px > 0, far: Math.abs(foe.x - t.x) / DISTANCE_UNIT, team: this.state.get(foe.s.id)!.team, at: { x: foe.x, y: foe.y }, y: clamp(((foe.y - this.cy) * this.zoom + this.scale.height / 2) / d, Math.min(top + 130, b - 96), b - (h.teleporting || h.placing || h.flying ? 96 : 34)) };
+    return { right: px > 0, far: Math.abs(foe.x - t.x) / DISTANCE_UNIT, team: this.state.get(foe.s.id)!.team, at: { x: foe.x, y: foe.y }, y: clamp(((foe.y - this.cy) * this.zoom + this.scale.height / 2) / d, Math.min(top + 74, b - 90), top + (b - top) * (this.win().solid.length ? 0.42 : 0.7)) };
   }
   /** what the mini map needs, without telling where cloaked enemies are */
   overview() {
@@ -497,7 +523,9 @@ export class BattleScene extends Phaser.Scene {
     const u = this.dpr() / this.zoom, r0 = 66 * Math.max(1, u * 0.8), m = t.muzzle(), pt = (a: number, r: number) => ({ x: m.px + t.dir * Math.cos(rad(a)) * r, y: m.py - Math.sin(rad(a)) * r });
     const clear = r0 + 52 * u - 45; // the first beads start outside the dial and its figure
     drawDial(g, pt, u, r0, h.angle, h.last?.angle ?? null, h.flying);
-    [0, 30, 60, 90, h.angle].forEach((a, i) => { const now = i === 4, { x, y } = pt(a, r0 + (now ? 37 : 25) * u), l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: FONT, fontSize: now ? '44px' : '28px', fontStyle: '700', color: now ? '#ffffff' : '#dce8fb', stroke: '#070c14', strokeThickness: now ? 9 : 7 }).setOrigin(0.5).setDepth(19)); if (now) l.setText(`${a.toFixed(1)}°`); l.setVisible(now || Math.abs(a - h.angle) > 19).setPosition(x, y).setScale(0.46 * u); });
+    // letters are drawn at the size they are shown, one texture pixel to one screen pixel
+    const px = Math.round(this.dpr() * 10) / 10; if (px !== this.gaugePx) { this.gaugePx = px; for (const l of this.gaugeText) l.destroy(); this.gaugeText = []; }
+    [0, 30, 60, 90, h.angle].forEach((a, i) => { const now = i === 4, { x, y } = pt(a, r0 + (now ? 36 : 21) * u), l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: FONT, fontSize: `${Math.round((now ? 22 : 12.5) * px)}px`, fontStyle: now ? '800' : '700', color: now ? '#ffffff' : '#dce8fb', stroke: '#070c14', strokeThickness: Math.round((now ? 4 : 3) * px) }).setOrigin(0.5).setDepth(19)); if (now) { const s = `${a.toFixed(1)}\u00b0`; if (l.text !== s) l.setText(s).setColor(h.flying ? '#bfeaff' : '#ffffff'); } l.setVisible(now || Math.abs(a - h.angle) > 19).setPosition(x, y).setScale(1 / this.zoom); });
     const st = this.state.get(h.self!)!, w = h.flying ? { projectile: FLY_SPEC, count: 1, spreadDeg: 0 } : WEAPONS[h.weapon], full = h.flying || h.config?.mode === 'practice' || st.statuses.some((s) => s.kind === 'vision');
     if (full) {
       const foes = [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden).map((v) => tankCircle(v.x, v.y, 21 + w.projectile.radius)), n = w.count ?? 1;
@@ -509,7 +537,7 @@ export class BattleScene extends Phaser.Scene {
     } else { const a = rad(h.angle), q = (r: number) => [m.x + t.dir * Math.cos(a) * r, m.y - Math.sin(a) * r]; drawPath(g, [...q(clear - 12 * u), ...q(clear + 90 * u)], u, 0xffffff); }
     if (h.teleporting || h.placing) { const p = this.input.activePointer, q = this.toWorld(p.x, p.y), gy = this.terrain.scanDown(clamp(q.x, 0, this.terrain.width - 1), 0); if (gy < Infinity) { drawReticle(g, q.x, gy - 14, u * 1.4, 0xc9a0ff, this.fx.time); drawPath(g, [q.x, gy - 120 * u, q.x, gy - 36 * u], u, 0xc9a0ff); } }
   }
-  private gaugeText: Phaser.GameObjects.Text[] = [];
+  private gaugeText: Phaser.GameObjects.Text[] = []; private gaugePx = 0;
 
   // ================================================================ control, shared by keyboard, touch and HUD buttons
   private async send(i: IntentInput): Promise<IntentReply> { const r = await this.session.send(i, useHud.getState().turnId); if (!r.ok && !['DUPLICATE', 'TURN_OVER', 'NOT_YOUR_TURN', 'WRONG_TURN'].includes(r.error)) { useApp.getState().say(errText(r.error)); sound()?.sfx('error'); } return r; }

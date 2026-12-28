@@ -50,7 +50,7 @@ export class TankView {
     this.shadow = scene.add.image(s.x, s.y, 'fx', 'fx-glow').setTint(0x000000).setDepth(1).setAlpha(0.6);
     this.bubble = scene.add.image(0, 0, 'fx', 'fx-ring').setTint(0x5fd4ff).setBlendMode(Phaser.BlendModes.ADD).setDepth(9).setVisible(false);
     this.plate = scene.add.graphics().setDepth(20);
-    this.label = scene.add.text(0, 0, s.name, { fontFamily: FONT, fontSize: '26px', fontStyle: '600', color: '#ffffff', stroke: '#0b1020', strokeThickness: 6 }).setOrigin(0.5, 1).setDepth(21);
+    this.label = scene.add.text(0, 0, s.name, { fontFamily: FONT, fontSize: '52px', fontStyle: '700', color: '#ffffff', stroke: '#05080d', strokeThickness: 11 }).setOrigin(0.5, 1).setDepth(21);
     this.x = this.tx = this.lastX = s.x; this.y = this.ty = this.lastY = s.y; this.tilt = this.tt = s.tilt; this.angle = s.angle; this.dir = s.dir;
     this.hp = this.shownHp = s.hp; this.maxHp = s.maxHp; this.shield = s.shield; this.hidden = !!s.hidden; this.vis = this.hidden ? 0 : 1;
     if (!s.alive) this.wreck(false);
@@ -129,7 +129,7 @@ export class TankView {
     this.plate.clear(); this.label.setVisible(show);
     if (!show) return;
     const u = (dpr / zoom) * Phaser.Math.Clamp((zoom / dpr) * 1.3, 0.72, 1), by = this.y - 60 - 13 * u; // smaller when the view is wide, or a row of tanks hides behind its own bars
-    this.label.setPosition(this.x + 5 * u, by - 3 * u).setScale(0.52 * u).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffc4c8' : '#ffffff');
+    this.label.setPosition(this.x + 5 * u, by - 3 * u).setScale(0.26 * u).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffc4c8' : '#ffffff');
     // the dial says it all while aiming; the bar would only stand in its way
     if (!this.aiming) drawPlate(this.plate, this.x, by, u, { hp: this.hp / this.maxHp, shown: this.shownHp / this.maxHp, step: HP_NOTCH / this.maxHp, shield: this.shield / 350, team: this.s.team, bob: current ? Math.sin(time * 6) : null });
   }

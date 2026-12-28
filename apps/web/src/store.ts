@@ -8,14 +8,14 @@ export type FireMode = 'hold' | 'drag';
 
 interface Prefs {
   lang: Lang; music: number; sfx: number; ambient: number; muted: boolean;
-  quality: Quality; reduceShake: boolean; reduceFlash: boolean; fireMode: FireMode;
+  quality: Quality; reduceShake: boolean; reduceFlash: boolean; fireMode: FireMode; /** the stick was explained once */ stickSeen: boolean;
   name: string; tank: TankTypeId; paints: Record<TankTypeId, string>; loadout: ItemId[];
   set: (p: Partial<Omit<Prefs, 'set'>>) => void;
 }
 const randomName = () => `Pháo thủ ${Math.floor(1000 + Math.random() * 9000)}`;
 export const usePrefs = create<Prefs>()(persist((set) => ({
   lang: 'vi', music: 0.5, sfx: 0.8, ambient: 0.5, muted: false, quality: 'auto', reduceShake: false,
-  reduceFlash: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, fireMode: 'hold',
+  reduceFlash: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, fireMode: 'hold', stickSeen: false,
   name: randomName(), tank: 'RANGER', paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'], loadout: [...DEFAULT_LOADOUT],
   set: (p) => set(p),
 }), { name: 'tl-prefs', version: 3, migrate: (old) => ({ ...(old as Prefs), paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'] }) }));

@@ -119,8 +119,10 @@ function Shells({ self, picked, named }: { self: HudTank; picked?: () => void; n
   const { weapon, ammo, round, config, myTurn } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, round: s.round, config: s.config, myTurn: s.myTurn })), { l, t } = useT(), phone = ['low', 'tall-s'].includes(useShape());
   return <div className="shells"><Key k="Q" />{TANKS[self.type].shells.map((id) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} data-lock={lock || undefined} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className="shell-btn" style={css({ '--a': w.colors[0], '--b': w.colors[1] })} onClick={() => { click(); if (myTurn) battle()?.select(id); picked?.(); }}><Pic name={`icon-w-${id}`}><ShellPic id={id} w={phone ? 42 : 56} className="ico" /></Pic>{lock ? <span className="shell-lock"><Icon n="lock" />{t('round')} {w.unlockRound}</span> : <span className={`shell-n num ${n === 0 ? 'none' : ''}`}>{n < 0 ? '\u221e' : `x${n}`}</span>}{named && <b className="shell-name">{l(w.name)}</b>}</button>; })}<Key k="E" /></div>;
 }
+/** iOS shows :active late or not at all; the finger sets the pressed look itself. */
+const press = { onPointerDown: (e: PE) => { (e.currentTarget as HTMLElement).dataset.down = ''; }, onPointerUp: (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; }, onPointerLeave: (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; }, onPointerCancel: (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; } };
 /** A support button. While it recharges, a dark sweep uncovers it turn by turn. */
-const Sup = ({ kind = '', color, name, short = name, tip, k, on, off, wait = 0, of = 1, jam, count = 0, use, children }: { kind?: string; color: string; name: string; short?: string; tip: string; k: string; on?: boolean; off: boolean; wait?: number; of?: number; jam?: boolean; count?: number; use: () => void; children: ReactNode }) => <button type="button" className={`sup ${kind} ${on ? 'on' : ''}`} style={css({ '--k': color })} aria-pressed={on} aria-label={name} title={tip} disabled={off} onClick={() => { click(); use(); }}>
+const Sup = ({ kind = '', color, name, short = name, tip, k, on, off, wait = 0, of = 1, jam, count = 0, spent, use, children }: { kind?: string; color: string; name: string; short?: string; tip: string; k: string; on?: boolean; off: boolean; wait?: number; of?: number; jam?: boolean; count?: number; spent?: boolean; use: () => void; children: ReactNode }) => <button type="button" {...press} data-state={spent ? 'spent' : wait > 0 || jam ? 'cool' : off ? 'wait' : 'ready'} className={`sup ${kind} ${on ? 'on' : ''}`} style={css({ '--k': color })} aria-pressed={on} aria-label={name} title={tip} disabled={off} onClick={() => { click(); use(); }}>
   {children}<b>{short}</b><i className="k">{k}</i>{count > 1 && <i className="n num">{count}</i>}{(wait > 0 || jam) && <span className="cd num" style={css({ '--cd': `${Math.min(1, jam ? 1 : wait / of) * 360}deg` })}>{jam ? <Icon n="lock" /> : wait}</span>}</button>;
 /** Fly, the tank's own skill and every carried item, always in sight: one press uses it. */
 function Support({ self }: { self: HudTank }) {
@@ -129,13 +131,13 @@ function Support({ self }: { self: HudTank }) {
   return <div className={`support ${own.length > 4 ? 'many' : ''}`} data-hit>
     <Sup kind="sup-fly" color="#4cc6ff" name={t('fly')} tip={t('flyHint')} k="F" on={flying} off={!myTurn || self.flyCd > 0} wait={self.flyCd} of={FLY_COOLDOWN} use={() => scene?.fly()}><Pic name="icon-fly"><Icon n="fly" className="ico" /></Pic></Sup>
     <Sup kind="sup-skill" color="#b79bff" name={l(skill.name)} short={brief(skill.id)} tip={`${l(skill.name)}: ${l(skill.desc)}`} k="G" off={!myTurn || self.skillCd > 0 || jam} wait={self.skillCd} of={skill.cooldown} jam={jam} use={() => scene?.skill()}><Pic name={`icon-s-${skill.id}`}><SkillIcon id={skill.id} className="ico" /></Pic></Sup>
-    {own.map((i, n) => <Sup key={i} color={ITEMS[i].color} name={l(ITEMS[i].name)} short={brief(i)} tip={`${l(ITEMS[i].name)}: ${l(ITEMS[i].desc)}`} k={`${n + 1}`} on={i === 'TELEPORT' ? teleporting : undefined} off={!myTurn || !items[i] || (itemUsed && !free)} count={items[i]! < 90 ? items[i] : 0} use={() => scene?.item(i)}><Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic></Sup>)}
+    {own.map((i, n) => <Sup key={i} color={ITEMS[i].color} name={l(ITEMS[i].name)} short={brief(i)} tip={`${l(ITEMS[i].name)}: ${l(ITEMS[i].desc)}`} k={`${n + 1}`} on={i === 'TELEPORT' ? teleporting : undefined} spent={!items[i]} off={!myTurn || !items[i] || (itemUsed && !free)} count={items[i]! < 90 ? items[i] : 0} use={() => scene?.item(i)}><Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic></Sup>)}
   </div>;
 }
-/** The one thing to press: a domed cap in a steel bezel. The bezel is a gauge that fills while the shot charges. */
+/** The one thing to press: a domed cap in a steel bezel. How much the shot is charged stands on the ruler alone, clear of the thumb. */
 function Fire() {
-  const { myTurn, charging, flying, power } = usePick((s) => ({ myTurn: s.myTurn, charging: s.charging, flying: s.flying, power: s.charging ? s.power : 0 })), hold = usePrefs((s) => s.fireMode) === 'hold', { t } = useT(), scene = battle();
-  return <Hold label={t('fire')} className={`fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''}`} disabled={!myTurn && !charging} down={() => (hold ? scene?.charge() : undefined)} up={() => (hold ? scene?.release() : scene?.fire())}><i className="fire-ring" style={css({ '--v': `${power * 3.6}deg` })} /><i className="fire-cap" /><span>{t(flying ? 'fly' : 'fire')}</span><Key k={t('space')} /></Hold>;
+  const { myTurn, charging, flying } = usePick((s) => ({ myTurn: s.myTurn, charging: s.charging, flying: s.flying })), hold = usePrefs((s) => s.fireMode) === 'hold', { t } = useT(), scene = battle();
+  return <Hold label={t('fire')} className={`fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''}`} disabled={!myTurn && !charging} down={() => (hold ? scene?.charge() : undefined)} up={() => (hold ? scene?.release() : scene?.fire())}><svg className="fire-ring" viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="45.5" className="r0" /><circle cx="50" cy="50" r="40.5" className="r1" /><circle cx="50" cy="50" r="40.5" className="r3" pathLength={120} strokeDasharray="1.1 3.9" /></svg><i className="fire-cap" /><span>{t(flying ? 'fly' : 'fire')}</span><Key k={t('space')} /></Hold>;
 }
 
 const REACH = 40;
@@ -155,24 +157,34 @@ function Stick() {
   useEffect(() => () => steer(0, 0), []);
   const { x, y } = at;
   return <div className="stick pad" data-hit role="application" aria-label={`${t('angle')} ${angle.toFixed(1)}, ${t('fuel')} ${Math.round(fuel)}`} data-down={!!(x || y)} onPointerDown={(e) => { if (!myTurn || pid.current !== null) return; e.preventDefault(); pid.current = e.pointerId; cap(e); drag(e); }} onPointerMove={(e) => pid.current === e.pointerId && drag(e)} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}>
-    <svg viewBox="0 0 132 132" aria-hidden><circle cx="66" cy="66" r="64" className="s0" /><circle cx="66" cy="66" r="60" className="s1" /><circle cx="66" cy="66" r="60" className={`s2 ${fuel > 30 ? '' : 'low'}`} pathLength={100} strokeDasharray={`${Math.min(100, fuel)} 100`} />
-      {[0, 90, 180, 270].map((d) => <path key={d} d="M66 15 74 26H58Z" transform={`rotate(${d} 66 66)`} className={`s3 ${(d === 0 && y < 0) || (d === 90 && x > 0) || (d === 180 && y > 0) || (d === 270 && x < 0) ? 'on' : ''}`} />)}</svg>
-    <i style={{ transform: `translate(${x}px, ${y}px)` }}><b className="num stencil">{angle.toFixed(1)}°</b></i>
+    <svg viewBox="0 0 132 132" aria-hidden><defs><radialGradient id="well"><stop offset=".3" stopColor="#0a121d" stopOpacity=".45" /><stop offset=".92" stopColor="#0a121d" stopOpacity=".82" /></radialGradient></defs><circle cx="66" cy="66" r="64.5" className="s0" /><circle cx="66" cy="66" r="60" className="s1" /><circle cx="66" cy="66" r="60" className={`s2 ${fuel > 30 ? '' : 'low'}`} pathLength={100} strokeDasharray={`${Math.min(100, fuel)} 100`} /><circle cx="66" cy="66" r="60" className="s5" pathLength={100} strokeDasharray=".6 9.4" /><circle cx="66" cy="66" r="63.2" className="s4" />
+      {[0, 90, 180, 270].map((d) => <path key={d} d="M66 14.5q1.3 0 2.200 1.1l6.600 8.200q1.200 1.700-.9 1.900-7.900-2.200-15.800 0-2.100-.2-.9-1.900l6.600-8.200q.9-1.100 2.2-1.1Z" transform={`rotate(${d} 66 66)`} className={`s3 ${(d === 0 && y < 0) || (d === 90 && x > 0) || (d === 180 && y > 0) || (d === 270 && x < 0) ? 'on' : ''}`} />)}</svg>
+    <i style={{ transform: `translate(${x}px, ${y}px)` }} />
+    <span className={`tank-fuel num ${fuel > 30 ? '' : 'low'}`} aria-hidden><ItemIcon id="FUEL" />{Math.round(fuel)}</span>
   </div>;
+}
+/** The first turn on a phone: the stick has no labels, so say once what it does. Gone when both ways were tried, at a tap, or with the shot. */
+function Teach() {
+  const { angle, fuel, myTurn, round } = usePick((s) => ({ angle: s.angle, fuel: Math.round(s.fuel), myTurn: s.myTurn, round: s.round })), seen = usePrefs((s) => s.stickSeen), { t } = useT(), from = useRef<{ angle: number; fuel: number } | null>(null), [ok, set] = useState({ drive: false, gun: false }), done = () => usePrefs.getState().set({ stickSeen: true });
+  useEffect(() => { if (seen) return; if (!myTurn) { if (from.current) done(); return; } from.current ??= { angle, fuel }; const f = from.current; if (f.angle !== angle || f.fuel !== fuel) set((k) => ({ drive: k.drive || f.fuel !== fuel, gun: k.gun || f.angle !== angle })); }, [angle, fuel, myTurn, seen, round]);
+  useEffect(() => { if (!ok.drive || !ok.gun) return; const i = setTimeout(done, 1100); return () => clearTimeout(i); }, [ok]);
+  if (seen || !myTurn) return null;
+  const tick = 'M9.5 18.5 3 12l2.300-2.300 4.200 4.200L18.700 4.700 21 7Z';
+  return <button type="button" className="teach" onClick={done}><span className={ok.drive ? 'ok' : ''}><Icon d={ok.drive ? tick : 'M8 5 1 12l7 7v-5h8v5l7-7-7-7v5H8Z'} />{t('stickDrive')}</span><span className={ok.gun ? 'ok' : ''}><Icon d={ok.gun ? tick : 'M12 1 5 8h5v8H5l7 7 7-7h-5V8h5Z'} />{t('stickGun')}</span><small>{t('stickFine')}</small></button>;
 }
 /** The shell in the barrel. A press opens the six, a second one picks. */
 function Loaded({ self }: { self: HudTank }) {
   const { weapon, ammo, myTurn } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, myTurn: s.myTurn })), { l, t } = useT(), [open, set] = useState(false), w = WEAPONS[weapon], n = ammo[weapon] ?? w.ammo;
   useEffect(() => { if (!myTurn) set(false); }, [myTurn]);
-  return <><button type="button" className={`loaded ${open ? 'on' : ''}`} disabled={!myTurn} aria-expanded={open} aria-label={`${t('shells')}: ${l(w.name)}`} style={css({ '--b': w.colors[1] })} onClick={() => { click(); set(!open); }}><Pic name={`icon-w-${weapon}`}><ShellPic id={weapon} w={44} className="ico" /></Pic><i className="n num">{n < 0 ? '\u221e' : n}</i></button>
+  return <><button type="button" {...press} className={`loaded ${open ? 'on' : ''}`} disabled={!myTurn} aria-expanded={open} aria-label={`${t('shells')}: ${l(w.name)}`} style={css({ '--b': w.colors[1] })} onClick={() => { click(); set(!open); }}><Pic name={`icon-w-${weapon}`}><ShellPic id={weapon} w={44} className="ico" /></Pic><i className="n num">{n < 0 ? '\u221e' : n}</i><u /></button>
     {open && <><div className="picker-out" data-hit onPointerDown={() => set(false)} /><div className="picker" data-hit><Shells self={self} named picked={() => set(false)} /></div></>}</>;
 }
 function Thumbs({ self, dock }: { self: HudTank; dock: string }) {
   const { t } = useT(), p = usePrefs();
   return <div className={`thumbs hud-bc ${dock}`}>
-    <Stick />
+    <Stick /><Teach />
     <Support self={self} /><Loaded self={self} /><Fire />
-    <PowerBar mode={<button type="button" className="fire-mode" aria-label={t(p.fireMode)} onClick={() => { click(); p.set({ fireMode: p.fireMode === 'hold' ? 'drag' : 'hold' }); }}>{t(p.fireMode)}</button>} />
+    <PowerBar mode={<button type="button" className="fire-mode" aria-label={t(p.fireMode)} onClick={() => { click(); p.set({ fireMode: p.fireMode === 'hold' ? 'drag' : 'hold' }); }}>{(['hold', 'drag'] as const).map((m) => <span key={m} data-on={p.fireMode === m}>{t(m === 'hold' ? 'holdShort' : 'dragShort')}</span>)}</button>} />
   </div>;
 }
 
@@ -180,7 +192,7 @@ function Thumbs({ self, dock }: { self: HudTank; dock: string }) {
 function Edge() {
   const [e, set] = useState<ReturnType<NonNullable<ReturnType<typeof battle>>['edge']>>(null), { t } = useT();
   useEffect(() => { const i = setInterval(() => set(battle()?.edge() ?? null), 120); return () => clearInterval(i); }, []);
-  return e && <button type="button" className={`edge ${e.right ? 'edge-r' : ''}`} aria-label={`${t('distance')} ${e.far.toFixed(1)}`} style={css({ '--t': teamColor(e.team), top: `${e.y}px` })} onClick={() => { click(); battle()?.lookAt(e.at.x, e.at.y - 30); }}><svg viewBox="0 0 24 24" aria-hidden><path d="M8 2 21 12 8 22l3-10L8 2Z" /></svg><b className="num">{e.far.toFixed(1)}</b></button>;
+  return e && <button type="button" className={`edge ${e.right ? 'edge-r' : ''}`} aria-label={`${t('distance')} ${e.far.toFixed(1)}`} style={css({ '--t': teamColor(e.team), top: `${e.y}px` })} onClick={() => { click(); battle()?.lookAt(e.at.x, e.at.y - 30); }}><span><svg viewBox="0 0 24 24" aria-hidden><path d="M8 2 21 12 8 22l3-10L8 2Z" /></svg><b className="num">{e.far.toFixed(1)}</b></span></button>;
 }
 
 export function Hud() {
