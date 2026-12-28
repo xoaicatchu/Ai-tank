@@ -93,7 +93,7 @@ export class TankView {
     this.root.setAlpha(this.vis).setVisible(this.vis > 0.02);
     if (this.alive) { const c = this.flash > 0.5 ? 0xffffff : this.frozen ? 0x9fe6ff : 0xffffff; for (const i of [this.hull, this.turret, this.track, this.barrel]) { if (this.flash > 0.5) i.setTintFill(0xffffff); else if (this.frozen) i.setTint(c); else i.clearTint(); } }
     this.shadow.setPosition(this.x, this.y + 3).setScale(0.78, 0.12).setRotation(this.tilt).setAlpha(0.7 * this.vis);
-    if (this.lost && !this.lost.still) { const l = this.lost; l.vy += 620 * dt; l.img.x += l.vx * dt; l.img.y += l.vy * dt; l.img.rotation += l.vr * dt; if (l.vy > 0 && this.solid(l.img.x, l.img.y + 6)) { if (l.vy < 90) l.still = true; l.vy *= -0.28; l.vx *= 0.5; l.vr *= 0.35; l.img.y -= 2; } if (l.img.y > 2000) l.still = true; }
+    if (this.lost && !this.lost.still) { const l = this.lost; l.vy += 620 * dt; l.img.x += l.vx * dt; l.img.y += l.vy * dt; l.img.rotation += l.vr * dt; if (l.vr) this.fx.trail('wreck', l.img.x, l.img.y, l.vx, l.vy, dt); if (l.vy > 0 && this.solid(l.img.x, l.img.y + 6)) { if (l.vy < 90) l.still = true; l.vy *= -0.28; l.vx *= 0.5; l.vr *= 0.35; l.img.y -= 2; } if (l.img.y > 2000) l.still = true; }
     if (this.hold > 0) this.hold -= dt; else this.shownHp += (this.hp - this.shownHp) * (1 - Math.exp(-dt * 6));
 
     const shield = this.alive && this.shield > 0 && !this.hidden;

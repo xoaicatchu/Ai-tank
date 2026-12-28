@@ -4,8 +4,23 @@ export interface PDef {
   frame: string; x: number; y: number; vx?: number; vy?: number; g?: number; drag?: number; wind?: number;
   life: number; delay?: number; s0: number; s1: number; a0?: number; a1?: number; fadeIn?: number;
   rot?: number; vr?: number; face?: boolean; c0?: number; c1?: number; add?: boolean; bounce?: boolean; sy?: number;
+  /** how fast c0 turns into c1: 4 = done after a quarter of the life */
+  cp?: number;
+  /** jumps to full size, stays, and only fades at the very end */
+  pop?: boolean;
+  /** drawing order, default 11 (12 for light) */
+  z?: number;
+  /** origin inside the picture */
+  ox?: number; oy?: number;
 }
-interface P extends Required<Omit<PDef, 'frame' | 'c0' | 'c1'>> { img: Phaser.GameObjects.Image; age: number; c0: number; c1: number; on: boolean }
+interface Strip { frames: string[]; unit: number; loop: number; hold: boolean }
+interface P extends Required<Omit<PDef, 'frame' | 'delay'>> { img: Phaser.GameObjects.Image; age: number; delay: number; on: boolean; strip: Strip | null; at: number; from: number }
+
+const strip = (key: string, a: number, b: number, unit: number, loop = 0, hold = false): Strip => ({ frames: Array.from({ length: b - a + 1 }, (_, i) => `${key}-${a + i}`), unit, loop, hold });
+/** Moving pictures. They play once over the life of the particle, or loop at so many frames a second. unit: size against the still puffs they replaced. */
+const STRIPS: Record<string, Strip> = {
+  'fx-smoke1': strip('smoke', 0, 15, 0.8, 0, true), 'fx-smoke2': strip('smoke', 3, 15, 0.8, 0, true), 'fx-fire': strip('plasma', 3, 15, 0.8), 'fx-flame': strip('flame', 0, 15, 1, 17), 'fx-muzzle': strip('muz', 0, 5, 1),
+};
 
 const lerpColor = (a: number, b: number, t: number) => {
   const r = (a >> 16) + ((b >> 16) - (a >> 16)) * t, g = ((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t, l = (a & 255) + ((b & 255) - (a & 255)) * t;
@@ -28,8 +43,9 @@ export class Particles {
       p = this.pool[this.cursor];
       this.cursor = (this.cursor + 1) % this.pool.length;
     }
-    Object.assign(p, { x: d.x, y: d.y, vx: d.vx ?? 0, vy: d.vy ?? 0, g: d.g ?? 0, drag: d.drag ?? 0, wind: d.wind ?? 0, life: d.life, delay: d.delay ?? 0, s0: d.s0, s1: d.s1, a0: d.a0 ?? 1, a1: d.a1 ?? 0, fadeIn: d.fadeIn ?? 0, rot: d.rot ?? 0, vr: d.vr ?? 0, face: !!d.face, c0: d.c0 ?? 0xffffff, c1: d.c1 ?? d.c0 ?? 0xffffff, add: !!d.add, bounce: !!d.bounce, sy: d.sy ?? 1, age: 0, on: true });
-    p.img.setFrame(d.frame).setBlendMode(d.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL).setDepth(d.add ? 12 : 11).setVisible(false);
+    const st = STRIPS[d.frame] ?? null, u = st?.unit ?? 1;
+    Object.assign(p, { x: d.x, y: d.y, vx: d.vx ?? 0, vy: d.vy ?? 0, g: d.g ?? 0, drag: d.drag ?? 0, wind: d.wind ?? 0, life: d.life, delay: d.delay ?? 0, s0: d.s0 * u, s1: d.s1 * u, a0: d.a0 ?? 1, a1: d.a1 ?? 0, fadeIn: d.fadeIn ?? 0, rot: d.rot ?? 0, vr: d.vr ?? 0, face: !!d.face, c0: d.c0 ?? 0xffffff, c1: d.c1 ?? d.c0 ?? 0xffffff, cp: d.cp ?? 1, add: !!d.add, bounce: !!d.bounce, sy: d.sy ?? 1, pop: !!d.pop, age: 0, on: true, strip: st, at: 0, from: st?.loop ? Math.floor(Math.random() * st.frames.length) : 0 });
+    p.img.setFrame(st ? st.frames[p.from] : d.frame).setOrigin(d.ox ?? 0.5, d.oy ?? 0.5).setBlendMode(d.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL).setDepth(d.z ?? (d.add ? 12 : 11)).setVisible(false);
   }
 
   update(dt: number) {
@@ -47,9 +63,14 @@ export class Particles {
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.bounce && p.vy > 0 && this.solid(p.x, p.y)) { p.vy *= -0.32; p.vx *= 0.5; p.y -= 2; p.vr *= 0.4; if (Math.abs(p.vy) < 22) { p.vy = 0; p.g = 0; p.vx = 0; p.vr = 0; } }
       p.rot += p.vr * dt;
-      const s = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) * (1 - t));
-      const a = (p.a0 + (p.a1 - p.a0) * t) * (p.fadeIn ? Math.min(1, p.age / p.fadeIn) : 1);
-      p.img.setPosition(p.x, p.y).setScale(s, s * p.sy).setAlpha(a).setRotation(p.face ? Math.atan2(p.vy, p.vx) : p.rot).setTint(lerpColor(p.c0, p.c1, t)).setVisible(true);
+      const q = p.strip;
+      if (q) { const m = q.frames.length, f = q.loop ? (p.from + Math.floor(p.age * q.loop)) % m : Math.min(m - 1, Math.floor(t * m)); if (f !== p.at) { p.at = f; p.img.setFrame(q.frames[f], false, false); } }
+      let s: number, a: number;
+      if (p.pop) { const k = Math.min(1, p.age / 0.2), e = k - 1; s = p.s0 + (p.s1 - p.s0) * (1 + 2.7 * e * e * e + 1.7 * e * e); a = p.a0 + (p.a1 - p.a0) * Math.max(0, (t - 0.72) / 0.28); }
+      // smoke falls apart in its own pictures, so it keeps its cover longer
+      else { s = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) * (1 - t)); a = p.a0 + (p.a1 - p.a0) * (q?.hold ? t * t : t); }
+      if (p.fadeIn) a *= Math.min(1, p.age / p.fadeIn);
+      p.img.setPosition(p.x, p.y).setScale(s, s * p.sy).setAlpha(a).setRotation(p.face ? Math.atan2(p.vy, p.vx) : p.rot).setTint(lerpColor(p.c0, p.c1, Math.min(1, t * p.cp))).setVisible(true);
     }
     this.active = n;
   }
