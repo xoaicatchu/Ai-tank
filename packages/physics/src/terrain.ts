@@ -11,15 +11,18 @@ export interface CarveOp {
   /** Visual only: scorch style */
   k?: 'burn' | 'ice' | 'dig' | 'void';
 }
+/** A man-made block as it stood before the battle. Only painting uses it. */
+export interface Block { kind: 'house' | 'span' | 'stone'; x: number; y: number; w: number; h: number; seed: number }
 export interface Rect { x: number; y: number; w: number; h: number }
 
 /** Per-pixel destructible terrain. Supports caves, tunnels, bridges and floating islands. */
 export class Terrain {
   readonly mask: Uint8Array;
+  blocks: Block[] = [];
   constructor(readonly width: number, readonly height: number, mask?: Uint8Array) {
     this.mask = mask ?? new Uint8Array(width * height);
   }
-  clone() { return new Terrain(this.width, this.height, this.mask.slice()); }
+  clone() { const t = new Terrain(this.width, this.height, this.mask.slice()); t.blocks = this.blocks; return t; }
 
   get(x: number, y: number): number {
     x = Math.floor(x); y = Math.floor(y);
