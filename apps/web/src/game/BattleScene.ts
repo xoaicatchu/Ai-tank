@@ -399,7 +399,7 @@ export class BattleScene extends Phaser.Scene {
   /** Where the ground line should run in that window, in canvas px. It sinks a little while the controls are away. */
   private line(idle = true) { const { t, b } = this.win(), h = useHud.getState(), low = idle || h.myTurn || h.charging ? b : (b + window.innerHeight) / 2; return (t + (low - t) * 0.72) * this.dpr(); }
   /** The scenery is composed for a landscape picture with its ground line at 58 %. */
-  private stage() { return Math.min(this.scale.height, this.line() / 0.58); }
+  private stage() { return this.line() / 0.58; }
   private baseZoom() { const w = window.innerWidth, view = this.tall() ? clamp(w * 1.65, 600, 1150) : this.small() ? 1160 : clamp(w * 0.92, 1180, 1720); return (w / view) * this.dpr(); }
   private focus(x: number, y: number, sec: number) { if (this.mode === 'free') return; this.point = { x, y, until: this.clock + sec * 1000 }; if (!this.shells.length || this.mode !== 'shell') this.mode = 'point'; }
   shake(p: number) { this.shakeP = Math.min(26, Math.max(this.shakeP, p * (usePrefs.getState().reduceShake ? 0.2 : 1))); }
