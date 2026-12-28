@@ -8,7 +8,7 @@ packages/physics    đạn đạo, địa hình, di chuyển, số ngẫu nhiên
 packages/game-engine  lớp Match: toàn bộ luật chơi và AI
 packages/protocol   kiểu sự kiện và schema Zod
 packages/assets     màu bản đồ, biểu tượng, hạt hiệu ứng và âm thanh sinh bằng code
-art                 code tạo hình 2D (Blender Python); ảnh render nằm ở apps/web/src/art
+art                 code dựng hình (Blender Cycles, Python); ảnh webp nằm ở apps/web/src/art
 infra/              Dockerfile, Nginx
 ```
 
@@ -24,6 +24,19 @@ Khi có lệnh bắn, engine mô phỏng xong cả phát bắn ngay lập tức 
 - Client và server dựng cùng bản đồ từ `map + seed`, sau đó chỉ trao đổi phép đào (`terrain:destroy`).
 - Sau mỗi lượt server gửi checksum. Client lệch thì tự xin lại snapshot.
 - Khi vẽ, địa hình chia thành ô, chỉ vẽ lại vùng vừa bị đào.
+- `packages/physics/src/generate.ts` dựng bản đồ hai bước: đường cao độ trước, rồi thêm bằng pixel những thứ đường cao độ không tả được (vòm đá, hang, mỏm chìa, nhà, cầu).
+
+## Hình ảnh ở client
+
+| File trong `apps/web/src/game` | Việc |
+|---|---|
+| `art.ts` | Tải ảnh webp theo nhu cầu: xe và đạn trước, phông nền theo từng bản đồ; tô màu sơn |
+| `backdrop.ts`, `air.ts` | Phông nền nhiều lớp, thời tiết |
+| `terrainView.ts`, `textures.ts` | Vẽ đất đá, lớp cỏ, đồ vật, chất lỏng |
+| `tankView.ts`, `fx.ts`, `particles.ts` | Xe, nổ, khói |
+| `lens.ts` | Khung camera cho màn ngang và màn dọc |
+
+HUD là React, xếp lại bằng CSS theo hướng màn hình (`hud.css`); Phaser chỉ đổi kích thước canvas nên xoay máy không dựng lại trận.
 
 ## Server
 

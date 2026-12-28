@@ -44,7 +44,7 @@ Battle frame rate must not fall: no full-screen filters every frame, no big new 
 ## File contract (webp files in `apps/web/src/art/`)
 | name | size | owner |
 |---|---|---|
-| `tank-<TYPE>-hull/turret/barrel-a/b`, `tank-<TYPE>-track-0..3` | as in `art/pack.py`, 5 px per game px; a = black paint, b = mid grey paint | 01 |
+| `tank-<TYPE>-hull/turret/barrel-a/b`, `tank-<TYPE>-track-0..3` | as in `art/pack_tanks.py`, 5 px per game px; a = black paint, b = mid grey paint | 01 |
 | `hero-<TYPE>-a/b` | 3/4 view, transparent, 900 px wide, for menus | 01 |
 | `shell-*`, `gear-crate/chute/plane`, `icon-*` | shells 160x104, icons 128x128 transparent | 02 |
 | `boom*`, `smoke*`, `fx-*` sheets | owner decides | 03 |
