@@ -18,9 +18,13 @@ interface P extends Required<Omit<PDef, 'frame' | 'delay'>> { img: Phaser.GameOb
 
 const strip = (key: string, a: number, b: number, unit: number, loop = 0, hold = false): Strip => ({ frames: Array.from({ length: b - a + 1 }, (_, i) => `${key}-${a + i}`), unit, loop, hold });
 /** Moving pictures. They play once over the life of the particle, or loop at so many frames a second. unit: size against the still puffs they replaced. */
+const SM = 0.8 * 128 / 192;
 const STRIPS: Record<string, Strip> = {
-  'fx-smoke1': strip('smoke', 0, 15, 0.8, 0, true), 'fx-smoke2': strip('smoke', 3, 15, 0.8, 0, true), 'fx-fire': strip('plasma', 3, 15, 0.8), 'fx-flame': strip('flame', 0, 15, 1, 17), 'fx-muzzle': strip('muz', 0, 5, 1),
+  'fx-smoke1': strip('smoke', 0, 11, SM, 0, true), 'fx-smoke2': strip('smoke', 12, 23, SM, 0, true), 'fx-fire': strip('smoke', 2, 11, SM, 0, true), 'fx-flame': strip('flame', 0, 11, 0.6, 15), 'fx-muzzle': strip('muz', 0, 5, 0.5),
 };
+
+/** pictures with more pixels than the ones the numbers were made for */
+const unitOf = (f: string) => (f === 'fx-core' ? 64 / 24 : /^(earth|metal|ice)-/.test(f) ? 0.5 : /^smoke-/.test(f) ? 128 / 192 : 1);
 
 const lerpColor = (a: number, b: number, t: number) => {
   const r = (a >> 16) + ((b >> 16) - (a >> 16)) * t, g = ((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t, l = (a & 255) + ((b & 255) - (a & 255)) * t;
@@ -43,9 +47,10 @@ export class Particles {
       p = this.pool[this.cursor];
       this.cursor = (this.cursor + 1) % this.pool.length;
     }
-    const st = STRIPS[d.frame] ?? null, u = st?.unit ?? 1;
-    Object.assign(p, { x: d.x, y: d.y, vx: d.vx ?? 0, vy: d.vy ?? 0, g: d.g ?? 0, drag: d.drag ?? 0, wind: d.wind ?? 0, life: d.life, delay: d.delay ?? 0, s0: d.s0 * u, s1: d.s1 * u, a0: d.a0 ?? 1, a1: d.a1 ?? 0, fadeIn: d.fadeIn ?? 0, rot: d.rot ?? 0, vr: d.vr ?? 0, face: !!d.face, c0: d.c0 ?? 0xffffff, c1: d.c1 ?? d.c0 ?? 0xffffff, cp: d.cp ?? 1, add: !!d.add, bounce: !!d.bounce, sy: d.sy ?? 1, pop: !!d.pop, age: 0, on: true, strip: st, at: 0, from: st?.loop ? Math.floor(Math.random() * st.frames.length) : 0 });
-    p.img.setFrame(st ? st.frames[p.from] : d.frame).setOrigin(d.ox ?? 0.5, d.oy ?? 0.5).setBlendMode(d.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL).setVisible(false);
+    const st = STRIPS[d.frame] ?? null, u = st?.unit ?? unitOf(d.frame), puff = !!st?.hold, add = !!d.add && (d.frame === 'fx-glow' || d.frame === 'fx-ring');
+    // painted puffs carry their light from the upper left, so they only sway; and they are solid, not a veil
+    Object.assign(p, { x: d.x, y: d.y, vx: d.vx ?? 0, vy: d.vy ?? 0, g: d.g ?? 0, drag: d.drag ?? 0, wind: d.wind ?? 0, life: d.life, delay: d.delay ?? 0, s0: d.s0 * u, s1: d.s1 * u, a0: puff ? Math.min(1, (d.a0 ?? 1) * 1.45) : d.a0 ?? 1, a1: d.a1 ?? 0, fadeIn: d.fadeIn ?? 0, rot: puff ? Math.sin((d.rot ?? 0) * 7) * 0.4 : d.rot ?? 0, vr: (d.vr ?? 0) * (puff ? 0.3 : 1), face: !!d.face, c0: d.c0 ?? 0xffffff, c1: d.c1 ?? d.c0 ?? 0xffffff, cp: d.cp ?? 1, add, bounce: !!d.bounce, sy: d.sy ?? 1, pop: !!d.pop, age: 0, on: true, strip: st, at: 0, from: st?.loop ? Math.floor(Math.random() * st.frames.length) : 0 });
+    p.img.setFrame(st ? st.frames[p.from] : d.frame).setOrigin(d.ox ?? 0.5, d.oy ?? 0.5).setBlendMode(add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL).setVisible(false);
     // Phaser sorts every object of the scene again when a depth is written, even the same one
     const z = d.z ?? (d.add ? 12 : 11); if (p.img.depth !== z) p.img.setDepth(z);
   }
@@ -69,8 +74,8 @@ export class Particles {
       if (q) { const m = q.frames.length, f = q.loop ? (p.from + Math.floor(p.age * q.loop)) % m : Math.min(m - 1, Math.floor(t * m)); if (f !== p.at) { p.at = f; p.img.setFrame(q.frames[f], false, false); } }
       let s: number, a: number;
       if (p.pop) { const k = Math.min(1, p.age / 0.2), e = k - 1; s = p.s0 + (p.s1 - p.s0) * (1 + 2.7 * e * e * e + 1.7 * e * e); a = p.a0 + (p.a1 - p.a0) * Math.max(0, (t - 0.72) / 0.28); }
-      // smoke falls apart in its own pictures, so it keeps its cover longer
-      else { s = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) * (1 - t)); a = p.a0 + (p.a1 - p.a0) * (q?.hold ? t * t : t); }
+      // puffs fall apart in their own pictures, everything else stays solid for half its life: no grey veil over the field
+      else { s = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) * (1 - t)); a = p.a0 + (p.a1 - p.a0) * (q?.hold ? Math.max(0, t * 5 - 4) : Math.max(0, t * 2 - 1)); }
       if (p.fadeIn) a *= Math.min(1, p.age / p.fadeIn);
       p.img.setPosition(p.x, p.y).setScale(s, s * p.sy).setAlpha(a).setRotation(p.face ? Math.atan2(p.vy, p.vx) : p.rot).setTint(lerpColor(p.c0, p.c1, Math.min(1, t * p.cp))).setVisible(true);
     }

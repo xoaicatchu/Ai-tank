@@ -45,7 +45,7 @@ export class TankView {
     this.barrel = scene.add.image(0, -24, `barrel-${key}`).setOrigin(4 / 56, 0.5).setScale(k);
     this.turret = im(`turret-${key}`); this.track = im(`track-${s.type}-0`); this.hull = im(`hull-${key}`);
     this.key = key; for (const i of [this.track, this.hull, this.turret, this.barrel]) this.names.set(i, i.texture.key);
-    this.ice = scene.add.image(0, -14, 'fx', 'fx-shard').setVisible(false);
+    this.ice = scene.add.image(0, -14, 'fx', 'fx-shard').setScale(0.5).setVisible(false);
     this.root = scene.add.container(s.x, s.y, [this.track, this.hull, this.barrel, this.turret]).setDepth(5);
     this.shadow = scene.add.image(s.x, s.y, 'fx', 'fx-glow').setTint(0x000000).setDepth(1).setAlpha(0.6);
     this.bubble = scene.add.image(0, 0, 'fx', 'fx-ring').setTint(0x5fd4ff).setBlendMode(Phaser.BlendModes.ADD).setDepth(9).setVisible(false);
