@@ -9,17 +9,17 @@ import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
 
 const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
 
-/** The models are drawn a little larger than their hit box so they read well on a phone. */
-const GROW = 1.16;
-/** Barrel length in world pixels, so the flash sits on the muzzle that is drawn. */
-const BARREL: Record<TankState['type'], number> = { RANGER: 44, TITAN: 38, FALCON: 49, PHANTOM: 43, THUNDER: 46, INFERNO: 42 };
+/** The models are drawn a little larger than their hit box so they read well, and larger again on an upright phone. */
+const GROW = 1.16, GROW_TALL = 1.31;
+/** Barrel length in the picture, in world pixels before growing, so the flash sits on the muzzle that is drawn. */
+const BARREL: Record<TankState['type'], number> = { RANGER: 40, TITAN: 37, FALCON: 45, PHANTOM: 41, THUNDER: 41, INFERNO: 37 };
 
-/** The pictures hold 5 pixels per world pixel for close views. Seen from afar the graphics card would skip most of them and
- *  the tank would crawl with noise, so far views use properly averaged half and quarter copies, made when first needed. */
+/** The pictures hold 5 pixels per world pixel for close views. Seen from afar the graphics card would skip some of them, so there
+ *  are copies in steps of the square root of 2, made when first needed. Every second one is an exact 2:1 average. */
 function level(scene: Phaser.Scene, key: string, lod: number): string {
   if (!lod) return key;
   const name = `${key}@${lod}`, t = scene.textures;
-  if (!t.exists(name)) { const im = t.get(level(scene, key, lod - 1)).getSourceImage() as HTMLCanvasElement; t.addCanvas(name, sheet(im.width / 2, im.height / 2, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, im.width / 2, im.height / 2); })); }
+  if (!t.exists(name)) { const im = t.get(level(scene, key, Math.max(0, lod - 2))).getSourceImage() as HTMLCanvasElement, k = lod > 1 ? 0.5 : Math.SQRT1_2, w = Math.round(im.width * k), h = Math.round(im.height * k); t.addCanvas(name, sheet(w, h, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, w, h); })); }
   return name;
 }
 
@@ -57,7 +57,7 @@ export class TankView {
   }
   get cx() { return this.x; }
   get cy() { return this.y - 16; }
-  muzzle() { const a = rad(this.angle), px = this.x + Math.sin(this.tilt) * 24 * GROW, py = this.y - Math.cos(this.tilt) * 24 * GROW; return { px, py, x: px + this.dir * Math.cos(a) * BARREL[this.s.type], y: py - Math.sin(a) * BARREL[this.s.type], rot: this.dir > 0 ? -a : Math.PI + a }; }
+  muzzle() { const g = this.grow, L = BARREL[this.s.type] * g, a = rad(this.angle), px = this.x + Math.sin(this.tilt) * 24 * g, py = this.y - Math.cos(this.tilt) * 24 * g; return { px, py, x: px + this.dir * Math.cos(a) * L, y: py - Math.sin(a) * L, rot: this.dir > 0 ? -a : Math.PI + a }; }
   jump(x: number, y: number, tilt: number) { this.x = this.tx = this.lastX = x; this.y = this.ty = this.lastY = y; this.tilt = this.tt = tilt; }
   target(x: number, y: number, tilt: number) { this.tx = x; this.ty = y; this.tt = tilt; }
   fired(power: number) { this.recoil = 1; this.kick = 0.02 + power / 4000; this.susV += 46; this.rockV -= 1.1 + power / 70; }
@@ -69,14 +69,15 @@ export class TankView {
     for (const [p, im] of [['hull', this.hull], ['turret', this.turret]] as const) { const t = `${p}-${this.key}`, n = level ? `${t}-${level}` : t, m = this.scene.textures; if (!m.exists(n)) m.addCanvas(n, scorchedPart(this.s.type, p, this.s.paint, level as 1 | 2 | 3)); this.names.set(im, n); this.show(im); }
   }
   private lod = 0; private names = new Map<Phaser.GameObjects.Image, string>();
-  private show(im: Phaser.GameObjects.Image) { im.setTexture(level(this.scene, this.names.get(im)!, this.lod)).setScale(2 ** this.lod / TANK_SCALE); }
+  private show(im: Phaser.GameObjects.Image) { const n = this.names.get(im)!, w = this.scene.textures.get(n).getSourceImage().width; im.setTexture(level(this.scene, n, this.lod)); im.setScale(w / im.frame.width / TANK_SCALE); }
+  private get grow() { const { width, height } = this.scene.scale; return height > width ? GROW_TALL : GROW; }
 
   revive(hp: number) { this.alive = true; this.hp = this.shownHp = hp; this.scars(0); for (const i of [this.hull, this.track, this.turret, this.barrel]) i.clearTint().setVisible(true); this.lost?.img.destroy(); this.lost = null; this.label.setVisible(true); }
   wreck(explode: boolean) {
     this.alive = false; this.hp = 0;
     this.scars(3); this.hull.clearTint().setRotation(0.03); this.hull.y = 2.5; this.track.setTint(0x6a625c);
     this.turret.setVisible(false); this.barrel.setVisible(false); this.label.setVisible(false); this.bubble.setVisible(false);
-    const img = this.scene.add.image(this.x - this.dir * 20, this.y - 2, this.turret.texture.key).setOrigin(0.5, 34 / 64).setScale(GROW * this.turret.scaleX * this.dir, GROW * this.turret.scaleX).setDepth(4);
+    const img = this.scene.add.image(this.x - this.dir * 20, this.y - 2, this.turret.texture.key).setOrigin(0.5, 34 / 64).setScale(this.grow * this.turret.scaleX * this.dir, this.grow * this.turret.scaleX).setDepth(4);
     this.lost = { img, vx: explode ? -this.dir * 90 + (Math.random() - 0.5) * 120 : 0, vy: explode ? -430 : 0, vr: explode ? 7 * -this.dir : 0, still: false };
     if (explode) img.setPosition(this.x, this.y - 30);
   }
@@ -99,9 +100,9 @@ export class TankView {
     const dx = this.x - this.lastX; this.lastX = this.x; this.lastY = this.y;
     this.dist += dx * this.dir; this.moving = Math.max(0, this.moving - dt * 4);
     if (Math.abs(dx) > 0.12 && this.alive) this.moving = 1;
-    const lod = Phaser.Math.Clamp(Math.floor(Math.log2(TANK_SCALE / (GROW * zoom)) + 0.1), 0, 2);
+    const g = this.grow, lod = Phaser.Math.Clamp(Math.floor(2 * Math.log2(TANK_SCALE / (g * zoom))), 0, 4); // rounded down: never fewer picture pixels than screen pixels
     if (lod !== this.lod) { this.lod = lod; for (const i of this.names.keys()) this.show(i); }
-    if (this.alive) { const n = `track-${this.s.type}-${((Math.floor(this.dist / 1.1) % TANK_FRAMES) + TANK_FRAMES) % TANK_FRAMES}`; if (n !== this.names.get(this.track)) { this.names.set(this.track, n); this.show(this.track); } }
+    if (this.alive) { const n = `track-${this.s.type}-${((Math.floor(this.dist / (1.1 * g)) % TANK_FRAMES) + TANK_FRAMES) % TANK_FRAMES}`; if (n !== this.names.get(this.track)) { this.names.set(this.track, n); this.show(this.track); } }
     this.recoil *= Math.exp(-dt * 7); this.kick *= Math.exp(-dt * 6); this.flash = Math.max(0, this.flash - dt * 5);
     // the body rocks on its suspension: back when firing or pulling away, nose down when braking
     const v = this.motion || this.flying ? 0 : (dx * this.dir) / Math.max(dt, 0.001), acc = Phaser.Math.Clamp((v - this.speed) / 60, -1.5, 1.5);
@@ -110,7 +111,7 @@ export class TankView {
     const idle = this.alive ? Math.sin(time * (18 + TANKS[this.s.type].engine.freq / 8)) * (this.moving > 0 ? 0.42 : 0.16) : 0;
     const body = this.sus + idle + this.charge * (1.2 + Math.sin(time * 70) * 0.5);
     const back = Math.max(this.recoil * 9, this.charge * 6 + this.charge * Math.sin(time * 90) * 0.7);
-    this.root.setPosition(this.x, this.y + 1.5).setRotation(this.tilt - this.kick * this.dir).setScale(this.dir * GROW, GROW);
+    this.root.setPosition(this.x, this.y + 1.5).setRotation(this.tilt - this.kick * this.dir).setScale(this.dir * g, g);
     if (this.alive) { this.hull.setRotation(this.rock).y = body; this.turret.setRotation(this.rock).y = body; this.scars(this.hp > this.maxHp * 0.6 ? 0 : this.hp > this.maxHp * 0.3 ? 1 : 2); }
     const px0 = Math.sin(this.rock) * 24, py0 = -Math.cos(this.rock) * 24;
     const th = -rad(this.angle) - this.dir * this.tilt + this.rock * 0.4;
@@ -119,16 +120,16 @@ export class TankView {
     this.vis += (want - this.vis) * (1 - Math.exp(-dt * 5));
     this.root.setAlpha(this.vis).setVisible(this.vis > 0.02);
     if (this.alive) { const c = this.flash > 0.5 ? 0xffffff : this.frozen ? 0x9fe6ff : 0xffffff; for (const i of [this.hull, this.turret, this.track, this.barrel]) { if (this.flash > 0.5) i.setTintFill(0xffffff); else if (this.frozen) i.setTint(c); else i.clearTint(); } }
-    this.shadow.setPosition(this.x, this.y + 3).setScale(0.78, 0.12).setRotation(this.tilt).setAlpha(0.7 * this.vis);
+    this.shadow.setPosition(this.x, this.y + 3).setScale(0.68 * g, 0.12).setRotation(this.tilt).setAlpha(0.7 * this.vis);
     if (this.lost && !this.lost.still) { const l = this.lost; l.vy += 620 * dt; l.img.x += l.vx * dt; l.img.y += l.vy * dt; l.img.rotation += l.vr * dt; if (l.vr) this.fx.trail('wreck', l.img.x, l.img.y, l.vx, l.vy, dt); if (l.vy > 0 && this.solid(l.img.x, l.img.y + 6)) { if (l.vy < 90) l.still = true; l.vy *= -0.28; l.vx *= 0.5; l.vr *= 0.35; l.img.y -= 2; } if (l.img.y > 2000) l.still = true; }
     if (this.hold > 0) this.hold -= dt; else this.shownHp += (this.hp - this.shownHp) * (1 - Math.exp(-dt * 6));
 
     const shield = this.alive && this.shield > 0 && !this.hidden;
-    this.bubble.setVisible(shield); if (shield) this.bubble.setPosition(this.x, this.y - 17).setScale(0.36 + Math.sin(time * 4) * 0.008).setAlpha(0.55 + Math.sin(time * 7) * 0.12);
+    this.bubble.setVisible(shield); if (shield) this.bubble.setPosition(this.x, this.y - 15 * g).setScale(0.31 * g + Math.sin(time * 4) * 0.008).setAlpha(0.55 + Math.sin(time * 7) * 0.12);
     const show = this.alive && this.vis > 0.15;
     this.plate.clear(); this.label.setVisible(show);
     if (!show) return;
-    const u = (dpr / zoom) * Phaser.Math.Clamp((zoom / dpr) * 1.3, 0.72, 1), by = this.y - 60 - 13 * u; // smaller when the view is wide, or a row of tanks hides behind its own bars
+    const u = (dpr / zoom) * Phaser.Math.Clamp((zoom / dpr) * 1.3, 0.72, 1), by = this.y - 6 - 47 * g - 13 * u; // smaller when the view is wide, or a row of tanks hides behind its own bars
     this.label.setPosition(this.x + 5 * u, by - 3 * u).setScale(0.52 * u).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffc4c8' : '#ffffff');
     // the dial says it all while aiming; the bar would only stand in its way
     if (!this.aiming) drawPlate(this.plate, this.x, by, u, { hp: this.hp / this.maxHp, shown: this.shownHp / this.maxHp, step: HP_NOTCH / this.maxHp, shield: this.shield / 350, team: this.s.team, bob: current ? Math.sin(time * 6) : null });
