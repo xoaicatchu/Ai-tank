@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
-import { FX_TEXTURES, THEMES } from '@tl/assets';
+import { FX_TEXTURES } from '@tl/assets';
 import { TANK_IDS, WEAPONS, type MapId, type TankTypeId } from '@tl/shared';
-import { art, cloud, hasArt, paintSky, sheet, tankPart } from './art';
+import { art, cloud, hasArt, LIQUID, paintSky, pixels, sheet, tankPart } from './art';
 
 /** Picture pixels per world pixel. */
 export const TANK_SCALE = 5;
@@ -52,14 +52,22 @@ export function buildTank(scene: Phaser.Scene, type: TankTypeId, paint: string) 
 }
 export const allTankTypes = TANK_IDS;
 
+/** Rendered pixels per world pixel of the liquid strip, and the height of the foreground as a share of the view. */
+export const LIQUID_PX = 2, FORE_H = 0.24;
 export function buildScene(scene: Phaser.Scene, map: MapId, low: boolean) {
-  add(scene, `bg-${map}-0`, () => sheet(low ? 640 : 1280, low ? 400 : 800, (c) => paintSky(c, map, low ? 640 : 1280, low ? 400 : 800)));
-  for (const i of [1, 2, 3]) add(scene, `bg-${map}-${i}`, () => { return art(`land-${map}-${i}`); });
-  for (let i = 0; i < 3; i++) add(scene, `cloud-${map}-${i}`, () => cloud(i, THEMES[map].cloud.tint));
+  add(scene, `bg-${map}-0`, () => { const w = low ? 960 : 1280, h = low ? 540 : 720; return hasArt(`sky-${map}`) ? (low ? sheet(w, h, (c) => c.drawImage(art(`sky-${map}`), 0, 0, w, h)) : art(`sky-${map}`)) : sheet(w, h, (c) => paintSky(c, map, w, h)); });
+  for (const i of [1, 2, 3]) add(scene, `bg-${map}-${i}`, () => art(`land-${map}-${i}`));
+  if (!low && hasArt(`fore-${map}`)) add(scene, `fore-${map}`, () => art(`fore-${map}`));
+  for (let i = 0; i < 3; i++) add(scene, `cloud-${map}-${i}`, () => cloud(i, map));
+  const sea = `prop-${LIQUID[map]}-0`; if (!hasArt(sea)) return;
+  add(scene, `sea-${map}`, () => art(sea));
+  // the brightest ripples on their own, so they can slide over the surface as moving highlights
+  if (!low) add(scene, `sea-${map}-glint`, () => { const d = pixels(sea), a = d.data; for (let i = 0; i < a.length; i += 4) { const l = Math.max(a[i], a[i + 1], a[i + 2]) / 255, k = Math.max(0, (l - 0.5) * 2) ** 1.4; a[i + 3] = a[i + 3] * k; } return sheet(d.width, d.height, (c) => c.putImageData(d, 0, 0)); });
 }
 export function buildProp(scene: Phaser.Scene, name: string, seed: number) {
-  const v = hasArt(`prop-${name}-${seed % 3}`) ? seed % 3 : 0, key = `prop-${name}-${v}`;
-  add(scene, key, () => art(key));
+  let n = 1; while (hasArt(`prop-${name}-${n}`)) n++;
+  const key = `prop-${name}-${seed % n}`;
+  add(scene, key, () => art(key)); if (name === 'banner') add(scene, 'prop-cloth-0', () => art('prop-cloth-0'));
   return key;
 }
 export const propWidth = (name: string) => art(`prop-${name}-0`).width / PROP_SCALE;
