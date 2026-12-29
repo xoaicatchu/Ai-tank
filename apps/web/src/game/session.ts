@@ -123,8 +123,10 @@ export const botSetup = (i: number, team: number, level: BotLevel, from: readonl
   return { id: `bot${i}`, name: usePrefs.getState().lang === 'vi' ? name : BOT_NAMES_EN[BOT_NAMES.indexOf(name)], team, type, paint: TANKS[type].color, loadout: botPerks(type), bot: level };
 };
 
+/** Tanks in a free for all against the machine; more would make the wait between two turns too long. */
+export const FFA_LOCAL = 5;
 export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, stage: number, turnSeconds = 25) {
-  const n = mode === 'ffa' ? 5 : MODE_SLOTS[mode];
+  const n = mode === 'ffa' ? FFA_LOCAL : MODE_SLOTS[mode];
   const boss = isBoss(stage), vi = usePrefs.getState().lang === 'vi', chief = bossOf(stage);
   // the boss of a stage is always the same tank, so a second try meets the same opponent
   const grade = (b: PlayerSetup, i: number): PlayerSetup => { const p = boss && !i ? { ...b, type: chief.type, paint: chief.paint, name: `${vi ? 'Trùm' : 'Boss'} ${chief.name[vi ? 'vi' : 'en']}`, boss: true } : b, n = boss && i ? stage - 1 : stage /* those beside a boss are ordinary tanks */; return { ...p, loadout: stagePerks(n, p.type), tough: stageTough(n), power: stagePower(n) }; };

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ITEMS, isBoss, LOADOUT_SIZE, MAP_IDS, MAPS, MODE_SLOTS, MODES, PERK_IDS, rankName, STAGE_OF, stageLevel, TANK_IDS, tankLevel, TANKS, upCost, UP_MAX, WEAPON_IDS, WEAPONS, type GameMode, type MapId, type PerkId, type TankTypeId } from '@tl/shared';
 import type { MatchResult, RoomSettings } from '@tl/protocol';
 import { paintMap } from '../game/art';
-import { duels, otherTank, practice, ReplaySession, stageMap, stageRun, type Session } from '../game/session';
+import { duels, FFA_LOCAL, otherTank, practice, ReplaySession, stageMap, stageRun, type Session } from '../game/session';
 import { click } from '../game/sound';
 import { errText, useT, type Key } from '../i18n';
 import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
@@ -100,7 +100,7 @@ const LEVELS = ['easy', 'normal', 'hard', 'expert'] as const;
 const TankRow = ({ name, value, onChange }: { name: string; value: TankTypeId; onChange: (t: TankTypeId) => void }) => { const paints = usePrefs((s) => s.paints), { l } = useT(); return <div className="panel cut opt"><h3>{name}<span>{TANKS[value].name}, {l(TANKS[value].role)}</span></h3><div className="tank-row" role="radiogroup" aria-label={name}>{TANK_IDS.map((id) => <button key={id} type="button" role="radio" aria-checked={id === value} aria-label={TANKS[id].name} onClick={() => { click(); onChange(id); }}><TankPic type={id} paint={paints[id]} w={52} /></button>)}</div></div>; };
 
 export function Solo({ play }: { play: Play }) {
-  const { t } = useT(), [kind] = useState<SoloKind>(() => { const k = soloKind; soloKind = 'ai'; return k; }), [lv, setLv] = useState<Start>('run'), [mode, setMode] = useState<Exclude<GameMode, 'practice'>>('1v1'), [map, setMap] = useState<MapId | 'RANDOM'>('GREEN_VALLEY'), n = MODE_SLOTS[mode], p = usePrefs(), [second, setSecond] = useState(otherTank);
+  const { t } = useT(), [kind] = useState<SoloKind>(() => { const k = soloKind; soloKind = 'ai'; return k; }), [lv, setLv] = useState<Start>('run'), [mode, setMode] = useState<Exclude<GameMode, 'practice'>>('1v1'), [map, setMap] = useState<MapId | 'RANDOM'>('GREEN_VALLEY'), n = mode === 'ffa' ? FFA_LOCAL : MODE_SLOTS[mode], p = usePrefs(), [second, setSecond] = useState(otherTank);
   const drill = () => play(() => { const m = pickMap(map); return practice(m, MAPS[m].gravity); }), two = () => play(duels(pickMap(map), second)), ai = () => play(stageRun(mode, map === 'RANDOM' ? undefined : map, lv === 'run' ? undefined : STAGE_OF[lv]));
   return <Page title={t(kind === 'ai' ? 'solo' : kind)} wide map={map} foot={<footer className="page-foot">{kind === 'ai' && <div className="foot-more"><Btn className="btn-ghost" onClick={drill}><Icon n="target" />{t('practice')}</Btn><Btn className="btn-ghost" onClick={two}><Icon n="tank" />{t('local')}</Btn></div>}<PlayBtn small name={t('start')} onClick={kind === 'ai' ? ai : kind === 'local' ? two : drill} /></footer>}>
     <h2 className="sub-title">{t('mapsTitle')}</h2><MapPicker value={map} onChange={setMap} />

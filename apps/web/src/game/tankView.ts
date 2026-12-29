@@ -10,7 +10,7 @@ import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
 const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
 
 /** The models are drawn a little larger than their hit box so they read well, and larger again on an upright phone. */
-export const GROW = 1.16; export const GROW_TALL = 1.9;
+export const GROW = 1.16; export const GROW_TALL = 1.5;
 /** A boss is drawn bigger still, with a red rim; what a shell hits stays the same. */
 const GROW_BOSS = 1.2, RIM = 0xf7303c;
 /** Barrel length in the picture, in world pixels before growing, so the flash sits on the muzzle that is drawn. */

@@ -19,6 +19,7 @@ import { buildAtlas, SHELL_SCALE } from './textures';
 /** where the aimed shell comes down; `hit`: which of the others it meets, `own`: its blast reaches the tank that fires */
 interface Landing { x: number; y: number; hit: number; own: boolean }
 const OWN = { vi: 'Trúng mình', en: 'Hits you' };
+const MATE = { vi: 'Trúng đồng đội', en: 'Hits a teammate' };
 /** smallest zoom, in CSS px per world px, for a picture with both duellists; a tank is still about 26 px wide or more */
 const READABLE = 0.26;
 /** how long the force takes from 0 to 100 while the fire button is held */
@@ -199,7 +200,7 @@ export class BattleScene extends Phaser.Scene {
     this.view.cull(this.cx - W / 2 - 40, this.cy - H / 2 - 40, this.cx + W / 2 + 40, this.cy + H / 2 + 40);
     this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), held ? 0 : dt, h.wind * 2.5);
     this.drawGauge(); this.drawReach();
-    if ((this.hudAt += dt) > 0.15) { this.hudAt = 0; if (sized !== `${window.innerWidth}x${window.innerHeight}`) resizeBattle(); /* some phones report the new size only after the turn */ this.clockHud(); }
+    if ((this.hudAt += dt) > 0.15) { this.hudAt = 0; if (sized !== `${window.innerWidth}x${window.innerHeight}`) resizeBattle(); /* some phones report the new size only after the turn */ this.clockHud(); this.seeThrough(); }
     for (const f of along) f();
     this.autoTune(dt);
   }
@@ -471,15 +472,17 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // ================================================================ camera
-  dpr() { return this.scale.width / Math.max(1, window.innerWidth); }
-  private tall() { return window.innerHeight >= window.innerWidth; }
+  /** The size of the page, kept between checks: asking the browser for it makes it lay the page out, which costs time in every frame. */
+  private pageW = window.innerWidth; private pageH = window.innerHeight;
+  dpr() { return this.scale.width / Math.max(1, this.pageW); }
+  private tall() { return this.pageH >= this.pageW; }
   private fitDpr = 0;
   private fit() {
-    this.winAt = 0; this.stale = 2; const d = this.dpr(); if (this.fitDpr) this.zoom *= d / this.fitDpr; this.fitDpr = d; // zoom counts canvas pixels, which change size when the quality steps down
+    this.pageW = window.innerWidth; this.pageH = window.innerHeight; this.winAt = 0; this.stale = 2; const d = this.dpr(); if (this.fitDpr) this.zoom *= d / this.fitDpr; this.fitDpr = d; // zoom counts canvas pixels, which change size when the quality steps down
     this.cameras.main.setSize(this.scale.width, this.scale.height); }
   /** Mouse and keyboard with the wide console; the same test as in ui/Hud.tsx. */
-  private desk() { return !coarse.matches && window.innerHeight > 520 && window.innerWidth > window.innerHeight; }
-  private small() { return !this.tall() && window.innerHeight <= 520; }
+  private desk() { return !coarse.matches && this.pageH > 520 && this.pageW > this.pageH; }
+  private small() { return !this.tall() && this.pageH <= 520; }
   /** how often the page still has to be measured: twice after it has changed, because a change can take a moment to settle */
   private stale = 2; private watch: MutationObserver | null = null;
   private winAt = 0; private winCss = NO_WIN; private winKey = '';
@@ -503,10 +506,10 @@ export class BattleScene extends Phaser.Scene {
     return this.winCss;
   }
   /** Where the ground line should run in that window, in canvas px. It sinks a little while the controls are away. */
-  private line(idle = true) { const { t, b, solid } = this.win(), h = useHud.getState(), low = idle || h.myTurn ? b : (b + window.innerHeight) / 2; return (t + (low - t) * (solid.length ? 0.8 : 0.72)) * this.dpr(); }
+  private line(idle = true) { const { t, b, solid } = this.win(), h = useHud.getState(), low = idle || h.myTurn ? b : (b + this.pageH) / 2; return (t + (low - t) * (solid.length ? 0.8 : 0.72)) * this.dpr(); }
   /** The scenery is composed for a landscape picture with its ground line at 58 %. */
   private stage() { return this.line() / 0.58; }
-  private baseZoom() { const w = window.innerWidth, view = this.tall() ? clamp(w * 1.65, 600, 1150) : this.small() ? 1160 : clamp(w * 0.92, 1180, 1720); return (w / view) * this.dpr(); }
+  private baseZoom() { const w = this.pageW, view = this.tall() ? clamp(w * 1.65, 600, 1150) : this.small() ? 1160 : clamp(w * 0.92, 1180, 1720); return (w / view) * this.dpr(); }
   /** what an air strike is coming down on: the picture stays there until the next turn */
   private strike: { x: number; y: number } | null = null;
   /** how far the ground lies below the point that is looked at */ private foot = 40; private rise = 0;
@@ -717,9 +720,10 @@ export class BattleScene extends Phaser.Scene {
     if (foe && !this.touching(t, foe)) tag(far(foe.x).toFixed(1), foe, foe.y - foe.crown + 24 * u, 'foe');
     if (land) {
       this.sight(g, t, land, u, hue);
-      if (land.own) tag(lt(OWN), { x: t.x - t.dir * 104 * u, y: t.y }, 16 * u, 'low', t.dir > 0 ? 'right' : 'left');
+      const wrong = this.wrong(t, land); // the own side would be hit
+      if (wrong) tag(lt(wrong === t ? OWN : MATE), { x: wrong.x - t.dir * (wrong === t ? 104 : 128) * u, y: wrong.y }, 16 * u, 'low', t.dir > 0 ? 'right' : 'left');
       // on the rival, or right beside, one number is enough
-      if (!land.own && far(land.x) > 0 && Math.abs(land.x - t.x) > 60 * u && !(foe && Math.abs(land.x - foe.x) < 64 * u)) { const hit = q.hit < 0 ? null : [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden)[q.hit]; // beside a tank, never over its name and health
+      if (!wrong && far(land.x) > 0 && Math.abs(land.x - t.x) > 60 * u && !(foe && Math.abs(land.x - foe.x) < 64 * u)) { const hit = q.hit < 0 ? null : [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden)[q.hit]; // beside a tank, never over its name and health
         const by = hit ?? [...this.tanks.values()].find((v) => v !== t && v.alive && !v.hidden && Math.abs(v.x - land.x) < 100 * u && Math.abs(v.y - land.y) < 110 * u); tag(far(land.x).toFixed(1), by ? { x: by.x + (Math.sign(land.x - by.x) || -side) * 92 * u, y: land.y } : land, by ? 14 * u : 40 * u, h.flying ? 'blue' : 'gold'); }
     }
     this.goal(g, u);
@@ -774,8 +778,9 @@ export class BattleScene extends Phaser.Scene {
     // the arrow of the page that leads to a rival outside an upright picture (ui/Hud.tsx)
     if (edge) taken.push({ l: edge.right ? W - 66 : 0, r: edge.right ? W : 66, t: edge.y - 15, b: edge.y + 15 });
     if (o.fade > 0) { const n = this.degrees(o.fade), w = n.width / d / 2 - 2, at = [20, -20, 32, -32, 44, 56, -44].map((a) => pt(clamp(h.angle + a, -12, 125), r0 + 38 * u)), c = at.find((q) => { const p = scr(q); return free(around(p.x, p.y, w, 11)); }); if (c) { const p = scr(c); n.setPosition(c.x, c.y); laid.push(around(p.x, p.y, w, 11)); } else n.setVisible(false); } else this.gaugeText[0]?.setVisible(false);
-    if (land?.own && sight) {
-      const { x, y } = scr({ x: t.x, y: t.y - 16 * t.grow }), k = t.grow / u; tags.push(tag(lt(OWN), t, 'low', (w) => [-t.dir, t.dir].flatMap((s): [number, number, Way][] => [[x + s * (w / 2 + 48 * k + 10), y, s > 0 ? 'left' : 'right'], [x + s * (w / 2 + 48 * k + 10), y + 26, s > 0 ? 'left' : 'right']]).concat([[x, y + 58 * k, 'up'], [x, y - 74 * k, 'down'], [x, y - 110 * k, 'down']])));
+    const wrong = land && this.wrong(t, land);
+    if (wrong && sight) {
+      const { x, y } = scr({ x: wrong.x, y: wrong.y - 16 * wrong.grow }), k = wrong.grow / u; tags.push(tag(lt(wrong === t ? OWN : MATE), wrong, 'low', (w) => [-t.dir, t.dir].flatMap((s): [number, number, Way][] => [[x + s * (w / 2 + 48 * k + 10), y, s > 0 ? 'left' : 'right'], [x + s * (w / 2 + 48 * k + 10), y + 26, s > 0 ? 'left' : 'right']]).concat([[x, y + 58 * k, 'up'], [x, y - 74 * k, 'down'], [x, y - 110 * k, 'down']])));
     } else if (land && sight) {
       const face = h.flying ? 'blue' : 'gold', mark = apart && !edge && scr({ x: apart.x, y: apart.y - 16 * apart.grow }), beside = mark && Math.abs(mark.x - sight.x) < 60 && Math.abs(mark.y - sight.y) < 46, { x, y } = sight;
       // on the rival whose distance is shown, or right beside, that one number is enough
@@ -801,12 +806,28 @@ export class BattleScene extends Phaser.Scene {
     for (const f of tags) f?.();
     if (land && sight && inside(sight)) this.sight(g, t, land, u, o.hue);
   }
-  /** Whether the shell would hurt the tank that fires it: the same distance the match goes by. */
-  private hurts(at: { x: number; y: number }, t: TankView) { const h = useHud.getState(), w = WEAPONS[h.weapon], boom = w.behavior.type === 'ballistic' ? w.impact.find((i) => i.type === 'explode') : undefined, c = tankCircle(this.pred.x, this.pred.y, TANK_HIT_RADIUS); return !h.flying && t.alive && !!boom && Math.hypot(c.x - at.x, c.y - at.y) - TANK_HIT_RADIUS < boom.radius; }
-  /** The sight; on a tank four corners stand around it instead, so the tank is still seen. */
+  /** Whether the shell would hurt a tank that stands at `p`: the same distance the match goes by. */
+  private reaches(at: { x: number; y: number }, p: { x: number; y: number }) { const h = useHud.getState(), w = WEAPONS[h.weapon], boom = w.behavior.type === 'ballistic' ? w.impact.find((i) => i.type === 'explode') : undefined, c = tankCircle(p.x, p.y, TANK_HIT_RADIUS); return !h.flying && !!boom && Math.hypot(c.x - at.x, c.y - at.y) - TANK_HIT_RADIUS < boom.radius; }
+  private hurts(at: { x: number; y: number }, t: TankView) { return t.alive && this.reaches(at, this.pred); }
+  /** The tank this shot would harm: the one it meets, else the nearest its blast reaches. Nothing is marked that would not be hurt. */
+  private struck(t: TankView, land: Landing) {
+    const all = [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden); if (land.hit >= 0) return all[land.hit];
+    const d = (v: TankView) => Math.hypot(v.x - land.x, v.y - land.y); return all.filter((v) => this.reaches(land, v)).sort((a, b) => d(a) - d(b))[0] ?? (land.own ? t : undefined);
+  }
+  /** The firing tank or a teammate, when this shot would harm one of them. */
+  private wrong(t: TankView, land: Landing) { if (land.own) return t; const v = useHud.getState().flying ? undefined : this.struck(t, land); return this.mate(t, v) ? v! : null; }
+  private mate(t: TankView, v: TankView | undefined) { return !!v && v !== t && v.s.team === t.s.team; }
+  /** The sight; on a tank four corners stand around it instead, so the tank is still seen: red on a rival, pale on one of the own side. */
   private sight(g: Phaser.GameObjects.Graphics, t: TankView, land: Landing, u: number, hue: number) {
-    const on = land.hit >= 0 ? [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden)[land.hit] : [...this.tanks.values()].find((v) => v.alive && !v.hidden && Math.abs(v.x - land.x) < 34 * v.grow + 10 * u && land.y > v.y - 38 * v.grow - 10 * u && land.y < v.y + 14 * u), color = land.own || land.hit >= 0 ? INKS.low : hue;
+    const on = useHud.getState().flying ? undefined : this.struck(t, land), color = this.mate(t, on) ? INKS.text : on || land.own ? INKS.low : hue;
     if (on) drawCorners(g, on.x, on.y - 17 * on.grow, 38 * on.grow + 3 * u, 24 * on.grow + 3 * u, u, color, land); else drawSight(g, land.x, land.y, u, color);
+  }
+  /** Computer: the small map lets a tank show through that stands behind it. */
+  private mapAt = 0; private mapEl: HTMLElement | null = null; private mapBox: DOMRect | null = null;
+  private seeThrough() {
+    if (!this.desk()) return; const now = performance.now(); if (now > this.mapAt || !this.mapEl?.isConnected) { this.mapAt = now + 1000; this.mapEl = document.querySelector<HTMLElement>('.minimap'); this.mapBox = this.mapEl?.getBoundingClientRect() ?? null; }
+    const b = this.mapBox, k = this.dpr(); if (!b || !this.mapEl) return;
+    this.mapEl.classList.toggle('through', [...this.tanks.values()].some((v) => { if (!v.alive || v.hidden) return false; const p = this.toScreen({ x: v.x, y: v.y - 16 * v.grow }), m = 40 * v.grow * this.zoom / k; return p.x / k > b.left - m && p.x / k < b.right + m && p.y / k > b.top - m && p.y / k < b.bottom + m; }));
   }
   private roofs: Box[] = []; private roofAt = 0;
   /** Computer: how much of the flight may be seen at a place. It fades out over the last 16 px before a plate at the top. */

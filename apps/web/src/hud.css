@@ -68,6 +68,7 @@
 .tip { left: 50%; top: 25%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: 84vw; } .tip-in { padding: 8px 18px; font-size: 14px; line-height: 1.35; text-align: center; color: #fff; }
 
 /* minimap */
+.minimap { transition: opacity .2s; } .minimap.through:not(:hover) { opacity: .28; }
 .hud { --mini: 220px; } .minimap { width: var(--mini); padding: 6px 6px 0; --c: 13px; } .minimap canvas { display: block; width: 100%; cursor: pointer; touch-action: none; border-radius: 3px 2px 2px; box-shadow: 0 0 0 1px #05080d, 0 0 0 2px #ffffff1c; clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px); }
 .minimap p { display: flex; justify-content: space-between; align-items: baseline; padding: 1px 12px 1px 5px; font-size: 14px; line-height: 23px; color: #9fb0c9; } .minimap b { font-size: 20px; color: #ffd27a; }
 @media (max-width: 899px) { .hud { --mini: 150px; } }

@@ -23,7 +23,7 @@ const press = { onPointerDown: (e: PE) => { (e.currentTarget as HTMLElement).dat
 function Tile({ id, name, on: lit, block, count = 0, use, children, at }: Pick<Perk, 'name' | 'on' | 'block' | 'count' | 'use'> & { id: string; children: ReactNode; /** place in the row of small ones */ at?: number }) {
   const { l } = useT(), ref = useRef<HTMLButtonElement>(null), small = at !== undefined, foot = (block?.state !== 'cool' && block?.word) || name;
   const go = () => { if (!block) { clear(); click(); use(); } else if (block.state !== 'wait') { complain('perks', block.why); sound()?.sfx('error'); shake(ref.current); } };
-  return <button ref={ref} type="button" {...press} data-state={block?.state ?? 'ready'} style={small ? css({ '--i': at % 4, '--j': Math.floor(at / 4) }) : undefined} className={`tk-tile sup sup-${id.toLowerCase()} ${small ? 'small' : ''} ${lit ? 'on' : ''}`} aria-pressed={lit} aria-disabled={!!block} aria-label={name} onClick={go}>
+  return <button ref={ref} type="button" {...press} data-state={block?.state ?? 'ready'} style={small ? css({ '--i': at % 4, '--j': Math.floor(at / 4) }) : undefined} className={`tk-tile sup sup-${id.toLowerCase()} ${small ? 'small' : ''} ${lit ? 'on' : ''} ${count > 0 ? 'counted' : ''}`} aria-pressed={lit} aria-disabled={!!block} aria-label={name} onClick={go}>
     <Plate w={60} h={62} foot={43} /><span className="tk-art">{block?.turns ? <Ring n={block.turns} of={block.of ?? block.turns} /> : block?.state === 'jam' ? <Icon n="lock" className="tk-lock" /> : children}</span>
     {count > 0 && <i className="tk-n num">{count}</i>}<b className={foot.length > 8 ? 'long' : ''}>{foot}</b>{lit && <em className="tk-tag">{l({ vi: 'Bấm lại để tắt', en: 'Tap again to cancel' })}</em>}</button>;
 }
@@ -68,7 +68,7 @@ function Line() {
 }
 /** The first turn on a phone: the stick has no labels, so say once what it does. Gone when both ways were tried, at a tap, or with the shot. */
 function Teach() {
-  const { angle, fuel, myTurn, round, busy } = usePick((s) => ({ angle: s.angle, fuel: Math.round(s.fuel), myTurn: s.myTurn, round: s.round, busy: s.charging || s.flying })), seen = usePrefs((s) => s.stickSeen), { t } = useT(), from = useRef<{ angle: number; fuel: number } | null>(null), [ok, set] = useState({ drive: false, gun: false }), done = () => usePrefs.getState().set({ stickSeen: true });
+  const seen = usePrefs((s) => s.stickSeen), { angle, fuel, myTurn, round, busy } = usePick((s) => ({ angle: seen ? 0 : s.angle, fuel: seen ? 0 : Math.round(s.fuel), myTurn: s.myTurn, round: s.round, busy: s.charging || s.flying })), { t } = useT(), from = useRef<{ angle: number; fuel: number } | null>(null), [ok, set] = useState({ drive: false, gun: false }), done = () => usePrefs.getState().set({ stickSeen: true });
   useEffect(() => { if (seen) return; if (!myTurn) { if (from.current) done(); return; } from.current ??= { angle, fuel }; const f = from.current; if (f.angle !== angle || f.fuel !== fuel) set((k) => ({ drive: k.drive || f.fuel !== fuel, gun: k.gun || f.angle !== angle })); }, [angle, fuel, myTurn, seen, round]);
   useEffect(() => { if (!ok.drive || !ok.gun) return; const i = setTimeout(done, 1100); return () => clearTimeout(i); }, [ok]);
   if (seen || !myTurn || busy) return null;
@@ -79,8 +79,11 @@ function Teach() {
 const REACH = 40, ARC = `M${on(-HALF, 66)}A66 66 0 1 1 ${on(HALF, 66)}`;
 /** One stick for both jobs: sideways drives, up and down raises and lowers the gun; a small push moves it by a tenth of a degree. The rim is the fuel, drawn like the force around the fire button. */
 function Stick() {
-  const { myTurn, fuel, angle, frozen } = usePick((s) => ({ myTurn: s.myTurn, fuel: Math.max(0, s.fuel), angle: s.angle, frozen: !!s.tanks.find((x) => x.id === s.self)?.statuses.some((x) => x.kind === 'frozen') })), { t, l } = useT(), pid = useRef<number | null>(null), was = useRef({ m: 0, a: 0 }), said = useRef(false), [at, put] = useState({ x: 0, y: 0 });
-  const dry = fuel < 0.5, stuck = frozen ? l({ vi: 'Đóng băng', en: 'Frozen' }) : dry ? l({ vi: 'Hết xăng', en: 'No fuel' }) : '';
+  const { myTurn, dry, low, frozen } = usePick((s) => ({ myTurn: s.myTurn, dry: s.fuel < 0.5, low: s.fuel <= 30, frozen: !!s.tanks.find((x) => x.id === s.self)?.statuses.some((x) => x.kind === 'frozen') })), { t, l } = useT(), pid = useRef<number | null>(null), was = useRef({ m: 0, a: 0 }), said = useRef(false), [at, put] = useState({ x: 0, y: 0 }), rim = useRef<SVGPathElement>(null), box = useRef<HTMLDivElement>(null);
+  // the rim follows the fuel by itself; the words for a screen reader are written a few times a second at most
+  useLive((s) => Math.max(0, s.fuel), (v) => { const p = rim.current!; p.style.visibility = v > 0 ? '' : 'hidden'; p.setAttribute('stroke-dasharray', `${Math.min(100, v)} 200`); });
+  useEffect(() => { const say = () => { const s = useHud.getState(), v = `${t('angle')} ${s.angle.toFixed(1)}, ${t('fuel')} ${Math.round(Math.max(0, s.fuel))}`; if (box.current?.getAttribute('aria-label') !== v) box.current?.setAttribute('aria-label', v); }; say(); const i = setInterval(say, 150); return () => clearInterval(i); }, [t]);
+  const stuck = frozen ? l({ vi: 'Đóng băng', en: 'Frozen' }) : dry ? l({ vi: 'Hết xăng', en: 'No fuel' }) : '';
   const steer = (m: 0 | 1 | -1, a: number) => {
     if (m !== was.current.m) { battle()?.setMove(m); if (m && stuck && !said.current) { said.current = true; complain('middle', frozen ? l({ vi: 'Xe đang bị đóng băng', en: 'Your tracks are frozen' }) : stuck); } }
     if (a !== was.current.a) battle()?.holdAngle(a); was.current = { m, a };
@@ -96,12 +99,12 @@ function Stick() {
   useEffect(() => { if (!myTurn) rest(); }, [myTurn]);
   useEffect(() => () => steer(0, 0), []);
   const { x, y } = at, way = (d: number) => (d === 0 && y < 0) || (d === 90 && x > 0) || (d === 180 && y > 0) || (d === 270 && x < 0);
-  return <div className={`stick pad ${fuel > 30 ? '' : 'low'} ${stuck ? 'stuck' : ''}`} data-hit role="application" aria-label={`${t('angle')} ${angle.toFixed(1)}, ${t('fuel')} ${Math.round(fuel)}`} data-down={!!(x || y)} onPointerDown={(e) => { if (!myTurn || pid.current !== null) return; e.preventDefault(); pid.current = e.pointerId; cap(e); drag(e); }} onPointerMove={(e) => pid.current === e.pointerId && drag(e)} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}>
-    <svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="74" className="ink" /><path d={ARC} className="track" />{fuel > 0 && <path d={ARC} className="fuel" pathLength={100} strokeDasharray={`${Math.min(100, fuel)} 200`} />}{TICKS.map((d) => <path key={d} d={`M${on(d, 60)}L${on(d, 72)}`} className="tick" />)}
+  return <div ref={box} className={`stick pad ${low ? 'low' : ''} ${stuck ? 'stuck' : ''}`} data-hit role="application" data-down={!!(x || y)} onPointerDown={(e) => { if (!myTurn || pid.current !== null) return; e.preventDefault(); pid.current = e.pointerId; cap(e); drag(e); }} onPointerMove={(e) => pid.current === e.pointerId && drag(e)} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}>
+    <svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="74" className="ink" /><path d={ARC} className="track" /><path ref={rim} d={ARC} className="fuel" pathLength={100} />{TICKS.map((d) => <path key={d} d={`M${on(d, 60)}L${on(d, 72)}`} className="tick" />)}
       <circle cx="75" cy="75" r="57" className="dish" /><path d="M18 75A57 57 0 0 0 132 75Z" className="low" /><circle cx="75" cy="75" r="54.5" className="lip" />
       {[0, 90, 180, 270].map((d) => <path key={d} d="M75 24.500L86 37.500H64Z" transform={`rotate(${d} 75 75)`} className={`way ${d % 180 ? 'level' : ''} ${way(d) ? 'on' : ''}`} />)}</svg>
     <i style={{ transform: `translate(${x * 0.7}px, ${y * 0.7}px)` }}><svg viewBox="0 0 60 60" aria-hidden><path d="M20 3H40L57 20V40L40 57H20L3 40V20Z" className="ink" /><path d="M20.8 5H39.200L55 20.800V30H5V20.800Z" className="hi" /><path d="M5 30H55V39.200L39.200 55H20.800L5 39.200Z" className="lo" /><path d="M21.600 7H38.400L53 21.600V38.400L38.400 53H21.600L7 38.400V21.600Z" className="lip" /><path d="M22 23H38M22 30H38M22 37H38" className="grip" /></svg></i>
-    <span className="tank-fuel num" aria-hidden>{stuck || <><Icon d={ITEM_PATHS.FUEL} />{Math.round(fuel)}</>}</span>
+    <span className="tank-fuel num" aria-hidden>{stuck || <><Icon d={ITEM_PATHS.FUEL} /><Live of={(s) => `${Math.round(Math.max(0, s.fuel))}`} /></>}</span>
   </div>;
 }
 

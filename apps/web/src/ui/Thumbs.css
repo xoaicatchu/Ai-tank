@@ -12,7 +12,7 @@
 /* ---- tiles */
 .tk-tile { --face: #26354a; --shade: #1e2a3b; --foot: #121a26; --light: #ffffff2e; position: absolute; width: var(--d); height: var(--dh); padding: 0; color: var(--dk-text); cursor: pointer; transition: transform .07s; }
 .tk-tile > * { position: absolute; pointer-events: none; } .tk-tile .dk-perks-plate { width: 100%; height: 100%; } .tk-tile .dk-perks-plate .light { stroke-width: 1.5; }
-.tk-art { left: 0; right: 0; top: 6%; height: 62%; display: grid; place-items: center; } .tk-art .ico { width: calc(38px * var(--s)); height: calc(38px * var(--s)); object-fit: contain; fill: currentColor; } .sup-fly .tk-art .ico { scale: 1.2; } .tk-tile:has(.tk-n) .tk-art { left: -5px; top: 9%; }
+.tk-art { left: 0; right: 0; top: 6%; height: 62%; display: grid; place-items: center; } .tk-art .ico { width: calc(38px * var(--s)); height: calc(38px * var(--s)); object-fit: contain; fill: currentColor; } .sup-fly .tk-art .ico { scale: 1.2; } .tk-tile.counted .tk-art { left: -5px; top: 9%; }
 .tk-tile > b { left: 0; right: 0; bottom: 3.5%; height: 26%; display: grid; place-items: center; font-size: calc(13px * var(--s)); line-height: 1; font-weight: 800; white-space: nowrap; }
 
 .tk-tile > b.long { font-size: max(12px, calc(12px * var(--s))); letter-spacing: -.2px; }
@@ -75,13 +75,13 @@
 .teach span { display: flex; align-items: center; gap: 7px; } .teach svg { width: 17px; height: 17px; flex: none; fill: var(--dk-gold); } .teach .ok { color: #a9ee8a; } .teach .ok svg { fill: #7ee85c; } .teach small { font-size: 13.5px; line-height: 17px; color: var(--dk-warm); }
 
 /* ---- the six shells, over the two big buttons, which rest meanwhile: the tanks stay in sight */
-.touch .picker { z-index: 5; left: 50%; translate: -50% 0; bottom: calc(var(--lift) - 4px); width: min(calc(324px * var(--s)), 100vw - 16px); padding: 9px; border: 1px solid transparent; border-image: var(--dk-tile-off) 16 fill / 16px / 1.5px; animation: tk-in .12s ease-out; }
-.picker .shells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.touch .picker { z-index: 5; left: 50%; bottom: calc(var(--b0) + var(--by) - 5px); translate: -50% 100%; width: min(calc(392px * var(--s)), 100vw - 12px); padding: 6px; border: 1px solid transparent; border-image: var(--dk-tile-off) 16 fill / 16px / 1.5px; animation: tk-in .12s ease-out; }
+.picker .shells { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .shell-btn { --f: var(--dk-tile); position: relative; height: calc(80px * var(--s)); color: var(--dk-text); cursor: pointer; border: 1px solid transparent; border-image: var(--f) 16 fill / var(--dk-corner) / 1.5px; transition: transform .06s; } .shell-btn > * { position: absolute; pointer-events: none; }
-.shell-btn .ico { left: 50%; top: 9%; width: calc(43px * var(--s)); height: calc(43px * var(--s)); margin-left: calc(-21.5px * var(--s)); } .shell-name { left: 2px; right: 2px; bottom: 9%; text-align: center; font-size: calc(13.5px * var(--s)); line-height: 1.1; font-weight: 700; white-space: nowrap; }
-.shell-n { right: 9px; top: 7px; font-size: calc(17px * var(--s)); line-height: 1; font-weight: 800; }
+.shell-btn .ico { left: 50%; top: 8%; width: calc(38px * var(--s)); height: calc(38px * var(--s)); margin-left: calc(-21px * var(--s)); } .shell-name { left: 2px; right: 2px; bottom: 4px; min-height: 26px; display: grid; place-content: center; text-align: center; font-size: 12px; line-height: 13px; font-weight: 700; text-wrap: balance; }
+.shell-n { right: 6px; top: 5px; font-size: calc(16px * var(--s)); line-height: 1; font-weight: 800; }
 .shell-btn[data-on='true'] { --f: var(--dk-tile-gold); color: var(--dk-ink); } .shell-btn[data-down]:enabled { transform: translateY(2px) scale(.96); } .shell-btn:disabled { --f: var(--dk-tile-off); color: #8d9bb1; cursor: default; } .shell-btn:disabled .ico { opacity: .4; filter: grayscale(.8); }
-.shell-lock { left: 0; right: 0; top: 38%; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: calc(15px * var(--s)); line-height: 1; font-weight: 800; color: var(--dk-text); } .shell-lock .icon { width: 13px; height: 13px; fill: var(--dk-gold); }
+.shell-lock { left: 0; right: 0; top: 26%; display: flex; align-items: center; justify-content: center; gap: 3px; white-space: nowrap; font-size: 13px; line-height: 1; font-weight: 800; color: var(--dk-text); } .shell-lock .icon { width: 13px; height: 13px; fill: var(--dk-gold); }
 
 /* ---- what else speaks during a turn */
 .touch .tip { z-index: 2; width: calc(100vw - 24px); max-width: 460px; justify-content: center; } .touch .tip .cap { flex: none; } .touch .tip-in { flex: 0 1 auto; font: 700 15px/19px var(--font-stencil); }
@@ -108,6 +108,6 @@
   .touch .thumbs > .force { left: calc(var(--l0) + var(--bx) + var(--d) + 12px); right: calc(var(--r0) + var(--bx) + var(--d) + 12px); }
   .mid { left: calc(50% + (var(--sl) - var(--sr)) / 2); right: auto; translate: -50% 0; bottom: calc(58px + var(--sb)); max-width: none; display: flex; align-items: center; padding: 3px 12px 4px; white-space: nowrap; } .mid p { display: flex; } .mid p span { grid-auto-flow: column; align-items: baseline; gap: 5px; padding-right: 10px; } .mid p span + span { padding-left: 10px; } .mid b { font-size: 20px; line-height: 24px; min-width: 30px; text-align: left; } .mid small { display: flex; align-items: baseline; gap: 6px; min-height: 0; margin: 0; padding-left: 10px; font-size: 14px; border-left: 1.5px solid var(--dk-ink); }
   .hud.touch .banner, .hud.touch:not(.idle) .banner:has(span) { top: calc(80px + var(--st)); margin-top: 0; }
-  .touch .thumbs .tk-stack { bottom: calc(98px + var(--sb)); } .touch .picker { bottom: calc(62px + var(--sb)); }
+  .touch .thumbs .tk-stack { bottom: calc(98px + var(--sb)); } .touch .picker { bottom: calc(60px + var(--sb)); translate: -50% 0; }
 }
 @media (prefers-reduced-motion: reduce) { .tk-line p, .tk-line .bad, .teach, .touch .picker { animation: none; } .tk-tile, .stick > i { transition: none; } }
