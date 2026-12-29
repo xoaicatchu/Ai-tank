@@ -1,0 +1,11 @@
+{
+  // The game server on the free plan of Cloudflare. dist/worker.js comes from `node build.mjs`.
+  "name": "tank-legends-server",
+  "main": "dist/worker.js",
+  "no_bundle": true,
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "GAME", "class_name": "Game" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Game"] }],
+  "vars": { "ORIGINS": "https://tank-legends.vercel.app" }
+}

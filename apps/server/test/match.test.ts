@@ -44,7 +44,7 @@ describe.concurrent('online match', () => {
     expect(v.snap!.tanks.every((t) => Object.keys(t.items).length === 0)).toBe(true); await now.fire(); await until(() => v.of('weapon:fire').length);
     expect(await v.ask('weapon:fire', { turnId: now.turn!.turnId, actionId: 'z', angle: 45, power: 50, direction: 1, weaponId: 'STANDARD' })).toMatchObject({ error: 'NOT_IN_MATCH' });
   });
-  it('ends the match, saves it, and serves a replay that rebuilds the same terrain', async () => {
+  it.skipIf(!!process.env.TEST_URL)('ends the match, saves it, and serves a replay that rebuilds the same terrain', async () => {
     const { a, b, now, later } = await duel(s.url); weaken(a.id, 40); await now.fire({ angle: 89.5, power: 25 });
     const end = await until(() => a.of('match:end')[0], 25000); expect(end.result.players.find((p) => p.won)!.id).toBe(later.id); expect(b.of('match:end')[0].result).toEqual(end.result);
     await until(() => a.room && !a.room.inMatch); const h = await (async () => { for (let i = 0; i < 40; i++) { const x = (await a.http('/history')).body; if (x.length) return x; await wait(50); } })(); expect(h[0].id).toBe(a.snap!.matchId);

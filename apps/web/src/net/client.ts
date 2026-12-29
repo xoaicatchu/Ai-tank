@@ -13,13 +13,15 @@ export let onMatch: (s: Session) => void = () => {};
 export const setOnMatch = (f: typeof onMatch) => { onMatch = f; };
 export const serverNow = () => Date.now() + offset;
 
-/** Build without a server: practice, bots and same-screen play only. */
-export const OFFLINE_BUILD = import.meta.env.VITE_OFFLINE === '1';
+/** Address of a game server on another host. Empty: the server stands behind the same address as the page. */
+const SERVER: string = import.meta.env.VITE_SERVER ?? '';
+/** Practice, bots and same-screen play only: a build without a server, or a page shown inside claude.ai, which may not call other hosts. */
+export const OFFLINE_BUILD = import.meta.env.VITE_OFFLINE === '1' && (!SERVER || /(^|\.)(claude\.ai|claudeusercontent\.com)$/.test(location.hostname));
 const TOKEN = 'tl-token';
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   if (OFFLINE_BUILD) throw new Error('OFFLINE');
   const token = localStorage.getItem(TOKEN);
-  const r = await fetch(`/api${path}`, { method: init.method ?? 'GET', headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: init.body ? JSON.stringify(init.body) : undefined });
+  const r = await fetch(`${SERVER}/api${path}`, { method: init.method ?? 'GET', headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: init.body ? JSON.stringify(init.body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((j as { error?: string }).error ?? (r.status === 429 ? 'RATE_LIMITED' : 'INVALID'));
   return j as T;
@@ -46,7 +48,7 @@ export async function connect() {
   let token: string;
   try { token = await ensureToken(); } catch { useApp.getState().patch({ online: false }); setTimeout(() => void connect(), 4000); return; }
   if (socket) return;
-  const s = (socket = io({ auth: { token }, transports: ['websocket', 'polling'], reconnectionDelay: 500, reconnectionDelayMax: 3000 }));
+  const s = (socket = io(SERVER || undefined, { auth: { token }, transports: SERVER ? ['websocket'] : ['websocket', 'polling'], reconnectionDelay: 500, reconnectionDelayMax: 3000 }));
   const app = useApp.getState;
   s.on('connect', () => { app().patch({ online: true }); best = Infinity; void sync(); s.emit(C2S.reconnect, { matchId: session?.matchId }, (r: Reply<{ active: boolean }>) => { if (r.ok && !r.active && session && !useHud.getState().result) { app().say(tr('finished')); session = null; } }); });
   s.on('disconnect', () => { app().patch({ online: false, queue: null }); });
@@ -72,7 +74,9 @@ async function sync() {
     best += 2; if (rtt <= best) { best = rtt; offset = r.t - (wall + rtt / 2); }
   });
 }
-setInterval(() => void sync(), 2500);
+setInterval(() => { if (!document.hidden) void sync(); }, 2500);
+// a phone cuts the connection while another app is in front; on return, ask at once instead of waiting for the next heartbeat to fail
+document.addEventListener('visibilitychange', () => { const s = socket; if (document.hidden || !s) return; if (!s.connected) { s.connect(); return; } s.timeout(2500).emit(C2S.ping, {}, (err: unknown) => { if (err && socket === s) { s.disconnect(); s.connect(); } }); });
 
 const ask = <T = object>(ev: string, body: object = {}): Promise<Reply<T>> => new Promise((res) => {
   if (!socket?.connected) { res({ ok: false, error: 'OFFLINE' }); return; }

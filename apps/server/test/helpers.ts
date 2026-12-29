@@ -3,8 +3,12 @@ import { generateMap, Terrain, type CarveOp } from '@tl/physics';
 import type { GameEvent, MatchSnapshot, RoomState } from '@tl/protocol';
 import { createApp } from '../src/app';
 import { Hub } from '../src/lobby/hub';
+import type { Cache } from '../src/store/cache';
+import type { Store } from '../src/store/store';
 
+/** TEST_URL runs the same tests against a server that is already up, such as the Cloudflare one. */
 export async function boot() {
+  if (process.env.TEST_URL) return { app: { close: async () => {} }, url: process.env.TEST_URL } as unknown as { app: { close(): Promise<void> }; store: Store; cache: Cache; hub: Hub; url: string };
   const { app, store, cache } = await createApp({ guestsPerHour: 1e6, socketsPerIp: 1e4, databaseUrl: process.env.TEST_DATABASE_URL ?? null, redisUrl: process.env.TEST_REDIS_URL ?? null });
   app.useLogger(['error', 'fatal']); await app.listen(0, '127.0.0.1');
   return { app, store, cache, hub: app.get(Hub), url: await app.getUrl() };

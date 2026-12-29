@@ -68,3 +68,7 @@ Bấm hoặc kéo chuột trái trên màn chơi để ngắm, bấm vào thanh 
 - Ánh sáng khi dựng hình: ảnh HDRI của [Poly Haven](https://polyhaven.com), giấy phép CC0. File HDRI không nằm trong game hay repo.
 - Biểu tượng vẽ bằng code và âm thanh: tổng hợp trong `packages/assets`, không dùng âm thanh của bên thứ ba.
 - Font: Saira Condensed (tiêu đề, số, nút) và Be Vietnam Pro (chữ thường), giấy phép SIL OFL 1.1.
+
+## Chơi online trên Cloudflare
+
+`apps/worker` chạy cùng mã máy chủ trên gói miễn phí của Cloudflare, xem [apps/worker/README.md](apps/worker/README.md).

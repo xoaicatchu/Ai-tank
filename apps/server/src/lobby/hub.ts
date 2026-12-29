@@ -15,7 +15,8 @@ interface Room {
 }
 interface Waiting { user: User; loadout: Loadout; mode: Exclude<GameMode, 'practice'>; ranked: boolean; since: number }
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const LOBBY_GRACE = 45_000, MAX_SPECTATORS = 20;
+/** long enough to send the invite in another app and come back */
+const LOBBY_GRACE = 300_000, MAX_SPECTATORS = 20;
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error });
 const key = (pw: string, salt: Buffer) => scryptSync(pw, salt, 32, { N: 1024, r: 8, p: 1 });
 
@@ -26,9 +27,10 @@ export class Hub implements OnModuleDestroy {
   private rooms = new Map<string, Room>(); private where = new Map<string, string>(); private queue = new Map<string, Waiting>();
   private online = new Set<string>();
   send: (userId: string, event: string, data: unknown) => void = () => {};
-  private pairing = setInterval(() => this.pair(Date.now()), 1000);
+  /** runs while somebody is connected, so that an empty server can sleep */
+  private pairing: NodeJS.Timeout | null = null;
   constructor(@Inject(STORE) private store: Store, @Inject(CACHE) private cache: Cache) {}
-  onModuleDestroy() { clearInterval(this.pairing); for (const r of this.rooms.values()) { r.match?.stop(); for (const p of [...r.players, ...r.spectators]) clearTimeout(p.timer); } }
+  onModuleDestroy() { if (this.pairing) clearInterval(this.pairing); for (const r of this.rooms.values()) { r.match?.stop(); for (const p of [...r.players, ...r.spectators]) clearTimeout(p.timer); } }
 
   // ------------------------------------------------------------ views
   private view(r: Room): RoomState {
@@ -47,13 +49,13 @@ export class Hub implements OnModuleDestroy {
 
   // ------------------------------------------------------------ presence
   connect(u: User) {
-    this.online.add(u.id);
+    this.online.add(u.id); this.pairing ??= setInterval(() => this.pair(Date.now()), 1000);
     const r = this.roomOf(u.id); if (!r) return;
     const m = this.audience(r).find((p) => p.id === u.id)!; clearTimeout(m.timer); m.timer = undefined; m.connected = true;
     r.match?.connected(u.id, true); this.sync(r);
   }
   disconnect(id: string) {
-    this.online.delete(id); this.leaveQueue(id);
+    this.online.delete(id); this.leaveQueue(id); if (!this.online.size && this.pairing) { clearInterval(this.pairing); this.pairing = null; }
     const r = this.roomOf(id); if (!r) return;
     const m = this.audience(r).find((p) => p.id === id)!; m.connected = false;
     // a running match has its own 60 s clock; in the lobby a reload keeps the seat for a while

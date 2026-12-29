@@ -16,7 +16,8 @@ export interface Cache {
 export class MemoryCache implements Cache {
   readonly kind = 'memory' as const;
   private m = new Map<string, { v: unknown; until: number }>();
-  private sweep = setInterval(() => { const t = Date.now(); for (const [k, e] of this.m) if (e.until < t) this.m.delete(k); }, 60_000).unref();
+  private sweep = setInterval(() => { const t = Date.now(); for (const [k, e] of this.m) if (e.until < t) this.m.delete(k); }, 60_000);
+  constructor() { (this.sweep as { unref?(): void }).unref?.(); }
   private live(k: string) { const e = this.m.get(k); return e && e.until > Date.now() ? e : null; }
   async hit(key: string, limit: number, seconds: number) { const e = this.live(key); if (!e) { this.m.set(key, { v: 1, until: Date.now() + seconds * 1000 }); return limit >= 1; } e.v = (e.v as number) + 1; return (e.v as number) <= limit; }
   async get<T>(key: string) { return (this.live(key)?.v as T) ?? null; }
