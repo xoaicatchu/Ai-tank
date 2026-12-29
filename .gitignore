@@ -8,3 +8,4 @@ playwright-report
 apps/web/dev-dist
 apps/web/dist-offline
 __pycache__
+.wrangler
