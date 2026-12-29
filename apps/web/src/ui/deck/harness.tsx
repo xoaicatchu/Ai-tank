@@ -29,7 +29,7 @@ const states: Record<string, Partial<State>> = {
   frozen: { tanks: me({ statuses: status('frozen') }) }, emp: { tanks: me({ hasSkill: true, statuses: status('emp') }), items: { SHIELD: 2 } }, teleport: { items: { TELEPORT: 1, SHIELD: 2 }, teleporting: true },
   many: { config: { ...config, mode: 'practice', stage: undefined } as MatchConfig, tanks: me({ hasSkill: true }), items: { REPAIR: 99, SHIELD: 99, TELEPORT: 99, DOUBLE: 99, AMMO: 99 } }, guide: { guide: true }, teach: {},
 };
-usePrefs.setState({ lang: q.get('lang') === 'en' ? 'en' : 'vi', deskShots: state === 'teach' ? 0 : 2, stickSeen: true, muted: true });
+usePrefs.setState({ lang: q.get('lang') === 'en' ? 'en' : 'vi', deskShots: state === 'teach' ? 0 : 2, stickSeen: state !== 'teach', muted: true });
 if (state === 'charging') battle()!.chargeAt = performance.now() - 0.6 * 3600;
 useHud.setState({ ...emptyHud, ...base, ...(states[state] ?? {}) });
 if (!states[state]) console.warn(`unknown state ${state}; there are ${Object.keys(states).join(' ')}`);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { settle, takeGift, upTank } from '../src/growth';
-import { ITEM_USES, LOADOUT_SIZE, stageTough, TANKS, upCost } from '@tl/shared';
+import { ITEM_USES, LOADOUT_SIZE, payFor, stageTough, TANKS, upCost } from '@tl/shared';
 import { duels, stageMap, stageRun } from '../src/game/session';
 import { myLoadout, usePrefs } from '../src/store';
 
@@ -46,6 +46,13 @@ describe('growth', () => {
   it('a boss is the same tank at every try, and does not repair itself', () => {
     usePrefs.getState().set({ stage: 5 }); const next = stageRun('1v1'), all = Array.from({ length: 8 }, () => foe(next(false)));
     expect(new Set(all.map((p) => `${p.type} ${p.tough}`)).size).toBe(1); for (const p of all) expect(p.loadout).not.toContain('REPAIR');
+  });
+  it('two lost battles buy the cheapest upgrade, but losing never pays like winning', () => {
+    for (const level of [0, 3, 9]) for (const stage of [1, 12, 40]) { const cheap = upCost(level), o = { stage, damage: 0, streak: 0, cheap }, lost = payFor({ ...o, won: false }).total, won = payFor({ ...o, won: true }).total; expect(lost).toBeLessThan(won); if (cheap / 2 <= (100 + 10 * Math.min(30, stage)) * 0.75) expect(lost * 2).toBeGreaterThanOrEqual(cheap); }
+  });
+  it('the first win over a boss unlocks its paint, in the saved run only', () => {
+    const end = (s: ReturnType<ReturnType<typeof stageRun>>) => { const r = { winner: 0, players: [{ id: 'me', type: 'RANGER', damage: 1000, hits: 3, kills: 1 }] } as never; s.match.result = r; return settle(s, r)!; };
+    usePrefs.getState().set({ stage: 5 }); expect(end(stageRun('1v1', undefined, 5)()).paint).toBeUndefined(); expect(end(stageRun('1v1')()).paint).toBe(0); expect(usePrefs.getState().stage).toBe(6);
   });
   it('gives the gift of a day once', () => { usePrefs.getState().set({ coins: 0, gift: { day: 0, row: 0 } }); takeGift(); takeGift(); expect(usePrefs.getState().coins).toBe(60); });
 });

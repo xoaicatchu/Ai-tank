@@ -15,6 +15,8 @@ const LATE_GRACE = 300; // ms accepted after the clock hits zero, to cover the n
 const SEEN_LIMIT = 400;
 /** ground that a stage battle wants on both sides of a tank at the start, px */
 const SAFE = 270;
+/** pieces of a bot's plan that are worked out in one tick of a stage battle (ai.ts, planning) */
+const PIECES = 4;
 
 const fail = (error: IntentError): IntentReply => ({ ok: false, error });
 
@@ -49,6 +51,9 @@ export class Match implements World {
   private grace = new Map<string, number>();
   private brains = new Map<string, AiBrain>();
   private botSteps: BotStep[] | null = null;
+  private botPlan: Generator<void, BotStep[]> | null = null;
+  /** stage battles with four tanks or more, never online: bots waste no time between their turns */
+  private readonly brisk: boolean;
   private botNextAt = 0;
   private checksum: number;
   readonly width: number;
@@ -63,6 +68,7 @@ export class Match implements World {
     secret: number = config.seed ^ 0x5bd1e995,
   ) {
     this.rng = new Rng(secret);
+    this.brisk = !!config.stage && setups.length >= 4;
     this.width = worldWidthFor(setups.length);
     const gen = generateMap(config.map, config.seed, this.width, setups.length);
     this.terrain = gen.terrain;
@@ -78,6 +84,8 @@ export class Match implements World {
     const teams = [...new Set(this.tanks.map((t) => t.team))];
     this.rng.shuffle(teams);
     if (config.mode === 'practice') teams.sort((a, b) => a - b);
+    // the first stages teach: the player always opens
+    if (config.stage && config.stage <= 3) { const own = setups.find((p) => !p.bot)?.team; teams.sort((a, b) => +(b === own) - +(a === own)); }
     const byTeam = teams.map((k) => this.tanks.filter((t) => t.team === k && t.bot !== 'dummy'));
     for (let i = 0; i < Math.max(...byTeam.map((g) => g.length)); i++) for (const g of byTeam) if (g[i]) this.order.push(g[i].id);
     for (const p of setups) if (p.bot && p.bot !== 'dummy') this.brains.set(p.id, new AiBrain(p.bot, this.rng.int(1, 1e9), p.stage));
@@ -101,6 +109,9 @@ export class Match implements World {
     if (at) Object.assign(t, at);
   }
 
+  /** A boss is not beaten by one hole under its tracks. */
+  rescue(t: TankState) { if (!t.boss) return null; const away = t.x < this.width / 2 ? -1 : 1; let spot: ReturnType<Match['findSpot']> = null; for (const d of [200, -200, 420, -420, 700]) { spot = this.findSpot(Math.max(60, Math.min(this.width - 60, t.x + away * d)), t); if (spot && Math.abs(spot.tilt) < 0.35) break; } if (!spot) return null; const at = { ...t, ...spot }; this.stepBack(at); return { x: at.x, y: at.y, tilt: at.tilt }; }
+
   private createTank(p: PlayerSetup, at: { x: number; y: number }): TankState {
     const def = TANKS[p.type], hp = Math.round((def.hp * (p.tough ?? 1)) / 10) * 10, lv = (w: WeaponId) => shellExtra(p.shells?.[w] ?? 0);
     const practice = this.config.mode === 'practice';
@@ -111,7 +122,7 @@ export class Match implements World {
       hp, maxHp: hp, shield: 0, fuel: FUEL_PER_TURN, angle: 45, dir: at.x < this.width / 2 ? 1 : -1, weapon: 'STANDARD',
       ammo: Object.fromEntries(WEAPON_IDS.map((w) => [w, !def.shells.includes(w) ? 0 : practice ? -1 : WEAPONS[w].ammo + (WEAPONS[w].ammo > 0 && w !== 'NUKE' ? lv(w) : 0)])) as TankState['ammo'],
       items, hasSkill: practice || p.loadout.includes('SKILL'), skillCd: 0, flyCd: 0, statuses: [], alive: true, connected: true, bot: p.bot ?? null, last: null,
-      stats: { damage: 0, shots: 0, hits: 0, kills: 0, taken: 0, weapons: {} },
+      stats: { damage: 0, shots: 0, hits: 0, kills: 0, taken: 0, weapons: {} }, ...(p.boss && this.config.stage ? { boss: true } : {}),
     };
   }
 
@@ -149,6 +160,7 @@ export class Match implements World {
     if (t.bot) this.runBot(t, now);
     if (this.phase === 'aiming' && this.turnEndsAt && now > this.turnEndsAt + LATE_GRACE) this.endTurn(now, 'timeout');
   }
+  private get gap() { return this.brisk ? 400 : TURN_GAP_MS; }
   private ended() { return (this.phase as Phase) === 'ended'; }
 
   private endTurn(now: number, reason: 'fired' | 'timeout' | 'skip') {
@@ -193,7 +205,7 @@ export class Match implements World {
     this.fired = false;
     this.itemUsed = false;
     this.steps = 0;
-    this.botSteps = null;
+    this.botSteps = this.botPlan = null;
     this.phase = 'aiming';
     this.seen.clear();
     t.fuel = FUEL_PER_TURN;
@@ -211,7 +223,7 @@ export class Match implements World {
 
     this.turnStartedAt = now;
     this.turnEndsAt = this.config.turnSeconds ? now + this.config.turnSeconds * 1000 : 0;
-    this.botNextAt = now + 1100;
+    this.botNextAt = now + (this.brisk ? 450 : 1100);
     if (wasCloaked) this.send(now, { type: 'status:clear', tankId: t.id, status: 'cloak', x: t.x, y: t.y, tilt: t.tilt });
     this.send(now, {
       type: 'turn:start', turnId: this.turnId, round: this.round, tankId: t.id, wind: this.env.wind, endsAt: this.turnEndsAt, fuel: t.fuel, skillCd: t.skillCd,
@@ -387,7 +399,7 @@ export class Match implements World {
     r.events.push({ t: duration, body: { type: 'terrain:checksum', value: this.checksum, carves: this.carves.length } });
     this.brains.get(t.id)?.observe(r.firstImpact, this, r.enemyHit);
     this.flush(r, now);
-    this.resolveEndsAt = now + duration + TURN_GAP_MS + (r.kills ? 900 : 0);
+    this.resolveEndsAt = now + duration + this.gap + (r.kills ? 900 : 0);
     return { ok: true };
   }
 
@@ -408,7 +420,7 @@ export class Match implements World {
     r.launch(blocked ? p.x : m.x, blocked ? p.y : m.y, v.vx, v.vy, FLY_SPEC, { type: 'ballistic' }, [{ type: 'land' }]);
     const ms = r.run();
     this.flush(r, now);
-    this.resolveEndsAt = now + ms + TURN_GAP_MS;
+    this.resolveEndsAt = now + ms + this.gap;
     return { ok: true };
   }
 
@@ -559,11 +571,17 @@ export class Match implements World {
 
   // ---------------------------------------------------------------- bots
   private runBot(t: TankState, now: number) {
+    if (this.config.stage && !this.botSteps) {
+      this.botPlan ??= this.brains.get(t.id)!.planning(this, t);
+      for (let i = 0; i < PIECES && !this.botSteps; i++) { const r = this.botPlan.next(); if (r.done) this.botSteps = r.value; }
+      if (!this.botSteps) return;
+    }
     if (now < this.botNextAt) return;
     this.botSteps ??= this.brains.get(t.id)!.plan(this, t);
     const step = this.botSteps.shift();
     if (!step) { this.endTurn(now, 'skip'); return; }
-    this.botNextAt = now + step.delay;
+    // driving keeps its pace, the engine allows no more
+    this.botNextAt = now + step.delay * (this.brisk && step.intent.type !== 'MOVE' ? 0.5 : 1);
     const intent = { ...step.intent, turnId: this.turnId, actionId: `b${this.botSteps.length}` } as Intent;
     this.handle(t.id, intent, now);
   }

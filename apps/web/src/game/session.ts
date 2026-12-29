@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { armorMul, bossTank, BOT_NAMES, BOT_NAMES_EN, ENGINE_VERSION, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
+import { armorMul, bossOf, BOT_NAMES, BOT_NAMES_EN, ENGINE_VERSION, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -125,9 +125,9 @@ export const botSetup = (i: number, team: number, level: BotLevel): PlayerSetup 
 
 export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, stage: number, turnSeconds = 25) {
   const n = mode === 'ffa' ? 5 : MODE_SLOTS[mode];
-  const boss = isBoss(stage), vi = usePrefs.getState().lang === 'vi', chief = bossTank(stage);
+  const boss = isBoss(stage), vi = usePrefs.getState().lang === 'vi', chief = bossOf(stage);
   // the boss of a stage is always the same tank, so a second try meets the same opponent
-  const grade = (b: PlayerSetup, i: number): PlayerSetup => { const p = boss && !i ? { ...b, type: chief, paint: TANKS[chief].color, name: `${vi ? 'Trùm' : 'Boss'} ${b.name}` } : b; return { ...p, loadout: stagePerks(stage, p.type), tough: stageTough(stage), power: stagePower(stage) }; };
+  const grade = (b: PlayerSetup, i: number): PlayerSetup => { const p = boss && !i ? { ...b, type: chief.type, paint: chief.paint, name: `${vi ? 'Trùm' : 'Boss'} ${chief.name[vi ? 'vi' : 'en']}`, boss: true } : b, n = boss && i ? stage - 1 : stage /* those beside a boss are ordinary tanks */; return { ...p, loadout: stagePerks(n, p.type), tough: stageTough(n), power: stagePower(n) }; };
   const players = [grown(), ...Array.from({ length: n - 1 }, (_, i) => ({ ...botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, stageLevel(stage)), stage, level: stage })).map((b, i) => (b.team ? grade(b, i) : b))];
   return new LocalSession({ mode, map, seed: seed(), turnSeconds, items: true, friendlyFire: true, crates: true, ranked: false, stage }, players, ['me']);
 }

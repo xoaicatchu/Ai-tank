@@ -8,7 +8,7 @@ import { useTip } from './Tip';
 /** how far beside the button the mouse may let go and still fire, in CSS px */
 const SLIP = 40;
 /** the gauge runs clockwise over this many degrees; the rest, at the bottom, belongs to the key */
-const HALF = 152, turn = (d: number) => `rotate(${d}deg)`;
+export const HALF = 152; const turn = (d: number) => `rotate(${d}deg)`;
 /** Outlines of the letters, 40 high on a stem of 11: [width, path]. Drawn for this button, so the word has the same weight and corners as the tiles. */
 const GLYPHS: Record<string, [number, string]> = {
   B: [29, 'M0 0H21L28 6V15L24.5 19.5L29 24V34L22 40H0ZM11 9.5H17.5V15.5H11ZM11 24H18V30.5H11Z'],
@@ -40,8 +40,8 @@ const Word = ({ text }: { text: string }) => {
     {rows.length > 1 ? rows.map((r, i) => <Line key={i} text={r} y={i ? 73 : 36} k={0.7} />) : <Line text={s} y={/[^A-Z]/.test(s) ? 62 : 54} k={0.75} />}</svg>;
 };
 /** point on the gauge at `d` degrees from the top */
-const on = (d: number, r: number) => `${(75 + r * Math.sin((d * Math.PI) / 180)).toFixed(2)} ${(75 - r * Math.cos((d * Math.PI) / 180)).toFixed(2)}`;
-const TICKS = Array.from({ length: 9 }, (_, i) => (i + 1) * 0.2 * HALF - HALF);
+export const on = (d: number, r: number) => `${(75 + r * Math.sin((d * Math.PI) / 180)).toFixed(2)} ${(75 - r * Math.cos((d * Math.PI) / 180)).toFixed(2)}`;
+export const TICKS = Array.from({ length: 9 }, (_, i) => (i + 1) * 0.2 * HALF - HALF);
 
 /** The one thing to press. A tap fires with the force on the ruler; held, the force runs until it is let go. Let go well outside, nothing is fired.
  *  The rim shows the force: two half rings turn into their windows, so the compositor can run them by itself on the clock of the shot (`chargeAt`). */

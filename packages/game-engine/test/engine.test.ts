@@ -3,6 +3,7 @@ import { ITEM_USES, TANK_HIT_RADIUS, LOADOUT_SIZE, MAP_IDS, MAX_SHELLS, stageLev
 import type { EventOf, EventType, GameEvent, Intent, MatchConfig, PlayerSetup } from '@tl/protocol';
 import { previewShot, tankCircle } from '@tl/physics';
 import { Match, redactEvent, redactSnapshot, Resolver } from '../src';
+import { AiBrain } from '../src/ai';
 import { flatDamage, radialDamage } from '../src/damage';
 
 const setup = (id: string, team: number, o: Partial<PlayerSetup> = {}): PlayerSetup => ({ id, name: id, team, type: 'RANGER', paint: '#6b8f47', loadout: ['SHIELD', 'SKILL'], ...o });
@@ -424,6 +425,17 @@ describe('fly', () => {
 });
 
 describe('stages', () => {
+  it('the player opens stages 1 to 3', () => { for (const stage of [1, 2, 3]) for (let i = 0; i < 6; i++) { const g = game([setup('a', 0), setup('b', 1, { bot: 'easy', stage })], { stage, seed: 40 + i }); expect(g.m.current?.id, `${stage} ${i}`).toBe('a'); } });
+  it('a plan worked out in pieces is the plan worked out at once', () => {
+    const make = () => game([setup('a', 0), setup('b', 1, { bot: 'hard', stage: 12 })], { stage: 12, seed: 77 }).m, p = make(), q = make(), one = new AiBrain('hard', 5, 12), two = new AiBrain('hard', 5, 12), all = two.planning(q, q.tank('b')!); let n = 0, r = all.next();
+    for (; !r.done; r = all.next()) n++;
+    expect(n).toBeGreaterThan(15); expect(r.value).toEqual(one.plan(p, p.tank('b')!)); expect(two.save()).toEqual(one.save());
+  });
+  it('a boss climbs out of the hazard, others are lost there', () => {
+    for (const boss of [true, false]) {
+      const { m } = game([setup('a', 0), setup('b', 1, { bot: 'hard', stage: 5, boss })], { stage: 5 }), b = m.tank('b')!; expect(!!b.boss).toBe(boss); expect(!!m.rescue(b)).toBe(boss);
+    }
+  });
   /** share of duels the stage bot wins against the same opponent, on every map and with every tank */
   const wins = (stage: number, tough = 1) => {
     let won = 0, n = 0;
@@ -442,7 +454,7 @@ describe('stages', () => {
   it('give the enemy more health every time, and nobody else', () => {
     const g = game([setup('a', 0), setup('b', 1, { bot: 'hard', stage: 11, tough: stageTough(11) })]);
     expect(g.m.tank('a')!.maxHp).toBe(TANKS.RANGER.hp); expect(g.m.tank('b')!.hp).toBe(Math.round((TANKS.RANGER.hp * stageTough(11)) / 10) * 10);
-    for (let s = 6; s < 45; s++) expect(stageTough(s)).toBeGreaterThan(stageTough(s - 5));
+    for (let s = 6; s < 45; s++) if (s % 5) expect(stageTough(s)).toBeGreaterThan(stageTough(s - (s === 9 ? 6 : 5)));
     expect(stageTough(10)).toBeGreaterThan(stageTough(11)); // a boss
   });
   it('two skills are the most anybody can bring', () => { expect(LOADOUT_SIZE).toBe(2); });

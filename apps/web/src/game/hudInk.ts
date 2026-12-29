@@ -18,23 +18,7 @@ const poly = (g: G, c: number, al: number, p: P[]) => {
   if (plain) { for (let i = 2; i < n; i++) g.fillTriangle(p[0].x, p[0].y, p[i - 1].x, p[i - 1].y, p[i].x, p[i].y); return; }
   const t = Phaser.Geom.Polygon.Earcut(p.flatMap((q) => [q.x, q.y])) as number[]; for (let i = 0; i < t.length; i += 3) { const a = p[t[i]], b = p[t[i + 1]], d = p[t[i + 2]]; g.fillTriangle(a.x, a.y, b.x, b.y, d.x, d.y); }
 };
-/** The dial around the turret. `pt(angle, radius)` gives world points, `u` is one screen pixel. */
-export function drawDial(g: G, pt: (a: number, r: number) => P, u: number, r: number, angle: number, last: number | null, blue: boolean) {
-  const hot = blue ? 0x4cc6ff : 0xffb52e;
-  // filled ring pieces instead of thick strokes: translucent strokes show their joints
-  const ring = (a0: number, a1: number, r0: number, r1: number, c: number, al: number) => { const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / 3)), p: P[] = []; for (let i = 0; i <= n; i++) p.push(pt(a0 + ((a1 - a0) * i) / n, r1)); for (let i = n; i >= 0; i--) p.push(pt(a0 + ((a1 - a0) * i) / n, r0)); poly(g, c, al, p); };
-  // a thin line with ticks, no plate behind it: the battlefield stays in sight. Dark seams keep it readable on snow and sky
-  ring(-1, 91, r + 7.2 * u, r + 11.8 * u, 0x05080d, 0.8); ring(-0.5, 90.5, r + 8.6 * u, r + 10.4 * u, 0xffffff, 0.95);
-  if (angle > 0.3) { ring(0, angle, r + 5.8 * u, r + 11.8 * u, 0x05080d, 0.9); ring(0, angle, r + 7.2 * u, r + 10.6 * u, hot, 1); }
-  for (const [w, e, c, al] of [[3.6, 1.2, 0x05080d, 0.75], [1.5, 0, 0xffffff, 1]] as const) for (let a = 0; a <= 90; a += 5) { const p = pt(a, r + 8 * u), q = pt(a, r + ((a % 30 === 0 ? -2 : a % 15 === 0 ? 1 : 4) - e) * u); g.lineStyle((a % 15 ? w * 0.8 : w) * u, c, al).lineBetween(p.x, p.y, q.x, q.y); }
-  if (last !== null) { const a = pt(last, r - 1 * u), b = pt(last - 2.6, r - 9 * u), c = pt(last + 2.6, r - 9 * u); g.fillStyle(0x05080d, 0.9).fillCircle((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, 6 * u); g.fillStyle(0x7ff0ff).fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y); }
-  // needle: a thin line out of the turret and a pointer that rides on the scale
-  const bar = (w: number, r0: number, r1: number, c: number, al = 1) => { const a = pt(angle, r0), b = pt(angle, r1); g.lineStyle(w * u, c, al).lineBetween(a.x, a.y, b.x, b.y); };
-  bar(4.4, r * 0.5, r + 12.5 * u, 0x05080d, 0.85); bar(2, r * 0.51, r + 11.5 * u, 0xffffff);
-  const knob = (w: number, r0: number, r1: number, c: number) => { const k = (w / r1) * 57.3, e = pt(angle, r0), a = pt(angle - k, r1), b = pt(angle + k, r1); g.fillStyle(c, 1).fillTriangle(a.x, a.y, b.x, b.y, e.x, e.y); };
-  knob(7.4 * u, r + 5.5 * u, r + 19.5 * u, 0x05080d); knob(5 * u, r + 9 * u, r + 18 * u, hot);
-}
-/** The colours of the console (ui/deck/tokens.css) for what is drawn into the field on a computer. */
+/** The colours of the console (ui/deck/tokens.css) for what is drawn into the field. */
 export const INKS = { ink: 0x0b1018, body: 0x1e2a3b, top: 0x26354a, text: 0xf4f7ff, gold: 0xffb52e, blue: 0x3fb8ff, low: 0xf7303c, dim: 0xb4c3d9 };
 /** a dot of twelve corners: as round as a circle at this size and a tenth of the work */
 const TWELVE = Array.from({ length: 12 }, (_, i) => [Math.cos((i + 0.5) * 0.5236), Math.sin((i + 0.5) * 0.5236)] as const);
@@ -53,16 +37,18 @@ export function drawArc(g: G, pt: (a: number, r: number) => P, u: number, r: num
 }
 /** Where the drawn gun ends and which way it points (unit vector, down is positive). */
 export interface Mouth { x: number; y: number; dx: number; dy: number }
+export type Clear = (x: number, y: number) => number;
 /** The flight: white beads in a firm edge of ink, seen on snow as well as on the night sky. They start `skip` px from the muzzle and grow on the way, so the eye
- *  runs with the shell. `open` = the end is only a guess, so the last ones fade away. */
-export function drawBeads(g: G, p: ArrayLike<number>, u: number, color: number, from: Mouth, skip: number, open = false, tail = 8) {
+ *  runs with the shell. `open` = the end is only a guess, so the last ones fade away. `clear` says how much may be seen at a place: 0 behind a plate, 1 in the open. */
+export function drawBeads(g: G, p: ArrayLike<number>, u: number, color: number, from: Mouth, skip: number, open = false, tail = 8, clear?: Clear) {
   const gap = 14 * u, at = walk(p, gap, from, skip, tail * u, u), n = at.length;
   const size = at.map((_, i) => { const f = i / Math.max(1, n - 1), left = n - 1 - i; return (1.7 + Math.min(1, i / 9) * 0.8 + f * 0.6) * (open && left < 5 ? 0.45 + left * 0.11 : 1); });
-  at.forEach(([x, y], i) => dot(g, x, y, (size[i] + 1.9) * u, INKS.ink)); at.forEach(([x, y], i) => dot(g, x, y, size[i] * u, color));
+  const al = at.map(([x, y]) => clear?.(x, y) ?? 1);
+  at.forEach(([x, y], i) => al[i] && dot(g, x, y, (size[i] + 1.9) * u, INKS.ink, al[i])); at.forEach(([x, y], i) => al[i] && dot(g, x, y, size[i] * u, color, al[i]));
 }
 /** The flight of the last shot: short thin strokes, so that it cannot be taken for the one being aimed. */
-export function drawGhost(g: G, p: ArrayLike<number>, u: number, from: Mouth, skip: number) {
-  const at = walk(p, 15 * u, from, skip, 14 * u, u), bar = (l: number, w: number, c: number, al: number) => { for (const [x, y, a, b] of at) { const lx = a * l * u, ly = b * l * u, wx = -b * w * u, wy = a * w * u; poly(g, c, al, [{ x: x - lx + wx, y: y - ly + wy }, { x: x + lx + wx, y: y + ly + wy }, { x: x + lx - wx, y: y + ly - wy }, { x: x - lx - wx, y: y - ly - wy }]); } };
+export function drawGhost(g: G, p: ArrayLike<number>, u: number, from: Mouth, skip: number, clear?: Clear) {
+  const at = walk(p, 15 * u, from, skip, 14 * u, u).filter(([x, y]) => (clear?.(x, y) ?? 1) > 0.5), bar = (l: number, w: number, c: number, al: number) => { for (const [x, y, a, b] of at) { const lx = a * l * u, ly = b * l * u, wx = -b * w * u, wy = a * w * u; poly(g, c, al, [{ x: x - lx + wx, y: y - ly + wy }, { x: x + lx + wx, y: y + ly + wy }, { x: x + lx - wx, y: y + ly - wy }, { x: x - lx - wx, y: y - ly - wy }]); } };
   bar(4.4, 1.9, INKS.ink, 0.22); bar(3.3, 0.8, INKS.dim, 0.45);
 }
 /** Where the last shot came down: a small hollow diamond. */
@@ -82,10 +68,10 @@ function walk(p: ArrayLike<number>, gap: number, from: Mouth, skip: number, tail
   }
   return at;
 }
-/** The marks of distance in the ground: a peg each `step` world px and nothing between them, so it lies on rock and over a gap alike. None at `taken`, where the sight is, nor outside `l` to `r`, where the screen would cut it. Gives back where the figures of every fifth belong. */
-export function drawPegs(g: G, x0: number, step: number, end: number, y: number, u: number, taken: number | null, l: number, r: number) {
+/** The marks of distance in the ground: a peg each `step` world px and nothing between them, so it lies on rock and over a gap alike. None at `taken`, where the sight is, nor outside `l` to `r`, where the screen would cut it, nor where `clear` is 0. Gives back where the figures of every fifth belong. */
+export function drawPegs(g: G, x0: number, step: number, end: number, y: number, u: number, taken: number | null, l: number, r: number, clear?: Clear) {
   const figures: [number, number][] = [], peg = (x: number, w: number, h: number, c: number) => g.fillStyle(c, 1).fillRect(x - w, y - h, w * 2, h * 2);
-  for (let n = 1; n <= end; n++) { const x = x0 + n * step; if (x < l || x > r || (taken !== null && Math.abs(x - taken) < 22 * u)) continue; if (n % 5 === 0) figures.push([n, x]); else { peg(x, 3 * u, 6.4 * u, INKS.ink); peg(x, 1.1 * u, 4.5 * u, INKS.text); } }
+  for (let n = 1; n <= end; n++) { const x = x0 + n * step; if (x < l || x > r || (taken !== null && Math.abs(x - taken) < 22 * u) || clear?.(x, y) === 0) continue; if (n % 5 === 0) figures.push([n, x]); else { peg(x, 3 * u, 6.4 * u, INKS.ink); peg(x, 1.1 * u, 4.5 * u, INKS.text); } }
   return figures;
 }
 export type Way = 'down' | 'up' | 'left' | 'right' | null;
@@ -120,6 +106,14 @@ export function drawFlag(g: G, x: number, y: number, u: number, color: number, w
   g.fillStyle(INKS.ink, 1).fillRect(x - 2.1 * u, top - 3 * u, 4.2 * u, h + 3 * u); poly(g, INKS.ink, 1, cloth(1.9 * u)); poly(g, color, 1, cloth(0));
   g.fillStyle(0xdfe7f3, 1).fillRect(x - 0.8 * u, top - 1.8 * u, 1.6 * u, h + 1 * u);
 }
+/** The crown of a boss, over its name: flat gold with an inked edge and three red stones. */
+export function drawCrown(g: G, x: number, y: number, u: number) {
+  const at = (pts: [number, number][]) => pts.map(([a, b]) => ({ x: x + a * u, y: y + b * u }));
+  poly(g, INKS.ink, 1, at([[-17, -16.5], [-7.2, -9], [0, -21], [7.2, -9], [17, -16.5], [13.6, 3], [-13.6, 3]]));
+  poly(g, 0xffc53d, 1, at([[-13.4, -10.4], [-6.4, -5], [0, -15.6], [6.4, -5], [13.4, -10.4], [11.4, 0.6], [-11.4, 0.6]]));
+  poly(g, 0xe08a14, 1, at([[-12.1, -3.4], [12.1, -3.4], [11.4, 0.6], [-11.4, 0.6]]));
+  for (const [a, b] of [[-14.6, -14], [0, -18.6], [14.6, -14]] as const) { dot(g, x + a * u, y + b * u, 3.4 * u, INKS.ink); dot(g, x + a * u, y + b * u, 1.9 * u, 0xf7303c); }
+}
 /** The plate behind the name of a rival, leaning like the bar under it. */
 export function drawPlateName(g: G, x: number, y: number, w: number, u: number, color: number) {
   const h = 8 * u, s = 3.6 * u, box = (e: number, c: number) => poly(g, c, 1, [{ x: x - w / 2 - e + s, y: y - h - e }, { x: x + w / 2 + e + s, y: y - h - e }, { x: x + w / 2 + e - s, y: y + h + e }, { x: x - w / 2 - e - s, y: y + h + e }]);
@@ -143,10 +137,12 @@ export function drawPlate(g: G, x: number, y: number, u: number, o: { hp: number
   if (o.bob !== null) { const ay = y - (30 + o.bob * 3) * u; for (const [r, col] of [[12, 0x05080d], [8.6, 0xffb52e]] as const) poly(g, col, 1, [{ x: x - r * u, y: ay - r * 0.62 * u }, { x: x, y: ay - r * 0.2 * u }, { x: x + r * u, y: ay - r * 0.62 * u }, { x: x, y: ay + r * 0.62 * u }]); }
 }
 
-export type Pop = 'hit' | 'critical' | 'burn' | 'gas' | 'shield' | 'heal' | 'word' | 'gold';
+export type Pop = 'hit' | 'critical' | 'burn' | 'gas' | 'shield' | 'heal' | 'word' | 'gold' | 'own';
 /** top and bottom of the metal in the figure, then its edge */
-const INK: Record<Pop, [string, string, string]> = { hit: ['#ffffff', '#ffc9a8', '#3a0a06'], critical: ['#fff6c2', '#ff8a12', '#4a0d00'], burn: ['#ffe2a0', '#ff6a1c', '#3d0f00'], gas: ['#f2ffb8', '#93d322', '#1b2c02'], shield: ['#f0fcff', '#58cfff', '#04283f'], heal: ['#eafff0', '#4fdc7f', '#04301a'], word: ['#ffe9c4', '#ff9440', '#3a1000'], gold: ['#fff6c2', '#ffb01f', '#4a1c00'] };
+const INK: Record<Pop, [string, string, string]> = { hit: ['#ffffff', '#ffc9a8', '#3a0a06'], critical: ['#fff6c2', '#ff8a12', '#4a0d00'], burn: ['#ffe2a0', '#ff6a1c', '#3d0f00'], gas: ['#f2ffb8', '#93d322', '#1b2c02'], shield: ['#f0fcff', '#58cfff', '#04283f'], heal: ['#eafff0', '#4fdc7f', '#04301a'], word: ['#ffe9c4', '#ff9440', '#3a1000'], gold: ['#fff6c2', '#ffb01f', '#4a1c00'], own: ['#ff9a94', '#ff2433', '#3a0006'] };
 export function inkText(t: Phaser.GameObjects.Text, text: string, kind: Pop) {
-  const [a, b, edge] = INK[kind]; t.setText(text).setStroke(edge, 20);
-  const f = t.context.createLinearGradient(0, t.height * 0.22, 0, t.height * 0.8); f.addColorStop(0, a); f.addColorStop(0.45, a); f.addColorStop(1, b); return t.setFill(f as unknown as string);
+  // Phaser would draw the letters again for each of text, edge and colour: all three are put in place first and drawn once
+  const [a, b, edge] = INK[kind], s = t.style; if (s.strokeThickness !== 20) t.setStroke(edge, 20); // from now on the height stays the same
+  s.stroke = edge;
+  const f = t.context.createLinearGradient(0, t.height * 0.22, 0, t.height * 0.8); f.addColorStop(0, a); f.addColorStop(0.45, a); f.addColorStop(1, b); s.color = f as unknown as string; if (t.text === text) t.updateText(); else t.setText(text); return t;
 }

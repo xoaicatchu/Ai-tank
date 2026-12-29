@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { rgb, THEMES } from '@tl/assets';
 import { art, GROUND, pixels, tilesOf } from './art';
 import type { MapId } from '@tl/shared';
+import { inPier, interiors, piersOf, type Pier } from './caveArt';
 import { EARTH, FROST, NONE, scatter, STONE, type Mark } from './terrainMarks';
 import { noise2, type Block, type CarveOp, type Rect, type Terrain } from '@tl/physics';
 
@@ -20,7 +21,7 @@ const N = 512;
 /** Lines of the cap strip are stored in eighths of a pixel, so that the strip follows a slope without steps. */
 const Q = 8, SKY = AIR * Q, LOW = CAP * Q;
 /** Where the wall at the back of a cave begins: a clear, ragged rim, not a fade. */
-const WALL = 20;
+const WALL = 20, LIT = [1, 1, 1];
 let noiseTile: Uint8Array | null = null;
 /** Smooth noise that repeats every 512 px, one byte per cell. Read at half speed it gives big patches, at full speed crumbs. */
 function noise() {
@@ -82,10 +83,10 @@ const LOOK: Record<MapId, { deep: [number, number, number]; stone: [number, numb
   GREEN_VALLEY: { deep: [0.74, 0.73, 0.8], stone: [0.98, 0.96, 0.84], edge: 1 },
   DESERT_WAR: { deep: [0.76, 0.68, 0.7], stone: [1.3, 1.02, 0.7], edge: 1 },
   FROZEN_MOUNTAIN: { deep: [0.68, 0.74, 0.84], stone: [0.9, 1, 1.1], edge: 0.8 },
-  VOLCANO_ISLAND: { deep: [0.8, 0.7, 0.76], stone: [1, 1, 1], edge: 1.25 },
+  VOLCANO_ISLAND: { deep: [0.98, 0.84, 0.92], stone: [1, 1, 1], edge: 1.25 },
   DESTROYED_CITY: { deep: [0.74, 0.72, 0.8], stone: [1, 1, 1], edge: 1 },
-  MOON_BASE: { deep: [0.7, 0.72, 0.82], stone: [1, 1, 1], edge: 1 },
-  JUNGLE_TEMPLE: { deep: [0.7, 0.76, 0.78], stone: [1, 1, 1], edge: 1.1 },
+  MOON_BASE: { deep: [0.76, 0.79, 0.92], stone: [1, 1, 1], edge: 1 },
+  JUNGLE_TEMPLE: { deep: [0.84, 0.9, 0.9], stone: [1, 1, 1], edge: 1.1 },
   CORAL_BAY: { deep: [0.84, 0.72, 0.76], stone: [1, 1, 1], edge: 1 },
   SAKURA_HILL: { deep: [0.76, 0.7, 0.82], stone: [1, 1, 1], edge: 1 },
   NEON_CITY: { deep: [0.76, 0.74, 0.88], stone: [1, 1, 1], edge: 1.5 },
@@ -125,6 +126,7 @@ export class TerrainView {
   private cols: number; private rows: number;
   private edge: Uint8Array; // how deep in shadow: distance to open air, brighter again around new craters
   private rise: Int16Array; // height above (-) or below (+) the top of the bed rock, see bedrock()
+  private piers: Pier[] = []; private inside: Mark[]; // pictures at the back of caves
   private marks: Mark[]; // stones, plates, cracks and veins, each placed once
   private burn: Uint8Array;
   private cap: Uint16Array; // line of the cap strip that covers this cell (1..LOW, in eighths), 0 = none
@@ -170,11 +172,20 @@ export class TerrainView {
       if (t.up) for (let k = 1, i = t.y * w + x - w; k <= Math.min(AIR + 2, t.y) && !pm[i]; k++, i -= w) { const q = SKY + 1 + Math.round(((t.y - k - t.top) / thin) * Q); if (q > 0) this.cap[i] = q; }
       for (let y = t.y, i = y * w + x; y < h && pm[i]; y++, i += w) { const o = y - t.top, q = SKY + 1 + Math.round((o / thin) * (o > 0 ? t.cos : 1) * Q); if (q > LOW) break; if (q > 0) this.cap[i] = q; }
     }
-    // the back of a cave comes out of the dark over some distance from its mouth
-    if (caves.length) for (let y = 0; y < h; y++) for (const s of [1, -1]) {
-      const wall = this.wall, from = -1.5 - Math.floor(worn[(y & 511) * N + 60 + 40 * s] * 0.3); // never lands on 0, which means outside
-      for (let k = 0, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = y * w + x; if (wall[i]) { v = v ? Math.min(150, v + 7) : from; const q = Math.max(1, v); wall[i] = s > 0 ? q : Math.min(q, wall[i]); } else v = pm[i] ? 150 : 0; }
+    // the back of a cave begins at an even distance from the open air: one rounded line from the roof to the floor of its mouth
+    const wave = waves(), wall = this.wall;
+    for (const b of caves) {
+      const ax = Math.max(0, b.x - 60), ay = Math.max(0, b.y - 160), bw = Math.min(w, b.x + b.w + 60) - ax, bh = Math.min(h, b.y + b.h + 60) - ay, d = new Uint16Array(bw * bh).fill(999);
+      const pass = (from: number, to: number, s: 1 | -1) => { for (let y = from; y !== to; y += s) for (let k = 0; k < bw; k++) {
+        const x = s > 0 ? k : bw - 1 - k, i = y * bw + x, g = (y + ay) * w + x + ax; if (!pm[g] && !wall[g]) { d[i] = 0; continue; }
+        const u = y - s, back = x - s; let v = d[i]; if (back >= 0 && back < bw) v = Math.min(v, d[i - s] + 3); if (u >= 0 && u < bh) { v = Math.min(v, d[i - s * bw] + 3); if (x > 0) v = Math.min(v, d[i - s * bw - 1] + 4); if (x < bw - 1) v = Math.min(v, d[i - s * bw + 1] + 4); } d[i] = v;
+      } };
+      pass(0, bh, 1); pass(bh - 1, -1, -1);
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const g = (y + ay) * w + x + ax; if (wall[g]) wall[g] = Phaser.Math.Clamp((d[y * bw + x] / 3 - 9 - wave[((y * 2) & 511) * N + ((x * 2) & 511)] / 34) * 7, 1, 150); }
     }
+    this.piers = piersOf(map, this.blocks);
+    for (const q of this.piers) for (let y = Math.max(0, q.y); y < h; y++) for (let x = q.x; x < q.x + q.w; x++) if (!pm[y * w + x] && inPier(q, x, y)) wall[y * w + x] = 150;
+    this.inside = interiors(map, this.blocks);
     this.rise = bedrock(depth, pm, w, h);
     let seed = map.length * 7919; for (let x = 0; x < w; x += 7) seed = Math.imul(seed ^ (tops[x][0]?.y ?? 0), 0x01000193); // the same field always looks the same
     this.marks = scatter(map, w, h, seed, (px, py) => {
@@ -330,11 +341,10 @@ export class TerrainView {
     const blocks = this.blocks.filter((b) => b.kind !== 'cave' && b.x < x0 + w && b.x + b.w > x0 && b.y < y0 + h && b.y + b.h > y0);
     data.data.fill(0, 0, h * D * EDGE * 4);
     // the marks of this rectangle, drawn as vectors over nothing and then laid on the tile below
-    const here = this.marks.filter((k) => k.x0 < x0 + w && k.x1 > x0 && k.y0 < y0 + h && k.y1 > y0); let over: Uint8ClampedArray | null = null;
-    if (here.length) {
-      if (!sheet) { const s = document.createElement('canvas'); s.width = s.height = EDGE; sheet = s.getContext('2d', { willReadFrequently: true })!; }
-      sheet.setTransform(1, 0, 0, 1, 0, 0); sheet.clearRect(0, 0, w * D, h * D); sheet.setTransform(D, 0, 0, D, -x0 * D, -y0 * D); for (const k of here) k.draw(sheet); over = sheet.getImageData(0, 0, w * D, h * D).data; yield;
-    }
+    const here = this.marks.filter((k) => k.x0 < x0 + w && k.x1 > x0 && k.y0 < y0 + h && k.y1 > y0); let over: Uint8ClampedArray | null = null, deepIn: Uint8ClampedArray | null = null;
+    const draw = (list: Mark[]) => { if (!sheet) { const s = document.createElement('canvas'); s.width = s.height = EDGE; sheet = s.getContext('2d', { willReadFrequently: true })!; } sheet.setTransform(1, 0, 0, 1, 0, 0); sheet.clearRect(0, 0, w * D, h * D); sheet.setTransform(D, 0, 0, D, -x0 * D, -y0 * D); for (const k of list) k.draw(sheet); return sheet.getImageData(0, 0, w * D, h * D).data; };
+    const dim = this.inside.filter((k) => k.x0 < x0 + w && k.x1 > x0 && k.y0 < y0 + h && k.y1 > y0); if (dim.length) { deepIn = draw(dim); yield; }
+    if (here.length) { over = draw(here); yield; }
     const band = 16, from = Math.max(0, -x0), to = Math.min(w, W - x0), spans: [number, number][] = [];
     for (let j = 0; j < h; j += band) {
       let a = from, b = to;
@@ -344,7 +354,7 @@ export class TerrainView {
       }
       spans.push([a, b]);
     }
-    for (let j = 0; j < h; j += ROWS) { this.lines(desk, x0, y0, w, j, Math.min(h, j + ROWS), spans, band, blocks, over); yield; }
+    for (let j = 0; j < h; j += ROWS) { this.lines(desk, x0, y0, w, j, Math.min(h, j + ROWS), spans, band, blocks, over, deepIn); yield; }
     if (ch && this.chunks[idx] !== ch) return; // given back in the meantime: it is painted anew when it is seen again
     const c = ch ? ch.tex.getContext() : fresh!.getContext('2d')!, px = (x0 - (cx * C - PAD)) * D, py = (y0 - (cy * C - PAD)) * D;
     if (!round) c.putImageData(data, px, py, 0, 0, w * D, h * D); else spans.forEach(([a, b], k) => { if (b > a) c.putImageData(data, px, py, a * D, k * band * D, (b - a) * D, Math.min(band, h - k * band) * D); });
@@ -353,8 +363,8 @@ export class TerrainView {
     const key = `chunk-${idx}`, tex = this.scene.textures.addCanvas(key, fresh!)!, img = this.scene.add.image(cx * C - PAD, cy * C - PAD, key).setOrigin(0).setScale(1 / D).setDepth(0);
     this.chunks[idx] = { tex, img }; img.setCrop(PAD * D, PAD * D, C * D, C * D);
   }
-  private lines({ loc, sb, field, data }: ReturnType<typeof bench>, x0: number, y0: number, w: number, from: number, to: number, spans: [number, number][], band: number, blocks: Block[], over: Uint8ClampedArray | null) {
-    const { mask, width: W, height: H } = this.t, { cap, edge, rise: bed, burn, along, wall: rear, pal } = this, S = w + 2 * B, mixed = new Uint8ClampedArray(16), wide = w * D * 4;
+  private lines({ loc, sb, field, data }: ReturnType<typeof bench>, x0: number, y0: number, w: number, from: number, to: number, spans: [number, number][], band: number, blocks: Block[], over: Uint8ClampedArray | null, deepIn: Uint8ClampedArray | null) {
+    const { mask, width: W, height: H } = this.t, { cap, edge, rise: bed, burn, along, wall: rear, pal, piers } = this, S = w + 2 * B, mixed = new Uint8ClampedArray(16), wide = w * D * 4;
     const out = data.data, row = EDGE * 4, { soil, rock, look } = pal, [sr, sg, sbl] = pal.shade, n = noise(), burnC = pal.burn, capPx = pal.cap, lava = pal.lava;
     for (let j = from; j < to; j++) for (let i = spans[(j / band) | 0][0], stop = spans[(j / band) | 0][1]; i < stop; i++) {
       const x = x0 + i, y = y0 + j; if (y < 0 || y >= H) continue;
@@ -363,6 +373,9 @@ export class TerrainView {
       const inner = m && sum === FULL, t0 = ((y & 511) * TN + (x & 511)) * D * 4;
       const si = m ? mi : loc[p + S] ? mi + W : loc[p + 1] ? mi + 1 : loc[p - 1] ? mi - 1 : loc[p - S] ? mi - W : mi, burnt = burn[si], e = edge[si];
       let mat = m || mask[si] || 1, src = rock, t = t0, mr = 1, mg = 1, mb = 1, wall = false, border = false, shadow = 1, rise = 0;
+      if (mat === 3 && deepIn && piers.length && burnt < 2 && piers.some((q) => y >= q.y + 70 && inPier(q, x, y))) { // the feet of the arch are one with the pier behind them
+        for (let k = 0; k < 4; k++) { const z = (j * D + (k >> 1)) * wide + (i * D + (k & 1)) * 4, q = o + (k >> 1) * row + (k & 1) * 4; for (let c = 0; c < 4; c++) out[q + c] = deepIn[z + c]; } continue;
+      }
       const crumb = n[((y * 3) & 511) * N + ((x * 3) & 511)];
       if (mat === 3 && sum === FULL && y > 8) { // earth laps over buried masonry in a wavy line with a thin shadow
         const s = mi + ((n[((y * 2) & 511) * N + ((x >> 1) & 511)] - 128) >> 4), up = s - ((n[((x * 2) & 511) * N + ((y >> 1) & 511)] >> 4) - 4) * W, q = mask[s - 2], q2 = mask[s + 2], q3 = mask[up];
@@ -426,7 +439,8 @@ export class TerrainView {
           if (bq) { const k = s < 3 && lit > 0 ? 1.5 : 1; r += (burnC[0] * k + r * 0.16 - r) * bq; gr += (burnC[1] * k + gr * 0.16 - gr) * bq; bl += (burnC[2] * k + bl * 0.16 - bl) * bq; }
           else if (burnt) { r += (190 - r) * 0.4; gr += (225 - gr) * 0.4; bl += (245 - bl) * 0.4; } // frost
         }
-        if (back && al < 1) { const e = back - WALL + (m ? 40 : Phaser.Math.Clamp((sx - 0.5) * bx + (sy - 0.5) * by, -7, 7)), ba = e < 0 ? 0 : e > 3.5 ? 1 : e / 3.5, k = (1 - al) * (e < 9 ? 0.4 : e < 20 ? 1.15 : sum > 0.1 * FULL ? 0.6 : 0.9), b0 = t0 + sy * TN * 4 + sx * 4, all = al + ba * (1 - al); r = (r * al + rock[b0] * k * look.deep[0] * ba) / all; gr = (gr * al + rock[b0 + 1] * k * look.deep[1] * ba) / all; bl = (bl * al + rock[b0 + 2] * k * look.deep[2] * ba) / all; al = all; }
+        if (back && al < 1) { const e = back - WALL + (m ? 40 : Phaser.Math.Clamp((sx - 0.5) * bx + (sy - 0.5) * by, -7, 7)), ba = e < 0 ? 0 : e > 3.5 ? 1 : e / 3.5, k = (1 - al) * (e < 14 ? 0.32 : e < 26 ? 1.2 : sum > 0.1 * FULL ? 0.72 : 1), all = al + ba * (1 - al), pic = deepIn && deepIn[(j * D + sy) * wide + (i * D + sx) * 4 + 3] > 250 ? deepIn : null, b0 = pic ? (j * D + sy) * wide + (i * D + sx) * 4 : t0 + sy * TN * 4 + sx * 4, from = pic ?? rock, [dr, dg, db] = pic ? LIT : look.deep;
+          r = (r * al + from[b0] * k * dr * ba) / all; gr = (gr * al + from[b0 + 1] * k * dg * ba) / all; bl = (bl * al + from[b0 + 2] * k * db * ba) / all; al = all; }
         if (grass) {
           const near = sx ? nr : nl, l = (line + (near && near <= LOW && Math.abs(near - line) < 40 ? (near - line) / 4 : 0) - 1 + sy * 4) >> 2;
           if (l < CAP * D) { const k = (l * TN + ((u + sx) & (TN - 1))) * 4, ca = capPx[k + 3] / 255; if (ca > 0) { const all = ca + al * (1 - ca), w1 = ca / all; r += (capPx[k] - r) * w1; gr += (capPx[k + 1] - gr) * w1; bl += (capPx[k + 2] - bl) * w1; al = all; } }

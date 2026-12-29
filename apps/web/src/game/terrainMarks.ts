@@ -17,15 +17,15 @@ const rng = (seed: number): Rnd => () => { seed = (seed + 0x6d2b79f5) | 0; let t
 const mix = (a: string, b: string, t: number) => { const p = parseInt(a.slice(1), 16), q = parseInt(b.slice(1), 16), f = (s: number) => { const u = (p >> s) & 255, v = (q >> s) & 255; return Math.round(u + (v - u) * t); }; return `rgb(${f(16)},${f(8)},${f(0)})`; };
 
 /** The base colours are the ones of art/flat/ground.mjs. `vein`: rim, body, core. */
-interface Skin { soil: string; tone: [string, string]; rock: string; flat?: number; vein?: [string, string, string]; veins?: number; extra?: 'brick' | 'crater' | 'root' | 'shell' | 'vent'; reef?: boolean }
+interface Skin { soil: string; tone: [string, string]; rock: string; flat?: number; vein?: [string, string, string]; veins?: number; extra?: 'brick' | 'crater' | 'root' | 'shell' | 'vent'; reef?: boolean; relic?: 'basalt' | 'idol' | 'crystal' }
 const SKIN: Record<string, Skin> = {
   GREEN: { soil: '#9a5f34', tone: ['#a99c8f', '#cabfb2'], rock: '#6a5560' },
   DESERT: { soil: '#dc9a4c', tone: ['#c07c3e', '#e8b26e'], rock: '#a8552f', flat: 0.4 },
   FROZEN: { soil: '#a6cdea', tone: ['#7fa9d0', '#dff1fc'], rock: '#5a83b8', vein: ['#3d6296', '#8cc8ee', '#e2f6ff'], veins: 340 },
-  VOLCANO: { soil: '#5c4148', tone: ['#7c5c62', '#99777b'], rock: '#43303c' /* no lava in it: it would burn behind the controls; the edges glow instead */ },
+  VOLCANO: { soil: '#5c4148', tone: ['#7c5c62', '#99777b'], rock: '#43303c', relic: 'basalt' /* no lava in it: it would burn behind the controls; the edges glow instead */ },
   CITY: { soil: '#7b6557', tone: ['#9c9a9c', '#c3c1c1'], rock: '#58525c', extra: 'brick' },
-  MOON: { soil: '#b9bfd2', tone: ['#969db6', '#dfe3ee'], rock: '#7a81a0', extra: 'crater' },
-  JUNGLE: { soil: '#7d4c30', tone: ['#84907a', '#b3bf9c'], rock: '#54665f', extra: 'root' },
+  MOON: { soil: '#b9bfd2', tone: ['#969db6', '#dfe3ee'], rock: '#7a81a0', extra: 'crater', relic: 'crystal' },
+  JUNGLE: { soil: '#7d4c30', tone: ['#84907a', '#b3bf9c'], rock: '#54665f', extra: 'root', relic: 'idol' },
   CORAL: { soil: '#ecbf7c', tone: ['#d8987a', '#ffe0c0'], rock: '#c8736a', flat: 0.7, extra: 'shell', reef: true },
   SAKURA: { soil: '#91604f', tone: ['#a99aa8', '#d2c4cc'], rock: '#6f6484' },
   NEON: { soil: '#6169ab', tone: ['#7680c6', '#aab4f2'], rock: '#474b8a', extra: 'vent' },
@@ -97,10 +97,29 @@ export function scatter(map: MapId, w: number, h: number, seed: number, at: (x: 
   };
   const glint = (x: number, y: number) => { const L = 20 + r() * 22, a = ribbon([[L * 0.25, -L * 0.5], [0, 0], [-L * 0.25, L * 0.5]], (t) => 2.6 * taper(t, 0.4, 0.4)), b = ribbon([[L * 0.25 + 9, -L * 0.36], [4, L * 0.14]], (t) => 1.9 * taper(t, 0.4, 0.4) + 0.3); put(x, y, L * 0.3 + 12, L * 0.55, (c) => { c.fillStyle = '#f2fcff'; c.fill(a); c.fill(b); }); };
 
+  /** The large finds that give the plain rock of a map its own face; few, wide apart, two or three flat tones. */
+  const relic: Record<NonNullable<Skin['relic']>, (x: number, y: number) => void> = {
+    // a bundle of six-sided columns, some with an ember in the joint
+    basalt: (x, y) => { const n = 4 + Math.floor(r() * 3), W = 17, L = 58 + r() * 26, half = (n * W) / 2; if (!fits(x, y, half + 9, L * 0.62 + 8, STONE)) return; const t = (r() - 0.5) * 0.3, up = Array.from({ length: n }, () => r() * 22), low = Array.from({ length: n }, () => r() * 16), hot = r() < 0.6 ? 1 + Math.floor(r() * (n - 1)) : -1;
+      put(x, y, half + 14, L * 0.62 + 10, (c) => { c.rotate(t); for (let i = 0; i < n; i++) { const a = i * W - half, top = -L / 2 + up[i], end = L / 2 - low[i], m = i % 2 ? 0 : 0.05;
+        c.fillStyle = '#2b1d28'; c.beginPath(); c.roundRect(a - 1.5, top - 5, W + 3, end - top + 9, 5); c.fill(); c.fillStyle = mix('#75565f', '#ffffff', m); c.beginPath(); c.roundRect(a + 1, top, W - 2, end - top, 3); c.fill(); c.fillStyle = mix('#5d434e', '#ffffff', m); c.fillRect(a + W * 0.6, top + 2, W * 0.4 - 1, end - top - 4);
+        c.fillStyle = mix('#a07b80', '#ffffff', m); c.beginPath(); c.moveTo(a + 1, top + 1); c.lineTo(a + 5, top - 4); c.lineTo(a + W - 5, top - 4); c.lineTo(a + W - 1, top + 1); c.lineTo(a + W - 5, top + 5); c.lineTo(a + 5, top + 5); c.fill();
+        if (i === hot) { const b = top + 14, e = end - 12; c.fillStyle = '#d9542b'; c.beginPath(); c.roundRect(a - 2, b, 4, e - b, 2); c.fill(); c.fillStyle = '#ffb057'; c.beginPath(); c.roundRect(a - 0.9, b + 4, 1.8, e - b - 8, 1); c.fill(); } } }); },
+    // a stone face of the old builders, or one of their square blocks with a spiral
+    idol: (x, y) => { const face = r() < 0.55, R = face ? 27 + r() * 8 : 19 + r() * 6, t = (r() - 0.5) * 0.5; if (!fits(x, y, R * 1.25, R * 1.35, STONE)) return; put(x, y, R * 1.35, R * 1.45, (c) => { c.rotate(t); const k = R / 30; c.scale(k, k); const e = (f: string, a: number, b: number, w: number, h: number, q: number) => { c.fillStyle = f; c.beginPath(); c.roundRect(a, b, w, h, q); c.fill(); };
+      if (face) { e('#26332e', -28, -35, 56, 70, 13); e('#7d917c', -25, -32, 50, 64, 11); e('#687c6b', 6, -32, 19, 64, 11); e('#9aac90', -25, -32, 50, 11, 5); for (const a of [-17, -5, 7]) e('#687c6b', a, -30, 7, 7, 1.5); e('#32423b', -19, -13, 14, 9, 2.5); e('#32423b', 5, -13, 14, 9, 2.5); e('#9aac90', -4, -12, 8, 20, 2.5); e('#687c6b', -7, 5, 14, 5, 2); e('#32423b', -15, 15, 30, 9, 2.5); for (const a of [-10, -3, 4]) e('#9aac90', a, 15, 5, 4, 1); }
+      else { e('#26332e', -29, -29, 58, 58, 7); e('#74886f', -26, -26, 52, 52, 5); e('#93a58a', -26, -26, 52, 6, 3); c.strokeStyle = '#3c4d43'; c.lineWidth = 5.5; c.lineJoin = 'round'; c.beginPath(); for (const [a, b] of [[-15, 17], [-15, -13], [15, -13], [15, 15], [-3, 15], [-3, 0], [5, 0]]) c.lineTo(a, b); c.stroke(); } }); },
+    // frozen water: a fan of clear crystals in a dark hollow
+    crystal: (x, y) => { const R = 26 + r() * 14; if (!fits(x, y, R * 1.25, R + 6, STONE)) return; const rays = [-1.05, -0.55, -0.08, 0.42, 0.95].map((a) => [a + (r() - 0.5) * 0.16, R * (0.85 + r() * 0.5) * (1 - Math.abs(a) * 0.25)]); put(x, y, R * 1.35, R * 1.2, (c) => { c.fillStyle = '#4b5273'; c.beginPath(); c.ellipse(0, R * 0.12, R * 1.18, R * 0.86, 0, 0, 7); c.fill(); c.fillStyle = '#3b4162'; c.beginPath(); c.ellipse(0, R * 0.2, R * 1.02, R * 0.7, 0, 0, 7); c.fill();
+      for (const i of [0, 4, 1, 3, 2]) { const [a, L] = rays[i], w = R * 0.17; c.save(); c.translate(a * R * 0.32, R * 0.62); c.rotate(a * 0.8); const g = (f: string, q: number[]) => { c.fillStyle = f; c.beginPath(); for (let k = 0; k < q.length; k += 2) c.lineTo(q[k], q[k + 1]); c.fill(); }; g('#2d5f8f', [-w - 2, 2, -w - 2, -L + w, 0, -L - 3, w + 2, -L + w, w + 2, 2]); g('#8fdcf2', [-w, 0, -w, -L + w * 1.2, 0, -L, 0, 0]); g('#55b2dc', [0, 0, 0, -L, w, -L + w * 1.2, w, 0]); g('#e0f9ff', [-w, -L + w * 1.2, 0, -L, 0, -L + w * 1.9]); c.restore(); } }); },
+  };
   // --- the rest: darts thrown at random, large ones first, each keeps its distance from the others
   const n = (w * h) / 1000;
   const darts = (count: number, one: (x: number, y: number) => void) => { for (let i = 0; i < count; i++) one(r() * w, r() * h); };
   if (skin.extra) darts(n * 3, (x, y) => { if (at(x, y) === EARTH && free(x, y, 75)) extra[skin.extra!](x, y); });
+  // first where they are seen: in the upper rock, above the controls
+  if (skin.relic) for (let i = 0; i < w / 6; i++) { const x = r() * w; let y = 0; while (y < h && at(x, y) !== STONE) y += 12; y += 42 + r() * 36; if (at(x, y) === STONE && free(x, y, 128)) relic[skin.relic](x, y); }
+  if (skin.relic) darts(n * 2.2, (x, y) => { if (at(x, y) === STONE && free(x, y, 118)) relic[skin.relic!](x, y); });
   darts(n * 0.9, (x, y) => { const W = 46 + r() ** 1.4 * 66, H = W * (skin.flat ?? 0.62) * (0.7 + r() * 0.4); if (at(x, y) === STONE && free(x, y, W * 0.5 + 30) && fits(x, y, W * 0.56 + 4, H * 0.56 + 8, STONE)) plate(x, y, W, H); });
   if (skin.reef) darts(n * 0.5, (x, y) => { const R = 10 + r() * 14; if (at(x, y) === STONE && free(x, y, R + 34) && fits(x, y, R + 5, R + 5, STONE)) reef(x, y, R); });
   darts(n * 0.35, (x, y) => { const L = 34 + r() * 30; if (at(x, y) === STONE && free(x, y, 52) && fits(x, y, 18, L * 0.6, STONE)) crack(x, y, L); });

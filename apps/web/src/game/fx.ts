@@ -191,7 +191,7 @@ export class Fx {
   // ------------------------------------------------ impacts
   explode(w: WeaponId, x: number, y: number, r: number) {
     const [a, b] = WEAPONS[w].colors.map(hexNum), thin = this.map === 'MOON_BASE' ? 0.5 : 1;
-    this.kick = Math.min(1, r / 110); if (r >= 90) this.hitStop(Math.min(0.09, r / 1900));
+    this.kick = Math.min(1, r / 110);
     switch (w) {
       case 'ICE': {
         // no fire at all: a white blast of cold, crystals shoot out of the ground, mist creeps away
@@ -252,7 +252,7 @@ export class Fx {
     }
   }
   private nuke(x: number, y: number, r: number) {
-    this.hitStop(0.07); this.kick = 1;
+    this.kick = 1;
     // a second sun, then the cloud
     this.flash(x, y, r * 2.8, 0xffe6bd, 0.3, 0.7, 'fx-glow', 1.15); this.flash(x, y, r * 2.8, 0xff9a3a, 2.4, 0.42, 'fx-glow', 1.15, { hold: 0.1 }); this.star(x, y, r * 1.5, 0xffb52e, 0.2);
     this.ring(x, y, r * 2.4, 0xffffff, 0.7, 1); this.ring(x, y + 20, r * 4.2, 0xffe0b0, 1.5, 0.75, 0.2, 0.05); this.ring(x, y, r * 3.6, 0xffc890, 1.5, 0.5, 1, 0.12);
@@ -300,21 +300,23 @@ export class Fx {
     // splinters in the colour of the player
     this.many(12, () => ({ frame: `metal-${[0, 1, 6][(Math.random() * 3) | 0]}`, x: x + R(-20, 20), y: y - 6, vx: R(-340, 340), vy: -R(160, 540), g: 620, life: R(1.4, 2.8), s0: R(0.12, 0.26), s1: 0.12, a0: 1, a1: 0.3, rot: R(0, 6), vr: R(-12, 12), c0: shade(paint, 0.45), bounce: true }));
   }
+  /** Everything a wreck gives off lies behind the tanks that still fight (depth 5), like the wreck itself. */
   wreck(x: number, y: number, dt: number) {
-    if (Math.random() < dt * 8) this.smoke(x + R(-12, 12), y - 22, 24, 1.3, 0x5c524e, 0x3a3436, 2.4, 62, 0.8, { lit: 0xd87a40 });
-    if (Math.random() < dt * 5.5) this.many(1.3, () => ({ frame: 'fx-flame', x: x + R(-15, 15), y: y - 8, oy: 0.95, life: R(0.5, 1.1), s0: R(0.2, 0.42), s1: R(0.15, 0.3), a0: 0.95, a1: 0, fadeIn: 0.12 }));
-    if (Math.random() < dt * 5) this.embers(x, y - 24, 16, 1); if (Math.random() < dt * 9) this.many(1, () => ({ frame: 'fx-glow', x, y: y - 16, life: 0.2, s0: 0.9, s1: 0.9, a0: 0.12, a1: 0, c0: 0xff7a2a, add: true }));
+    if (Math.random() < dt * 8) this.smoke(x + R(-12, 12), y - 22, 24, 1.3, 0x5c524e, 0x3a3436, 2.4, 62, 0.8, { lit: 0xd87a40, z: 4.6 });
+    if (Math.random() < dt * 5.5) this.many(1.3, () => ({ frame: 'fx-flame', x: x + R(-15, 15), y: y - 8, oy: 0.95, life: R(0.5, 1.1), s0: R(0.2, 0.42), s1: R(0.15, 0.3), a0: 0.95, a1: 0, fadeIn: 0.12, z: 4.7 }));
+    if (Math.random() < dt * 5) this.embers(x, y - 24, 16, 1); if (Math.random() < dt * 9) this.many(1, () => ({ frame: 'fx-glow', x, y: y - 16, life: 0.2, s0: 0.9, s1: 0.9, a0: 0.12, a1: 0, c0: 0xff7a2a, add: true, z: 4.8 }));
   }
   damaged(x: number, y: number, bad: number, dt: number) { if (Math.random() < dt * 12 * bad) this.smoke(x, y - 24, 16, 1.2, 0x625a58, 0x413b3d, 1.8, 60, 0.55 * bad + 0.15); if (bad > 0.6 && Math.random() < dt * 3) this.sparks(x + R(-14, 14), y - 18, 12, 6, 0xffffff, 0xffa020); if (bad > 0.8 && Math.random() < dt * 4) this.many(1, () => ({ frame: 'fx-flame', x: x + R(-12, 8), y: y - 16, oy: 0.95, life: R(0.35, 0.7), s0: R(0.14, 0.24), s1: 0.12, a0: 0.9, fadeIn: 0.1 })); }
   exhaust(x: number, y: number, dir: number, moving: boolean, dt: number) { if (Math.random() < dt * (moving ? 22 : 3)) this.many(1.2, () => ({ frame: 'fx-smoke1', x: x - dir * 26, y: y - 20, vx: -dir * R(10, 44), vy: -R(8, 32), wind: 3, life: R(0.6, 1.3), s0: 0.05, s1: moving ? 0.26 : 0.14, a0: 0.34, c0: 0x8a8580, c1: 0x5a5755 })); }
   tracks(x: number, y: number, dir: number, dt: number) { if (Math.random() < dt * 40) this.many(1, () => ({ frame: 'fx-smoke1', x: x - dir * R(10, 28), y: y - 2, vx: -dir * R(10, 70), vy: -R(4, 40), drag: 2, wind: 2, life: R(0.5, 1.2), s0: 0.08, s1: R(0.24, 0.4), a0: 0.5, rot: R(0, 6), c0: this.soilLight })); if (Math.random() < dt * 24) this.many(1, () => ({ frame: `earth-${(Math.random() * 8) | 0}`, x: x - dir * 24, y: y - 3, vx: -dir * R(20, 120), vy: -R(40, 150), g: 560, life: 0.6, s0: R(0.03, 0.07), s1: 0.03, a0: 1, a1: 0.5, rot: R(0, 6), vr: R(-9, 9), c0: shade(this.soil, 0.12) })); }
   land(x: number, y: number, k: number) { this.dust(x, y, 34 + 30 * k, 8 + 10 * k, 0.55); if (k > 0.5) { this.debris(x, y, 20, 10); this.dirt(x, y + 4, 22 + 16 * k, 0.9); } }
-  splash(x: number, y: number) {
+  /** `k`: size, 1 for a tank */
+  splash(x: number, y: number, k = 1) {
     const c = THEMES[this.map].hazard, t = hexNum(c.top), g = hexNum(c.glow);
     const hot = this.map === 'VOLCANO_ISLAND', wet = c.alpha < 0.9; if (hot) { this.flash(x, y - 20, 150, 0xff6a1a, 1, 0.9); this.embers(x, y - 30, 60, 26); } // clear liquids turn white where they are torn apart
-    for (const [w, l, tint, sy, d] of [[190, 1.3, hot ? 0xff6a1c : shade(g, wet ? 0.7 : 0.25), 0.85, 0], [105, 1.15, hot ? 0xffc04a : shade(wet ? g : t, wet ? 0.85 : 0.35), 1.75, 0.05]]) this.clip('dirt', x, y + 6, w, l, { tint, sy, delay: d, foot: true, pace: 0.8, a: wet ? 0.72 : 1, grow: 0.05, z: 11 });
-    this.many(34, () => { const q = R(-2.2, -0.94), v = R(220, 560); return { frame: 'fx-spark', x: x + R(-14, 14), y, vx: Math.cos(q) * v * 0.6, vy: Math.sin(q) * v, g: 620, life: R(0.7, 1.5), s0: R(0.4, 0.9), s1: 0.2, sy: 1.1, face: true, a0: 0.9, c0: shade(g, 0.7), c1: g }; });
-    this.many(50, () => { const q = R(-2.4, -0.7), v = R(120, 480); return { frame: 'fx-core', x: x + R(-16, 16), y, vx: Math.cos(q) * v * 0.6, vy: Math.sin(q) * v, g: 620, life: R(0.6, 1.4), s0: R(0.06, 0.2), s1: 0.03, a0: 0.9, c0: shade(g, 0.4), c1: t }; }); this.ring(x, y, 110, g, 0.7, 0.6, 0.25); this.ring(x, y, 70, g, 0.9, 0.5, 0.25, 0.2); this.smoke(x, y - 10, 46, 9, shade(g, 0.4), t, 1.8, 40, 0.5);
+    for (const [w, l, tint, sy, d] of [[190, 1.3, hot ? 0xff6a1c : shade(g, wet ? 0.7 : 0.25), 0.85, 0], [105, 1.15, hot ? 0xffc04a : shade(wet ? g : t, wet ? 0.85 : 0.35), 1.75, 0.05]]) this.clip('dirt', x, y + 6, w * k, l, { tint, sy, delay: d, foot: true, pace: 0.8, a: wet ? 0.72 : 1, grow: 0.05, z: 11 });
+    this.many(34 * k, () => { const q = R(-2.2, -0.94), v = R(220, 560) * Math.sqrt(k); return { frame: 'fx-spark', x: x + R(-14, 14), y, vx: Math.cos(q) * v * 0.6, vy: Math.sin(q) * v, g: 620, life: R(0.7, 1.5), s0: R(0.4, 0.9), s1: 0.2, sy: 1.1, face: true, a0: 0.9, c0: shade(g, 0.7), c1: g }; });
+    this.many(50 * k, () => { const q = R(-2.4, -0.7), v = R(120, 480) * Math.sqrt(k); return { frame: 'fx-core', x: x + R(-16, 16), y, vx: Math.cos(q) * v * 0.6, vy: Math.sin(q) * v, g: 620, life: R(0.6, 1.4), s0: R(0.06, 0.2), s1: 0.03, a0: 0.9, c0: shade(g, 0.4), c1: t }; }); this.ring(x, y, 110 * k, g, 0.7, 0.6, 0.25); this.ring(x, y, 70 * k, g, 0.9, 0.5, 0.25, 0.2); this.smoke(x, y - 10, 46 * k, 9 * k, shade(g, 0.4), t, 1.8, 40, 0.5);
   }
   teleport(x: number, y: number) { this.ring(x, y - 18, 90, 0xc084fc, 0.5, 1); this.zap(x, y - 18, 64, 0xd8b0ff, 0.5); this.flash(x, y - 18, 120, 0xa855f7, 0.5); this.star(x, y - 18, 50, 0xffffff, 0.2); this.many(38, () => ({ frame: 'fx-spark', x: x + R(-26, 26), y: y - R(0, 40), vy: -R(60, 320), drag: 1, life: R(0.4, 1), s0: R(0.2, 0.5), s1: 0.1, sy: 0.7, face: true, c0: 0xf0d9ff, c1: 0x7c3aed, add: true })); }
   sparkle(x: number, y: number, c: number, n = 24) { this.flash(x, y - 14, 60, c, 0.5, 0.6); this.many(n, () => ({ frame: 'fx-core', x: x + R(-28, 28), y: y - R(0, 34), vx: R(-10, 10), vy: -R(20, 100), life: R(0.5, 1.3), delay: R(0, 0.2), s0: R(0.05, 0.14), s1: 0.02, c0: 0xffffff, c1: c, cp: 2, add: true })); }

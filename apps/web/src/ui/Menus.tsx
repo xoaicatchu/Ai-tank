@@ -9,7 +9,7 @@ import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me
 import { useApp, usePrefs } from '../store';
 import { Btn, Choice, Icon, ItemPic, Page, Paint, Row, SkillPic, TankPic, Toggle, useMap, useScene, WeaponPic, type IconName } from './bits';
 import { grownDamage, salvo } from './deck/shared';
-import { Coins, ShellUp, useWaiting } from './Upgrade';
+import { Coins, ShellUp, useWaiting, RoadBar } from './Upgrade';
 import { Backdrop, pic, RankBadge, rankPart } from './Stage';
 
 export type Play = (make: (won?: boolean) => Session) => void;
@@ -64,11 +64,11 @@ export function Home({ play }: { play: Play }) {
     {!online && !OFFLINE_BUILD && <p className="home-off" role="status"><i />{t('offline')}</p>}
     <div className="home-foot"><div className="modes">{OFFLINE_BUILD ? <><ModeCard art="solo" name={t('solo')} sub={t('soloSub')} onClick={solo('ai')} /><ModeCard art="local" name={t('local')} sub={t('localSub')} onClick={solo('local')} /><ModeCard art="practice" name={t('practice')} sub={t('practiceSub')} onClick={solo('practice')} /></>
       : <><ModeCard art="ranked" icon="crown" name={t('duel')} sub={t('duelSub')} onClick={need(() => void queue.join('1v1', true))} /><ModeCard art="solo" name={t('solo')} sub={t('soloSub')} onClick={solo('ai')} /><ModeCard slim icon="users" art="create" name={t('create')} sub={t('createSub')} onClick={need(() => go('create'))} /><ModeCard slim icon="link" art="join" name={t('join')} sub={t('joinSub')} onClick={need(() => go('join'))} /></>}</div>
-      <PlayBtn name={t('playNow')} sub={`${isBoss(p.stage) ? `${t('boss')}! ` : ''}${t('stage')} ${p.stage}, ${l(MAPS[stageMap(p.stage)].name)}, ${t('stageLevel')} ${t(stageLevel(p.stage)).toLowerCase()}`} onClick={() => play(stageRun('1v1'))} /></div>
+      <PlayBtn name={t('playNow')} sub={`${isBoss(p.stage) ? `${t('boss')}! ` : ''}${t('stage')} ${p.stage}, ${l(MAPS[stageMap(p.stage)].name)}, ${t('stageLevel')} ${t(stageLevel(p.stage)).toLowerCase()}`} road={p.stage} onClick={() => play(stageRun('1v1'))} /></div>
   </div></>;
 }
 /** The one thing to press. */
-const PlayBtn = ({ name, sub, onClick, small }: { name: string; sub?: string; onClick: () => void; small?: boolean }) => <button type="button" className={`go ${small ? 'go-s' : ''}`} aria-label={name} onClick={() => { click(); onClick(); }}><span><b>{name}</b>{sub && <small>{sub}</small>}</span></button>;
+const PlayBtn = ({ name, sub, onClick, small, road }: { name: string; sub?: string; onClick: () => void; small?: boolean; /** the stage, to show how far the next boss is */ road?: number }) => <button type="button" className={`go ${small ? 'go-s' : ''}`} aria-label={name} onClick={() => { click(); onClick(); }}><span><b>{name}</b>{sub && <small>{sub}</small>}{road && <RoadBar stage={road} />}</span></button>;
 
 /** How far to look along the scenery so that a narrow card shows the landmark: castle, arch, ship, lava fall, leaning tower, dome, temple, lighthouse, pagoda, needle. */
 const SIGHT: Record<MapId, number> = { GREEN_VALLEY: 0.27, DESERT_WAR: 0.48, FROZEN_MOUNTAIN: 0.085, VOLCANO_ISLAND: 0.18, DESTROYED_CITY: 0.54, MOON_BASE: 0.15, JUNGLE_TEMPLE: 0.24, CORAL_BAY: 0.23, SAKURA_HILL: 0.25, NEON_CITY: 0.26 };
@@ -104,7 +104,7 @@ export function Solo({ play }: { play: Play }) {
   const drill = () => play(() => { const m = pickMap(map); return practice(m, MAPS[m].gravity); }), two = () => play(duels(pickMap(map), second)), ai = () => play(stageRun(mode, map === 'RANDOM' ? undefined : map, lv === 'run' ? undefined : STAGE_OF[lv]));
   return <Page title={t(kind === 'ai' ? 'solo' : kind)} wide map={map} foot={<footer className="page-foot">{kind === 'ai' && <div className="foot-more"><Btn className="btn-ghost" onClick={drill}><Icon n="target" />{t('practice')}</Btn><Btn className="btn-ghost" onClick={two}><Icon n="tank" />{t('local')}</Btn></div>}<PlayBtn small name={t('start')} onClick={kind === 'ai' ? ai : kind === 'local' ? two : drill} /></footer>}>
     <h2 className="sub-title">{t('mapsTitle')}</h2><MapPicker value={map} onChange={setMap} />
-    {kind === 'ai' && <div className="opts"><div className="panel cut opt"><h3>{t('difficulty')}</h3><div className="levels" role="radiogroup" aria-label={t('difficulty')}><button type="button" role="radio" aria-checked={lv === 'run'} onClick={() => { click(); setLv('run'); }}><i className="num">{p.stage}</i>{t('runOn')}</button>{LEVELS.map((k, i) => <button key={k} type="button" role="radio" aria-checked={lv === k} onClick={() => { click(); setLv(k); }}><i>{LEVELS.map((_, j) => <u key={j} className={j <= i ? 'on' : ''} />)}</i>{t(k)}</button>)}</div></div>
+    {kind === 'ai' && <div className="opts"><div className="panel cut opt"><h3>{t('difficulty')}</h3><div className="levels" role="radiogroup" aria-label={t('difficulty')}><button type="button" role="radio" aria-label={`${t('runOn')}, ${t('stage')} ${p.stage}`} aria-checked={lv === 'run'} onClick={() => { click(); setLv('run'); }}>{t('stage')} {p.stage}</button>{LEVELS.map((k, i) => <button key={k} type="button" role="radio" aria-checked={lv === k} onClick={() => { click(); setLv(k); }}><i>{LEVELS.map((_, j) => <u key={j} className={j <= i ? 'on' : ''} />)}</i>{t(k)}</button>)}</div></div>
       <div className="panel cut opt"><h3>{t('mode')}<span>{mode === 'ffa' ? `${n - 1} ${t('enemies')}` : `${n / 2} ${t(n === 2 ? 'enemy1' : 'enemies')}${n > 2 ? `, ${n / 2 - 1} ${t(n === 4 ? 'ally1' : 'allies')}` : ''}`}</span></h3><Choice value={mode} onChange={setMode} options={MODES.map((m) => [m, modeName(m)])} /></div></div>}
     {kind === 'local' && <div className="opts"><TankRow name={p.name} value={p.tank} onChange={(tank) => p.set({ tank })} /><TankRow name={t('second')} value={second} onChange={setSecond} /></div>}
   </Page>;

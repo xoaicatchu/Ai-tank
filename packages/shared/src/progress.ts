@@ -19,9 +19,9 @@ export const tankLevel = (u?: TankUp) => 1 + (u ? u.armor + u.gun : 0);
 export const isBoss = (stage: number) => stage % 5 === 0;
 export const streakBonus = (streak: number) => Math.min(0.5, 0.1 * Math.max(0, streak - 1));
 export interface Pay { base: number; damage: number; boss: number; streak: number; total: number }
-/** Coins for one battle. `streak` counts this win. A lost battle still pays, so the next upgrade always comes closer. */
-export function payFor(o: { stage: number; won: boolean; damage: number; streak: number }): Pay {
-  const base = o.won ? 100 + 10 * Math.min(30, o.stage) : 30, damage = Math.round(Math.min(3000, o.damage) / 20), boss = o.won && isBoss(o.stage) ? 200 : 0, streak = o.won ? Math.round((base + damage) * streakBonus(o.streak)) : 0;
+/** Coins for one battle. `streak` counts this win. A lost battle pays at least half of `cheap`, the price of the cheapest upgrade, so two of them always buy one; but never as much as a win. */
+export function payFor(o: { stage: number; won: boolean; damage: number; streak: number; cheap?: number }): Pay {
+  const win = 100 + 10 * Math.min(30, o.stage), base = o.won ? win : Math.max(30, Math.min(win * 0.75, Math.ceil((o.cheap ?? 0) / 2))) | 0, damage = Math.round(Math.min(3000, o.damage) / 20), boss = o.won && isBoss(o.stage) ? 200 : 0, streak = o.won ? Math.round((base + damage) * streakBonus(o.streak)) : 0;
   return { base, damage, boss, streak, total: base + damage + boss + streak };
 }
 

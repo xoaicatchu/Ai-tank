@@ -33,7 +33,7 @@ const ANCHORS = [[1, 'easy'], [9, 'normal'], [22, 'hard'], [34, 'expert']] as co
 const levelAt = (stage: number): Level => {
   const s = clamp(stage, 1, 34), i = Math.max(1, ANCHORS.findIndex(([n]) => n >= s)), [n0, a] = ANCHORS[i - 1], [n1, b] = ANCHORS[i], k = (s - n0) / (n1 - n0), A = LEVELS[a], B = LEVELS[b];
   const mix = (f: (l: Level) => number) => f(A) + (f(B) - f(A)) * k;
-  return { biasA: mix((l) => l.biasA), biasP: mix((l) => l.biasP), noiseA: mix((l) => l.noiseA), noiseP: mix((l) => l.noiseP), learn: mix((l) => l.learn), wind: 1, items: mix((l) => l.items), weapons: Math.round(mix((l) => l.weapons)), moves: stage >= 3, acc: 0.35 + 0.0145 * (s - 1), graze: 0.8 - 0.015 * s };
+  return { biasA: mix((l) => l.biasA), biasP: mix((l) => l.biasP), noiseA: mix((l) => l.noiseA), noiseP: mix((l) => l.noiseP), learn: mix((l) => l.learn), wind: 1, items: mix((l) => l.items), weapons: stage < 3 ? 0 : Math.round(mix((l) => l.weapons)), moves: stage >= 3, acc: 0.35 + 0.0145 * (s - 1), graze: 0.8 - 0.015 * s };
 };
 interface Solution { angle: number; power: number; dir: 1 | -1; miss: number; score: number; target: TankState; weapon: WeaponId; x: number }
 interface Shooter { x: number; y: number; tilt: number }
@@ -73,10 +73,11 @@ export class AiBrain {
   /** Stage bots: does the next shot hit? A hit makes the next one less likely, a miss more so. */
   private lucky(p: number) { return this.rng.chance(this.run > 0 ? p * 0.72 ** this.run : p + (1 - p) * Math.min(1, 0.16 * -this.run)); }
   /** The error of a stage bot's shot: a hit that is not always perfect, or a miss that comes down just beside the target. */
-  private slip(m: Match, at: Shooter, s: Solution, hit: boolean): { da: number; dp: number } {
+  private *slip(m: Match, at: Shooter, s: Solution, hit: boolean): Generator<void, { da: number; dp: number }> {
     const w = WEAPONS[s.weapon], rng = this.rng, reach = reachOf(w), boom = w.impact.find((i) => i.type === 'explode'), ok = (boom?.type === 'explode' ? boom.radius : 60) * this.lv.graze!;
     let best = { da: 0, dp: 0 }, off = Infinity;
     for (let i = 0; i < 48; i++) {
+      if (i % 12 === 11) yield;
       const da = rng.range(-1, 1) * (1.5 + i * 0.12), dp = rng.range(-1, 1) * (2 + i * 0.2);
       const r = previewShot(m.terrain, { ...at, angle: clamp(s.angle + da, 0, 90), power: clamp(s.power + dp, 5, 100), dir: s.dir, spec: w.projectile }, m.env, [tankCircle(s.target.x, s.target.y, TANK_HIT_RADIUS)], 9, 4, 1 / 60);
       if (!r.landed) continue;
@@ -97,7 +98,7 @@ export class AiBrain {
     });
   }
 
-  private solve(m: Match, me: TankState, at: Shooter, w: WeaponDefinition, foes: TankState[], coarse = false): Solution | null {
+  private *solve(m: Match, me: TankState, at: Shooter, w: WeaponDefinition, foes: TankState[], coarse = false): Generator<void, Solution | null> {
     let best: Solution | null = null;
     const env = { gravity: m.env.gravity, wind: m.env.wind * this.lv.wind };
     const circles = foes.map((f) => tankCircle(f.x, f.y, TANK_HIT_RADIUS));
@@ -129,15 +130,17 @@ export class AiBrain {
     };
     const dirs = [...new Set(foes.map((f) => (f.x >= at.x ? 1 : -1)))] as (1 | -1)[];
     const da = coarse ? 10 : 6, dp = coarse ? 6 : 4;
-    for (const dir of dirs) for (let a = 18; a <= 86; a += da) for (let p = 22; p <= 100; p += dp) evaluate(a, p, dir);
+    for (const dir of dirs) for (let a = 18; a <= 86; a += da) { for (let p = 22; p <= 100; p += dp) evaluate(a, p, dir); yield; }
     if (best && !coarse) {
       const c: Solution = best;
-      for (let a = c.angle - 3; a <= c.angle + 3; a += 1.5) for (let p = c.power - 3.5; p <= c.power + 3.5; p += 0.7) evaluate(clamp(a, 0, 90), clamp(p, 5, 100), c.dir);
+      for (let a = c.angle - 3; a <= c.angle + 3; a += 1.5) { for (let p = c.power - 3.5; p <= c.power + 3.5; p += 0.7) evaluate(clamp(a, 0, 90), clamp(p, 5, 100), c.dir); yield; }
     }
     return best;
   }
 
-  plan(m: Match, me: TankState): BotStep[] {
+  plan(m: Match, me: TankState): BotStep[] { const g = this.planning(m, me); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+  /** The same plan in small pieces, so that a battle in the browser can spread it over many pictures. Nothing in it looks at a clock: however it is cut up, the result is the same. */
+  *planning(m: Match, me: TankState): Generator<void, BotStep[]> {
     const lv = this.lv, rng = this.rng, steps: BotStep[] = [];
     const foes = this.enemies(m, me);
     if (!foes.length) return steps;
@@ -159,9 +162,9 @@ export class AiBrain {
 
     // --- candidate weapons
     const usable = TANKS[me.type].shells.filter((w) => !m.weaponError(me, w));
-    const special = rng.shuffle(usable.filter((w) => w !== 'STANDARD' && !(w === 'BLACK_HOLE' && m.config.stage && m.round < 3 /* it can drag a healthy tank into the hazard */))).slice(0, this.level === 'easy' ? (rng.chance(0.3) ? 1 : 0) : lv.weapons);
+    const special = rng.shuffle(usable.filter((w) => w !== 'STANDARD' && !(w === 'BLACK_HOLE' && m.config.stage && m.round < 3 /* it can drag a healthy tank into the hazard */))).slice(0, this.level === 'easy' && lv.weapons ? (rng.chance(0.3) ? 1 : 0) : lv.weapons);
     let at: Shooter = me;
-    let best = this.solve(m, me, at, WEAPONS.STANDARD, foes);
+    let best = yield* this.solve(m, me, at, WEAPONS.STANDARD, foes);
     const hit = lv.acc !== undefined && this.lucky(lv.acc);
 
     // --- reposition when standing in a hazard or without a line of fire
@@ -174,7 +177,7 @@ export class AiBrain {
         let res = 'ok', c = 0;
         for (; c < n && res === 'ok'; c++) res = moveStep(m.terrain, mv, dir, TANKS[me.type].fuelPerPx);
         if (res === 'falling' || c < 15) continue;
-        const sol = this.solve(m, me, mv, WEAPONS.STANDARD, foes, true);
+        const sol = yield* this.solve(m, me, mv, WEAPONS.STANDARD, foes, true);
         const safe = m.zones.some((z) => z.points.some((p) => Math.abs(p.x - mv.x) < z.r + 10)) ? -60 : 0;
         const val = (sol?.score ?? -150) + safe;
         if (!pick || val > pick.val) pick = { dir, n: c, at: mv, sol, val };
@@ -182,7 +185,7 @@ export class AiBrain {
       if (pick && (inFire || pick.val > (best?.score ?? -150) + 12)) {
         for (let left = pick.n; left > 0; left -= 12) steps.push({ delay: (12 / TANKS[me.type].speed) * 1000, intent: { type: 'MOVE', direction: pick.dir, steps: Math.min(12, left) } as never });
         at = pick.at;
-        best = this.solve(m, me, at, WEAPONS.STANDARD, foes);
+        best = yield* this.solve(m, me, at, WEAPONS.STANDARD, foes);
       }
     }
     // --- fetch a supply crate that lies within reach, unless the walk ruins the shot
@@ -191,14 +194,14 @@ export class AiBrain {
       let n = 0, res = 'ok';
       while (res === 'ok' && n < 200 && Math.abs(mv.x - c.x) > 18) { res = moveStep(m.terrain, mv, dir, TANKS[me.type].fuelPerPx); n++; }
       if (!n || Math.abs(mv.x - c.x) > 18 || Math.abs(mv.y - c.y) > 30) continue;
-      const sol = this.solve(m, me, mv, WEAPONS.STANDARD, foes);
+      const sol = yield* this.solve(m, me, mv, WEAPONS.STANDARD, foes);
       if (!sol || sol.miss > 60 || sol.score < (best?.score ?? 0) - 40) continue;
       for (let left = n; left > 0; left -= 12) steps.push({ delay: (12 / TANKS[me.type].speed) * 1000, intent: { type: 'MOVE', direction: dir, steps: Math.min(12, left) } as never });
       at = mv; best = sol; break;
     }
     // a stage bot that is going to miss does it with a shell that a near miss can be seen with
     for (const id of lv.acc !== undefined && !hit ? special.filter((w) => reachOf(WEAPONS[w]) < 130) : special) {
-      const s = this.solve(m, me, at, WEAPONS[id], foes);
+      const s = yield* this.solve(m, me, at, WEAPONS[id], foes);
       // do not waste limited rounds on shots that cannot connect
       if (s && s.score > 15 && (!best || s.score > best.score)) best = s;
     }
@@ -209,7 +212,7 @@ export class AiBrain {
       if (spot) {
         steps.push({ delay: 1000, intent: { type: 'ITEM', itemId: 'TELEPORT', x: spot.x } as never });
         at = spot;
-        best = this.solve(m, me, at, WEAPONS.STANDARD, foes) ?? best;
+        best = (yield* this.solve(m, me, at, WEAPONS.STANDARD, foes)) ?? best;
       }
     }
     if ((!best || best.miss > 200) && this.level !== 'easy' && !steps.length && !frozen && me.flyCd === 0) {
@@ -224,7 +227,7 @@ export class AiBrain {
     }
 
     let da = this.bias.a + rng.range(-lv.noiseA, lv.noiseA), dp = this.bias.p + rng.range(-lv.noiseP, lv.noiseP);
-    if (lv.acc !== undefined && best.miss < 200) ({ da, dp } = this.slip(m, at, best, hit));
+    if (lv.acc !== undefined && best.miss < 200) ({ da, dp } = yield* this.slip(m, at, best, hit));
     const angle = clamp(best.angle + da, 0, 90), power = clamp(best.power + dp, 5, 100);
     this.shot = { aimX: best.x, power: best.power, dir: best.dir, range: Math.abs(best.x - at.x) };
 

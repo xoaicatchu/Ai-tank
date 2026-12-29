@@ -1,4 +1,4 @@
-import { GIFTS, missionsOf, payFor, TANKS, UP_MAX, upCost, type MissionKind, type TankTypeId, type TankUp, type WeaponId } from '@tl/shared';
+import { BOSSES, GIFTS, missionsOf, paintStage, payFor, TANKS, UP_MAX, upCost, type MissionKind, type TankTypeId, type TankUp, type WeaponId } from '@tl/shared';
 import { dropSave, type LocalSession, type Session } from './game/session';
 import type { MatchResult } from '@tl/protocol';
 import { usePrefs } from './store';
@@ -22,7 +22,7 @@ const pay = (level: number) => { const p = usePrefs.getState(); if (level >= UP_
 export function upTank(tank: TankTypeId, part: keyof TankUp) { const u = upOf(tank); if (pay(u[part])) usePrefs.getState().set({ ups: { ...usePrefs.getState().ups, [tank]: { ...u, [part]: u[part] + 1 } } }); }
 export function upShell(id: WeaponId) { const l = usePrefs.getState().shells[id] ?? 0; if (pay(l)) usePrefs.getState().set({ shells: { ...usePrefs.getState().shells, [id]: l + 1 } }); }
 
-export interface Earned { stage: number; pay: ReturnType<typeof payFor>; streak: number; /** the shell worth improving next: the one used most, but never the endless one when another was used */ shell: WeaponId }
+export interface Earned { stage: number; pay: ReturnType<typeof payFor>; streak: number; /** the shell worth improving next: the one used most, but never the endless one when another was used */ shell: WeaponId; /** number of the boss paint this battle unlocked */ paint?: number }
 const settled = new Map<string, Earned | null>();
 /** Books a finished battle against bots exactly once, however often the result is shown. */
 export function settle(session: Session, r: MatchResult): Earned | null {
@@ -33,11 +33,11 @@ export function settle(session: Session, r: MatchResult): Earned | null {
   if (local) dropSave(); // paid once: a reload must not bring the last shot back
   const stage = local?.config.stage, me = r.players.find((p) => p.id === 'me');
   if (!local || !stage || !me) { settled.set(session.matchId, null); return null; }
-  const p = usePrefs.getState(), won = r.winner === local.team, streak = won ? p.streak + 1 : 0, sum = payFor({ stage, won, damage: me.damage, streak }), used = new Map<WeaponId, number>();
+  const p = usePrefs.getState(), won = r.winner === local.team, streak = won ? p.streak + 1 : 0, low = Math.min(...Object.values(upOf(me.type, p.ups)), ...TANKS[me.type].shells.map((w) => p.shells[w] ?? 0)), sum = payFor({ stage, won, damage: me.damage, streak, cheap: low < UP_MAX ? upCost(low) : 0 }), used = new Map<WeaponId, number>();
   for (const e of local.log) if (e.type === 'weapon:fire' && e.tankId === 'me') used.set(e.weaponId, (used.get(e.weaponId) ?? 0) + 1);
   const special = [...used].filter(([id]) => id !== 'STANDARD'), d = daily(), done = { ...d.done }, plus = (k: MissionKind, n: number) => { done[k] = (done[k] ?? 0) + n; };
   plus('win', +won); plus('hits', me.hits); plus('damage', me.damage); plus('kills', me.kills); plus('special', special.reduce((n, [, c]) => n + c, 0));
   p.set({ coins: p.coins + sum.total, streak, daily: { ...d, done }, ...(won && local.saved ? { stage: stage + 1 } : {}) });
-  const shell = special.sort((a, b) => b[1] - a[1])[0]?.[0] ?? TANKS[me.type].shells[1], out = { stage, pay: sum, streak, shell };
+  const shell = special.sort((a, b) => b[1] - a[1])[0]?.[0] ?? TANKS[me.type].shells[1], prize = BOSSES.findIndex((_, i) => paintStage(i) === stage), out: Earned = { stage, pay: sum, streak, shell, ...(won && local.saved && prize >= 0 ? { paint: prize } : {}) };
   settled.set(session.matchId, out); return out;
 }

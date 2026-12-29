@@ -24,6 +24,8 @@ export interface TankState {
   stats: TankStats;
   /** Set only in views sent to opponents while the tank is cloaked */
   hidden?: boolean;
+  /** the boss of a stage, never online */
+  boss?: boolean;
 }
 export interface ZoneState {
   id: number; kind: ZoneKind; owner: string; rounds: number; damage: number;
@@ -43,7 +45,7 @@ export interface PlayerSetup {
   id: string; name: string; team: number; type: TankTypeId; paint: string;
   loadout: PerkId[]; bot?: BotLevel | null; elo?: number;
   /** bots of a stage run: how good they are, and how much tougher than the same tank of a player */
-  stage?: number; tough?: number;
+  stage?: number; tough?: number; boss?: boolean;
   /** battles in one browser only, never sent by a client: damage of the gun, level of each shell, the level shown (`tough` is the armour) */
   power?: number; shells?: Partial<Record<WeaponId, number>>; level?: number;
 }

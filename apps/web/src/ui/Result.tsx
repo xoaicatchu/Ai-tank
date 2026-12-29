@@ -18,7 +18,7 @@ export function Result({ session, play, again }: { session: Session; play: (s: S
   const [earned, book] = useState<Earned | null>(null), stage = config?.stage;
   useEffect(() => { if (r) book(settle(own, r)); }, [r, own]);
   if (!r) return null;
-  const single = team !== null, won = single && r.winner === team, head = r.winner === null ? t('draw') : !single ? r.players.find((p) => p.won)?.name ?? t('finished') : won ? t('victory') : t('defeat');
+  const single = team !== null, won = single && r.winner === team, head = r.winner === null ? t('draw') : !single ? (r.winner !== null && r.players.filter((p) => p.team === r.winner).length > 1 ? t('teamWon').replace('{n}', `${r.winner + 1}`) : r.players.find((p) => p.won)?.name ?? t('finished')) : won ? t('victory') : t('defeat');
   const xp = r.players.find((p) => mine.includes(p.id))?.xp, online = own.kind === 'online';
   // after the battle nobody is ready; whoever is again wants another round
   const eager = online && app.room && !app.room.ranked && !app.room.inMatch ? app.room.players.filter((p) => !p.bot && p.ready && p.connected && p.id !== app.userId).map((p) => p.name) : [];
@@ -34,6 +34,6 @@ export function Result({ session, play, again }: { session: Session; play: (s: S
       <Btn onClick={() => void watch()}>{t('replay')}</Btn>
       {online && config?.ranked && <Btn className="btn-fire" onClick={async () => { await rooms.leave(); void queue.join('1v1', true); }}>{t('next')}</Btn>}
       {app.room && !app.room.ranked && <><Btn onClick={() => app.go('room')}>{t('toRoom')}</Btn>{online && mine.length > 0 && <Btn className="btn-fire" onClick={() => { app.patch({ again: r.players.length }); app.go('room'); }}>{t('rematch')}</Btn>}</>}
-      {again && !online && <Btn autoFocus className="btn-fire btn-next" onClick={() => again(won)}>{!stage ? t('nextMatch') : won ? `${t('toStage')} ${stage + 1}` : `${t('retryStage')} ${stage}`}</Btn>}
+      {again && own.kind === 'local' && <Btn autoFocus className="btn-fire btn-next" onClick={() => again(won)}>{!stage ? t('nextMatch') : won ? `${t('toStage')} ${stage + 1}` : `${t('retryStage')} ${stage}`}</Btn>}
     </footer></div>;
 }

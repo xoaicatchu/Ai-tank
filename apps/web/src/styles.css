@@ -367,7 +367,7 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 }
 @media (orientation: portrait) and (max-height: 700px) { .result.paid { gap: 5px; padding-top: calc(2px + var(--st)); } .result.paid .res-head { font-size: 40px; } .result.paid footer { gap: 6px; } .result.paid footer .btn-fire { min-height: 50px; } .result.paid .res-table { padding: 4px; } .result.paid .res-name > div { min-height: 27px; } .pay-sum { padding: 5px 12px 7px; } .pay-sum li { line-height: 16px; } }
 /* tall enough for the picture of the tank as well */
-@media (orientation: portrait) and (min-height: 760px) { .result.paid .res-star { display: grid; justify-items: center; flex: 0 1 auto; min-height: 0; } .result.paid .res-star b { display: none; } .result.paid .res-star .hero-pic { max-height: 21vh; } .result.paid .res-table { min-height: 104px; } }
+@media (orientation: portrait) and (min-height: 760px) { .result.paid .res-star { display: grid; justify-items: center; flex: 0 1 auto; min-height: 0; } .result.paid .res-star b { display: none; } .result.paid .res-star .hero-pic { max-height: 21vh; } }
 @media (orientation: portrait) and (min-width: 700px) { .result.paid { gap: 14px; padding: 26px; } .result.paid .res-xp { font-size: 27px; } .result.paid .res-star .hero-pic { max-height: 26vh; } .pay-sum li { font-size: 17px; line-height: 25px; } .pay-sum > b { font-size: 46px; } .pay-sum, .pay-ups, .result.paid .res-table { padding: 14px 18px; } .pay-ups { gap: 10px; } .pay-ups h3 { font-size: 23px; } .pay-cards { gap: 10px; } .pay-cards .up.up { padding: 12px; } .pay-cards .up-text b { font-size: 21px; } .pay-cards .up-text p { font-size: 16px; line-height: 21px; } .pay-cards .up-go { height: 52px; } .result.paid .res-table tr td.res-name { font-size: 19px; line-height: 26px; } .result.paid .res-table tr.mine td:not(.res-name) { font-size: 25px; line-height: 28px; } .result.paid .res-table td:not(.res-name)::before { font-size: 14px; line-height: 18px; } }
 @media (orientation: landscape) and (max-height: 520px) {
   .result { gap: 6px; } .res-head { font-size: 44px; } .res-table th { font-size: 12px; } .res-star { flex-basis: 22%; } .res-name .truncate { max-width: none; } .result:not(.paid) .res-table tr td { white-space: nowrap; }
@@ -410,3 +410,35 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 }
 @media (orientation: portrait) and (max-width: 400px) { .res-table tr:has(.res-elo) .mvp { gap: 0; padding: 0 5px; font-size: 0; } .res-table tr:has(.res-elo) .mvp .icon { width: 16px; height: 20px; } .page > .head { gap: 8px; } .page > .head h1 { white-space: nowrap; font-size: 24px; } .page > .head > .btn { flex: none; } .page > .head > .btn:not(.btn-back) { padding: 0 9px; font-size: 15px; white-space: nowrap; } .page > .head > .btn:not(.btn-back) .icon { display: none; } .list li { gap: 7px; } .list .dimmed { width: 34px; } .list .elo { width: 44px; } }
 @media (max-height: 520px) { .result.result.result .res-name .truncate.truncate { max-width: none; } }
+
+/* ---------------------------------------------------------------- order in small things; last, so these win */
+.battle:has(> .result) > .hud { visibility: hidden; } .battle:has(> .result) > .hud * { visibility: hidden; }
+.home-nav .dot { right: auto; left: -9px; top: -8px; } .home-nav button:has(.dot) { padding-left: 16px; }
+.levels button { padding: 7px 5px 6px; } .levels i { width: 100%; max-width: 72px; } .levels u { flex: 1; width: auto; min-width: 0; margin-inline: 1px; }
+/* arsenal: the plate for the upgrade fills the card, the name stands there once, the list runs out softly */
+.ammo li { padding: 0; } .ammo .up-text b > span { display: none; } @media (orientation: landscape) { .ammo dl { margin-right: 14px; } .page > main:has(> .ammo) { padding-bottom: 28px; -webkit-mask: linear-gradient(#000 calc(100% - 28px), transparent); mask: linear-gradient(#000 calc(100% - 28px), transparent); } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .g-right { padding-bottom: 22px; scroll-snap-type: y proximity; scroll-padding-top: 6px; -webkit-mask: linear-gradient(#000 calc(100% - 22px), transparent); mask: linear-gradient(#000 calc(100% - 22px), transparent); } .g-right > :is(h3, .stat, .g-shells) { scroll-snap-align: start; }
+  .rack { grid-template-rows: 38px 16px; align-content: center; gap: 1px; padding: 0; } .rack canvas { height: 38px !important; max-height: none; } .rack b { position: static; font-size: 14px; line-height: 16px; }
+}
+/* upright result: the cards keep their full height, the picture of the tank takes what is left and goes when that is too little */
+@media (orientation: portrait) {
+  .result.paid .res-main { min-height: 0; } .result.paid .res-body { flex: 1 1 0; min-height: 104px; justify-content: flex-end; } .result.paid .res-table { flex: 0 1 auto; }
+  /* up to four in the battle: all of them are always there in full, on a short phone the page scrolls instead */ .result.paid:not(:has(tbody tr:nth-child(5))) { overflow-y: auto; } .result.paid:not(:has(tbody tr:nth-child(5))) :is(.res-main, .res-body) { min-height: min-content; } .result.paid:not(:has(tbody tr:nth-child(5))) .res-table { flex: none; overflow: visible; }
+  .result.paid .res-star { flex: 1 1 0; width: 100%; min-height: 0; max-height: 24vh; position: relative; container-type: size; } .result.paid .res-star .hero-pic { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; }
+  .result.paid:not(:has(tbody tr:nth-child(5))) footer { position: sticky; z-index: 2; bottom: 0; width: auto; align-self: stretch; margin: -8px -14px calc(-10px - var(--sb)); padding: 12px 14px calc(10px + var(--sb)); background: linear-gradient(transparent, #0a0e14 12px); }
+  @container (max-height: 58px) { .result.paid .res-star .hero-pic { display: none; } }
+}
+
+/* the road to the next boss, and its paint */
+.road-bar { display: flex; gap: 4px; height: 8px; } .road-bar i { flex: 1; border-radius: 2px; background: #0b1018b3; box-shadow: 0 0 0 1.5px #0b1018; } .road-bar .done { background: #4fd13f; } .road-bar .here { background: #ffc53d; } .road-bar i:last-child { flex: 1.5; background: #8a1220; } .road-bar i:last-child.here { background: #f7303c; }
+.boss-road .road-bar i:not(.done, .here, :last-child) { background: #4a5a70; }
+.go .road-bar { margin-top: 7px; } .go .road-bar i:not(.done):not(:last-child) { background: #2a120059; } .go .road-bar .here.here { background: #fff3c4; }
+.boss-road { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; } .boss-road > div { flex: 1; min-width: 0; } .boss-road b { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; font: 700 18px/1.1 var(--font-stencil); color: #ffd274; } .boss-road .icon { flex: none; width: 17px; height: 17px; fill: #ffc53d; } .boss-road small { display: block; margin-top: 5px; font-size: 13px; line-height: 17px; color: #c3ccd6; } .boss-road small i { display: inline-block; width: 14px; height: 14px; margin: 0 3px; vertical-align: -2px; border-radius: 3px; box-shadow: 0 0 0 1.5px #0b1018, 0 0 0 2.5px #ffffff59; }
+.chips button { position: relative; } .chips .shut i { opacity: .38; } .chips .shut .icon { position: absolute; inset: 0; width: 17px; height: 17px; margin: auto; fill: #fff; }
+@media (orientation: portrait) { .chips.chips { grid-template-columns: repeat(9, minmax(0, 1fr)); padding: 2px 4px; } .chips.chips button { min-width: 0; padding: 6px 3px; } }
+@media (orientation: landscape) { .chips button { flex: 0 1 44px; min-width: 0; } }
+@media (orientation: landscape) and (max-height: 520px) { .g-right .up-note + h3 { margin-top: 24px; } }
+@media (orientation: landscape) and (max-height: 520px) { .g-foot { grid-template-columns: minmax(0, 1fr); } .g-foot .chips { max-width: 100%; overflow-x: auto; scrollbar-width: none; } }
+/* no height to spare: name and bar share one line */
+@media (max-height: 520px), (orientation: portrait) and (max-height: 700px) { .pay .boss-road { margin-bottom: 0; } .pay .boss-road > :not(div), .pay .boss-road small { display: none; } .pay .boss-road > div { display: flex; align-items: center; gap: 10px; } .pay .boss-road b { margin: 0; font-size: 14px; line-height: 16px; } .pay .boss-road .road-bar { flex: 1; } .pay-ups { gap: 5px; } }

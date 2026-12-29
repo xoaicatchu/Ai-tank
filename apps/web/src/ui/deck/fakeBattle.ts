@@ -31,6 +31,7 @@ const loop = (now: number) => {
 };
 requestAnimationFrame(loop);
 export const battle = () => fake as unknown as BattleScene;
+export const along = new Set<() => void>();
 
 const keys = new Set<string>();
 /** Q and E: the next shell that can be fired */

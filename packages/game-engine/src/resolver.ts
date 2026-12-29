@@ -24,10 +24,14 @@ export interface World {
   terrain: Terrain; rng: Rng; tanks: TankState[]; zones: ZoneState[]; crates: CrateState[]; carves: CarveOp[];
   env: Env; hazardY: number; mapId: keyof typeof MAPS; friendlyFire: boolean;
   nextId(): number;
+  /** the boss of a stage climbs out of the hazard; everybody else, and every tank online, is lost there */
+  rescue?(t: TankState): { x: number; y: number; tilt: number } | null;
 }
 export type TimedEvent = { t: number; body: EventBody };
 
 const PATH_EVERY = 4;
+/** what a bath in the hazard costs a boss, as a share of its full health */
+const BATH = 0.2;
 
 /**
  * Runs one action to rest at a fixed timestep and records what happened as a
@@ -360,6 +364,15 @@ export class Resolver {
         if (t.y > this.w.hazardY) {
           this.bodies.delete(t.id);
           this.sleep(b, true);
+          const spot = t.hp > 1 ? this.w.rescue?.(t) : null, cost = Math.min(t.hp - 1, Math.round(t.maxHp * BATH)); // guns finish a boss, never a hole
+          if (spot) {
+            const x = Math.round(t.x), y = Math.round(t.y - 30);
+            t.hp -= cost; t.stats.taken += cost; if (this.shooter && this.shooter.team !== t.team) { this.shooter.stats.damage += cost; this.enemyHit = true; }
+            this.emit({ type: 'tank:damage', tankId: t.id, by: this.shooter?.id ?? null, amount: cost, absorbed: 0, hp: t.hp, shield: t.shield, tag: 'drown', x, y });
+            this.clearStatus(t, 'cloak'); t.statuses = [];
+            Object.assign(t, spot); this.emit({ type: 'tank:respawn', tankId: t.id, ...spot, hp: t.hp });
+            return;
+          }
           this.emit({ type: 'tank:damage', tankId: t.id, by: this.shooter?.id ?? null, amount: t.hp, absorbed: 0, hp: 0, shield: 0, tag: 'drown', x: Math.round(t.x), y: Math.round(t.y - 30) });
           this.clearStatus(t, 'cloak');
           this.destroy(t);
