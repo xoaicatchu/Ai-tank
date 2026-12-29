@@ -11,7 +11,7 @@ import { useApp, useHud, usePrefs, type HudTank } from '../store';
 import { Btn, Icon, ItemIcon, SkillIcon, TankPic } from './bits';
 import { ShellIcon } from './shells';
 import { Deck } from './deck/Deck';
-import { Cap, cap, css, Hold, Key, Pic, useDamage, usePick, type Vars } from './deck/shared';
+import { Cap, cap, css, Hold, Key, Pic, salvo, useDamage, usePick, type Vars } from './deck/shared';
 import { SettingsBody } from './Menus';
 import { MiniMap } from './MiniMap';
 
@@ -133,7 +133,7 @@ function Support({ self }: { self: HudTank }) {
 function Plate({ self }: { self: HudTank }) {
   const { angle, power, weapon, charging } = usePick((s) => ({ angle: s.angle, power: s.power, weapon: s.weapon, charging: s.charging })), { t, l } = useT(), num = useRef<HTMLElement>(null), dmg = useDamage(weapon, self);
   useEffect(() => { if (!charging) return; let id = 0; const tick = () => { const p = battle()?.power; if (num.current && p !== undefined) num.current.textContent = p.toFixed(0); id = requestAnimationFrame(tick); }; tick(); return () => cancelAnimationFrame(id); }, [charging]);
-  return <div className="mid" aria-hidden><p><span>{t('angle')}<b className="num">{angle.toFixed(1)}°</b></span><span>{t('power')}<b ref={num} key={charging ? 'run' : 'set'} className="num">{power.toFixed(power % 1 ? 1 : 0)}</b></span></p><small className="num">{l(WEAPONS[weapon].name)} <strong>{dmg}</strong></small></div>;
+  return <div className="mid" aria-hidden><p><span>{t('angle')}<b className="num">{angle.toFixed(1)}°</b></span><span>{t('power')}<b ref={num} key={charging ? 'run' : 'set'} className="num">{power.toFixed(power % 1 ? 1 : 0)}</b></span></p><small className="num">{l(WEAPONS[weapon].name)} <strong>{dmg}{salvo(weapon, dmg) && ` ${salvo(weapon, dmg)}`}</strong></small></div>;
 }
 /** The one thing to press: a domed cap in a steel bezel. A tap fires with the force on the ruler; held, the force runs until it is let go. A finger that slides off fires nothing. */
 function Fire() {
@@ -220,7 +220,7 @@ export function Hud() {
     <div className="hud-tr">
       {rival && <Side t={rival} right turn={h.current === rival.id} />}
       <div className="tools"><Mates list={rest} right current={h.current} /><div className="caps">
-        {h.kind === 'online' && <span className="num ping" style={{ color: app.ping > 200 ? '#ff6a70' : app.ping > 90 ? '#ffc24a' : '#6fe58c' }}>{app.online ? `${app.ping} ms` : t('reconnecting')}</span>}
+        {h.kind === 'online' && app.online && <span className="num ping" style={{ color: app.ping > 200 ? '#ff6a70' : app.ping > 90 ? '#ffc24a' : '#6fe58c' }}>{`${app.ping} ms`}</span>}
         {!touch && !watch && <Cap label={t('help')} onClick={() => scene?.guide(!h.guide)}><b>?</b><Key k="H" /></Cap>}{!touch && <Cap label={t('sound')} onClick={() => p.set({ muted: !p.muted })}><Icon n={p.muted ? 'soundOff' : 'soundOn'} /></Cap>}
         <Cap label={t('settings')} onClick={() => useHud.setState({ menu: true })}><Icon n="gear" /></Cap></div>
       </div>
@@ -232,7 +232,7 @@ export function Hud() {
 
     {!watch && touch && <Thumbs self={self} dock={dock} />}
     {!watch && !touch && <Deck self={self} dock={dock} />}
-    {h.kind === 'replay' && <div className="hud-bc !w-auto"><Btn className="btn-fire" onClick={() => app.go(app.room ? 'room' : 'home')}><Icon n="close" />{t('close')}</Btn></div>}
+    {h.kind === 'replay' && <div className="hud-bc !w-auto"><Btn className="btn-fire" onClick={() => { if (!scene?.closeReplay()) app.go(app.room ? 'room' : 'home'); }}><Icon n="close" />{t('close')}</Btn></div>}
     {watch && h.kind === 'online' && <div className="hud-bc !w-auto"><div className="read">{t('spectators')}</div></div>}
     {h.menu && <Menu />}
   </div>;
@@ -256,9 +256,11 @@ export function Chat({ inRoom }: { inRoom?: boolean }) {
   </div>;
 }
 function Menu() {
-  const { t } = useT(), app = useApp(), h = usePick((s) => ({ myTurn: s.myTurn, config: s.config, kind: s.kind }));
+  const { t } = useT(), app = useApp(), h = usePick((s) => ({ myTurn: s.myTurn, config: s.config, kind: s.kind, plays: s.mine.length > 0 })), [sure, ask] = useState(false);
+  const real = h.plays && h.kind !== 'replay' && h.config?.mode !== 'practice', out = () => { if (h.kind === 'online') void (real ? rooms.forfeit() : rooms.leave()); app.go('home'); };
   return <div className="inset-0 z-30 grid place-items-center bg-[#050a15b3]" data-hit><div className="cut panel flex max-h-[94dvh] w-[min(600px,92vw)] flex-col p-4" style={{ ['--c' as string]: '18px' }}>
     <h2 className="stencil mb-2 text-2xl">{t('settings')}</h2><div data-scroll className="min-h-0 overflow-y-auto pr-2"><SettingsBody /></div>
-    <div className="mt-3 flex flex-wrap gap-2"><Btn className="btn-fire flex-1" onClick={() => useHud.setState({ menu: false })}>{t('resume')}</Btn>{h.myTurn && h.config?.mode !== 'practice' && <Btn onClick={() => { battle()?.skip(); useHud.setState({ menu: false }); }}><Icon n="skip" />{t('skip')}</Btn>}<Btn className="btn-danger" onClick={() => { if (h.kind === 'online') void rooms.leave(); app.go('home'); }}>{t('surrender')}</Btn></div>
+    {sure ? <div className="quit cut" role="alertdialog" aria-label={t('surrender')}><p>{t(h.kind !== 'online' ? 'quitLocal' : h.config?.ranked ? 'quitRanked' : 'quitOnline')}</p><Btn className="btn-danger" onClick={out}>{t('surrender')}</Btn><Btn autoFocus className="btn-fire" onClick={() => ask(false)}>{t('stay')}</Btn></div>
+      : <div className="mt-3 flex flex-wrap gap-2"><Btn className="btn-danger" onClick={() => (real ? ask(true) : out())}>{t('surrender')}</Btn><Btn className="btn-fire flex-1" onClick={() => useHud.setState({ menu: false })}>{t('resume')}</Btn>{h.myTurn && h.config?.mode !== 'practice' && <Btn onClick={() => { battle()?.skip(); useHud.setState({ menu: false }); }}><Icon n="skip" />{t('skip')}</Btn>}</div>}
   </div></div>;
 }

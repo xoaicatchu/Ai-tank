@@ -43,38 +43,74 @@ export async function account(kind: 'login' | 'register', username: string, pass
 export function logout() { localStorage.removeItem(TOKEN); useApp.getState().patch({ userId: null, room: null }); reconnect(); }
 function reconnect() { socket?.disconnect(); socket = null; void connect(); }
 
+/** The person walked out. Until the server has heard it, whatever it still says about that room is not for us: without this, its last word opened the room again. */
+let leaving = false;
+async function walkOut() {
+  leaving = true; useApp.getState().patch({ room: null, chat: [], again: 0 });
+  // without a connection the next one starts with this
+  while (!(await ask(C2S.roomLeave)).ok) { if (!socket?.connected) return; await new Promise((r) => setTimeout(r, 500)); }
+  leaving = false;
+}
+/** The rating as the server has it. A match that was just left is booked a moment later, so ask until it shows. */
+async function refreshElo(waits = [0]) {
+  const { elo, patch } = useApp.getState();
+  for (const wait of waits) { await new Promise((r) => setTimeout(r, wait)); try { const u = await api<Me>('/me'); if (u.elo !== elo) { patch({ elo: u.elo }); return; } } catch { /* the next try */ } }
+}
+
 export async function connect() {
   if (socket || OFFLINE_BUILD) return;
   let token: string;
   try { token = await ensureToken(); } catch { useApp.getState().patch({ online: false }); setTimeout(() => void connect(), 4000); return; }
   if (socket) return;
-  const s = (socket = io(SERVER || undefined, { auth: { token }, transports: SERVER ? ['websocket'] : ['websocket', 'polling'], reconnectionDelay: 500, reconnectionDelayMax: 3000 }));
+  const s = (socket = io(SERVER || undefined, { auth: { token }, transports: SERVER ? ['websocket'] : ['websocket', 'polling'], timeout: 5000, reconnectionDelay: 500, reconnectionDelayMax: 2000 }));
   const app = useApp.getState;
-  s.on('connect', () => { app().patch({ online: true }); best = Infinity; void sync(); s.emit(C2S.reconnect, { matchId: session?.matchId }, (r: Reply<{ active: boolean }>) => { if (r.ok && !r.active && session && !useHud.getState().result) { app().say(tr('finished')); session = null; } }); });
-  s.on('disconnect', () => { app().patch({ online: false, queue: null }); });
+  let first = true;
+  s.on('connect', () => {
+    app().patch({ online: true }); best = Infinity; asked = 0; void sync(); if (!first) void refreshElo(); first = false;
+    if (leaving) { void walkOut(); return; }
+    s.emit(C2S.reconnect, { matchId: session?.matchId }, (r: Reply<{ active: boolean }>) => {
+      if (r.ok && !r.active && session && !useHud.getState().result) { app().say(tr('finished')); session = null; if (app().screen === 'battle') app().go('home'); }
+      // the server forgets who waits when the line breaks; a match found meanwhile has already cleared `queue`
+      const q = app().queue; if (r.ok && !r.active && q) void ask(C2S.queueJoin, { mode: q.mode, ranked: q.ranked, loadout: myLoadout() });
+    });
+  });
+  s.on('disconnect', () => { app().patch({ online: false }); });
   s.on('connect_error', (e) => { app().patch({ online: false }); if (e.message === 'UNAUTHORIZED') { localStorage.removeItem(TOKEN); reconnect(); } });
-  s.on(S2C.room, (r: RoomState) => { const a = app(); a.patch({ room: r, queue: null }); if (['join', 'create', 'queue', 'home'].includes(a.screen) && !r.inMatch) a.go('room'); });
+  s.on(S2C.room, (r: RoomState) => { if (leaving) return; const a = app(); a.patch({ room: r, queue: null }); if (['join', 'create', 'queue', 'home'].includes(a.screen) && !r.inMatch) a.go('room'); });
   s.on(S2C.roomClosed, (r: { reason: string }) => { app().patch({ room: null, chat: [] }); if (app().screen === 'room') app().go('home'); if (r.reason) app().say(errText(r.reason)); });
   s.on(S2C.chat, (m: ChatMessage) => app().patch({ chat: [...app().chat, m].slice(-60) }));
   s.on(S2C.queue, (q: { size: number }) => { const c = app().queue; if (c) app().patch({ queue: { ...c, size: q.size } }); });
   s.on(S2C.rating, (r: Record<string, { before: number; delta: number }>) => { useHud.setState({ eloDelta: r }); const id = app().userId; if (id && r[id]) app().patch({ elo: r[id].before + r[id].delta }); });
   s.on(S2C.snapshot, (m: { snapshot: MatchSnapshot; you: string | null; team: number | null }) => {
+    if (leaving) return;
     if (session?.matchId === m.snapshot.matchId && !session.closed) { session.resync(m.snapshot); return; }
     session = new OnlineSession(m.snapshot, m.you, m.team);
     onMatch(session);
   });
-  s.onAny((_n: string, e: GameEvent) => { if (e && typeof e === 'object' && 'seq' in e && 'at' in e) session?.push(e); });
+  s.onAny((_n: string, e: GameEvent) => { asked = 0; if (e && typeof e === 'object' && 'seq' in e && 'at' in e) session?.push(e); });
 }
+/** When the oldest question without an answer went out. A line that died without a word is known only by its silence. */
+let asked = 0, ticked = 0, sent = 0;
+const SILENCE = 3000;
+/** Gives up the line and dials again at once. */
+const redial = () => { const s = socket; if (!s) return; asked = 0; s.disconnect(); s.connect(); };
 async function sync() {
   const s = socket; if (!s?.connected) return;
+  asked ||= sent = performance.now();
   const t0 = performance.now(), wall = Date.now();
   s.volatile.emit(C2S.ping, {}, (r: { t: number }) => {
-    const rtt = performance.now() - t0; useApp.getState().patch({ ping: Math.round(rtt) });
+    asked = 0; const rtt = performance.now() - t0; useApp.getState().patch({ ping: Math.round(rtt) });
     // trust the fastest round trip; let it age so drift is still followed
     best += 2; if (rtt <= best) { best = rtt; offset = r.t - (wall + rtt / 2); }
   });
 }
-setInterval(() => { if (!document.hidden) void sync(); }, 2500);
+setInterval(() => {
+  const now = performance.now(), late = now - ticked > 2000; ticked = now; if (document.hidden) { asked = 0; return; }
+  if (late && asked) asked = now; // the page itself stood still, the answer may be waiting
+  if (socket?.connected && asked && now - asked > Math.max(SILENCE, Math.min(8000, useApp.getState().ping * 3))) { redial(); return; }
+  if (now - sent > (session && !session.closed ? 900 : 2400)) { sent = now; void sync(); }
+}, 500);
+window.addEventListener('offline', redial); window.addEventListener('online', redial);
 // a phone cuts the connection while another app is in front; on return, ask at once instead of waiting for the next heartbeat to fail
 document.addEventListener('visibilitychange', () => { const s = socket; if (document.hidden || !s) return; if (!s.connected) { s.connect(); return; } s.timeout(2500).emit(C2S.ping, {}, (err: unknown) => { if (err && socket === s) { s.disconnect(); s.connect(); } }); });
 
@@ -86,7 +122,9 @@ async function tell(p: Promise<Reply>) { const r = await p; if (!r.ok) useApp.ge
 export const rooms = {
   create: (settings: RoomSettings, password: string, isPublic: boolean) => tell(ask(C2S.roomCreate, { settings, password: password || undefined, isPublic, loadout: myLoadout() })),
   join: (code: string, password?: string, spectate?: boolean) => tell(ask(C2S.roomJoin, { code: code.toUpperCase(), password: password || undefined, spectate, loadout: myLoadout() })),
-  leave: async () => { await ask(C2S.roomLeave); useApp.getState().patch({ room: null, chat: [] }); },
+  leave: walkOut,
+  /** Out of a running match: it counts as lost, and the lobby shows the new rating. */
+  forfeit: async () => { await walkOut(); void refreshElo([300, 1200, 3000]); },
   update: (u: RoomUpdate) => tell(ask(C2S.roomUpdate, u)),
   ready: (ready: boolean) => tell(ask(C2S.ready, { ready })),
   start: () => tell(ask(C2S.start)),
@@ -98,7 +136,7 @@ export const queue = {
   leave: async () => { await ask(C2S.queueLeave); useApp.getState().patch({ queue: null }); },
 };
 export const fetchReplay = (id: string) => api<ReplayData>(`/replay/${id}`);
-const EVENT: Partial<Record<Intent['type'], string>> = { FIRE: C2S.fire, MOVE: C2S.move, AIM: C2S.aim, SELECT: C2S.select, ITEM: C2S.item, SKILL: C2S.skill, SKIP: C2S.skip };
+const EVENT: Partial<Record<Intent['type'], string>> = { FIRE: C2S.fire, MOVE: C2S.move, AIM: C2S.aim, SELECT: C2S.select, ITEM: C2S.item, SKILL: C2S.skill, FLY: C2S.fly, SKIP: C2S.skip };
 
 /** Thin mirror of a match that lives on the server. */
 export class OnlineSession implements Session {

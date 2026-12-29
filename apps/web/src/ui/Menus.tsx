@@ -8,6 +8,7 @@ import { errText, useT, type Key } from '../i18n';
 import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
 import { useApp, usePrefs } from '../store';
 import { Btn, Choice, Icon, ItemPic, Page, Paint, Row, SkillPic, TankPic, Toggle, useMap, useScene, WeaponPic, type IconName } from './bits';
+import { grownDamage, salvo } from './deck/shared';
 import { Coins, ShellUp, useWaiting } from './Upgrade';
 import { Backdrop, pic, RankBadge, rankPart } from './Stage';
 
@@ -20,11 +21,17 @@ let soloKind: SoloKind = 'ai';
 /** One way to play: a picture, a name, a short promise. */
 const ModeCard = ({ art, name, sub, icon, onClick, slim }: { slim?: boolean; art: string; name: string; sub: string; icon?: IconName; onClick: () => void }) => <button type="button" className={`mode ${slim ? 'mode-slim' : ''}`} aria-label={name} onClick={() => { click(); onClick(); }}><span><img src={pic(`ui-mode-${art}`)} alt="" draggable={false} /><i /><b>{icon && <Icon n={icon} />}{name}</b><small>{sub}</small></span></button>;
 
+/** The name is kept with Enter or on leaving the field; left empty, or with Esc, the old one stays. */
+function NameInput() {
+  const name = usePrefs((s) => s.name), set = usePrefs((s) => s.set), { t } = useT(), [draft, edit] = useState<string | null>(null), drop = useRef(false);
+  const done = () => { const v = draft?.trim(); edit(null); if (drop.current) { drop.current = false; return; } if (!v || v === name) return; set({ name: v }); if (!OFFLINE_BUILD) void api('/me', { method: 'PATCH', body: { name: v } }).catch(() => {}); };
+  return <input aria-label={t('name')} value={draft ?? name} maxLength={18} enterKeyHint="done" onChange={(e) => edit(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Escape') drop.current = true; if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }} />;
+}
 export function PlayerCard() {
   const { go, online, elo } = useApp(), { t, l } = useT(), p = usePrefs(), r = rankPart(elo), d = TANKS[p.tank];
   const full = () => { const doc = document, e = document.documentElement; if (doc.fullscreenElement) void doc.exitFullscreen(); else void e.requestFullscreen?.()?.catch(() => {}); };
   return <div className="who"><div className="who-card panel cut">{OFFLINE_BUILD ? <span className="who-tank"><TankPic type={p.tank} paint={p.paints[p.tank]} w={62} /></span> : <RankBadge elo={elo} className="who-rank" />}
-    <div className="who-main"><label><input aria-label={t('name')} value={p.name} maxLength={18} onChange={(e) => p.set({ name: e.target.value })} onBlur={() => { if (p.name.trim()) void api('/me', { method: 'PATCH', body: { name: p.name.trim() } }).catch(() => {}); }} /><Icon n="pen" /></label>
+    <div className="who-main"><label><NameInput /><Icon n="pen" /></label>
       {OFFLINE_BUILD ? <p>{d.name}<span>{t('level')} {tankLevel(p.ups[p.tank])}</span></p> : <><p>{l(rankName(elo))}<b className="num">{elo}</b><span>Elo</span></p><div className="who-bar" title={r.left ? `${r.left} ${t('toNext')} ${l(rankName(r.next))}` : t('topRank')}><i style={{ width: `${r.part * 100}%` }} /></div></>}</div>
     {!OFFLINE_BUILD && <u className={online ? 'on' : ''} />}</div>
     <Btn className="btn-sq btn-full" aria-label={t('fullscreen')} title={t('fullscreen')} onClick={full}><Icon n="full" /></Btn><Btn className="btn-sq" aria-label={t('settings')} title={t('settings')} onClick={() => go('settings')}><Icon n="gear" /></Btn></div>;
@@ -108,8 +115,8 @@ export function Arsenal() {
   return <Page title={t('arsenal')} wide head={<Coins />}><h2 className="sub-title">{t('loadout')}<span className="num">{t('loadoutHint')}, {p.loadout.length}/{LOADOUT_SIZE}</span></h2>
     <div className="kit">{PERK_IDS.map((i) => { const on = p.loadout.includes(i), { name, desc, color } = perk(i, p.tank); return <button key={i} type="button" aria-pressed={on} aria-label={l(name)} className="kit-item cut" style={{ '--k': color } as CSSProperties} onClick={() => { click(); togglePerk(i); }}><span className="well"><PerkPic id={i} tank={p.tank} /></span><span><b>{l(name)}</b><small>{l(desc)}</small></span>{on && <em className="num">{p.loadout.indexOf(i) + 1}</em>}</button>; })}</div>
     <h2 className="sub-title">{t('allShells')}<span>{t('flyNote')}</span></h2>
-    <ul className="ammo">{[...TANKS[p.tank].shells, ...WEAPON_IDS.filter((x) => !TANKS[p.tank].shells.includes(x))].map((id) => { const w = WEAPONS[id]; return <li key={id} className="panel cut" style={{ '--k': w.colors[1] } as CSSProperties}><div className="ammo-pic"><WeaponPic id={id} /></div><div className="ammo-text"><b>{l(w.name)}</b><p>{l(w.desc)}</p><p className="ammo-by">{TANK_IDS.filter((k) => TANKS[k].shells.includes(id)).map((k) => <span key={k}>{TANKS[k].name}</span>)}</p></div>
-      <dl className="num"><div><dt>{t('damage')}</dt><dd>{w.damage}{w.count ? ` x${w.count}` : id === 'CLUSTER_BOMB' ? ' + 7x55' : id === 'AIR_STRIKE' ? ' x8' : id === 'METEOR' ? ' x6' : ''}</dd></div><div><dt>{t('radius')}</dt><dd>{boom(w)}</dd></div><div><dt>{t('ammo')}</dt><dd>{w.ammo < 0 ? '∞' : w.ammo}</dd></div></dl><ShellUp id={id} /></li>; })}</ul></Page>;
+    <ul className="ammo">{[...TANKS[p.tank].shells, ...WEAPON_IDS.filter((x) => !TANKS[p.tank].shells.includes(x))].map((id) => { const w = WEAPONS[id], dmg = grownDamage(id, p.ups[p.tank]?.gun ?? 0, p.shells[id] ?? 0); return <li key={id} className="panel cut" style={{ '--k': w.colors[1] } as CSSProperties}><div className="ammo-pic"><WeaponPic id={id} /></div><div className="ammo-text"><b>{l(w.name)}</b><p>{l(w.desc)}</p><p className="ammo-by">{TANK_IDS.filter((k) => TANKS[k].shells.includes(id)).map((k) => <span key={k}>{TANKS[k].name}</span>)}</p></div>
+      <dl className="num"><div><dt>{t('damage')}</dt><dd>{dmg} {salvo(id, dmg)}</dd></div><div><dt>{t('radius')}</dt><dd>{boom(w)}</dd></div><div><dt>{t('ammo')}</dt><dd>{w.ammo < 0 ? '∞' : w.ammo}</dd></div></dl><ShellUp id={id} tank={p.tank} /></li>; })}</ul></Page>;
 }
 
 export function Create() {
@@ -131,8 +138,8 @@ export function Join() {
 export function Queue() {
   const { t } = useT(), q = useApp((s) => s.queue), go = useApp((s) => s.go), [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(i); }, []);
-  const s = q ? Math.floor((Date.now() - q.since) / 1000) : 0;
-  return <><Backdrop /><div className="screen queue"><div className="radar" role="status"><i aria-hidden /><i aria-hidden /><i aria-hidden /><u aria-hidden /><div><h1>{t('searching')}</h1><p className="num big">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</p><p className="num">{q?.size ?? 1} {t('inQueue')}</p></div></div>{s >= 12 && <p className="queue-tip">{t('queueTip')}</p>}<div className="queue-go">{s >= 12 && <Btn className="btn-fire" onClick={() => { void queue.leave(); go('create'); }}><Icon n="users" />{t('create')}</Btn>}<Btn className="btn-danger" onClick={() => { void queue.leave(); go('home'); }}>{t('cancel')}</Btn><Btn className="btn-ghost" onClick={() => { void queue.leave(); go('solo'); }}>{t('solo')}</Btn></div></div></>;
+  const s = q ? Math.floor((Date.now() - q.since) / 1000) : 0, others = (q?.size ?? 1) - 1; // the server counts you too
+  return <><Backdrop /><div className="screen queue"><div className="radar" role="status"><i aria-hidden /><i aria-hidden /><i aria-hidden /><u aria-hidden /><div><h1>{t('searching')}</h1><p className="num big">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</p>{others > 0 && <p className="num">{others} {t('inQueue')}</p>}</div></div>{s >= 12 && !others && <p className="queue-tip">{t('queueTip')}</p>}<div className="queue-go">{s >= 12 && <Btn className="btn-fire" onClick={() => { void queue.leave(); go('create'); }}><Icon n="users" />{t('create')}</Btn>}<Btn className="btn-danger" onClick={() => { void queue.leave(); go('home'); }}>{t('cancel')}</Btn><Btn className="btn-ghost" onClick={() => { void queue.leave(); go('solo'); }}>{t('solo')}</Btn></div></div></>;
 }
 export function Leaderboard() {
   const { t, l } = useT(), [rows, set] = useState<Me[] | null>(null), me = useApp((s) => s.userId);

@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, type PointerEvent as PE } from 'react';
 import { DISTANCE_UNIT } from '@tl/shared';
 import { rgb, THEMES } from '@tl/assets';
 import { battle } from '../game/BattleScene';
-import { teamColor } from '../game/hudInk';
+import { seat, teamColor } from '../game/hudInk';
 import { useT } from '../i18n';
 import { useHud } from '../store';
 
@@ -50,7 +50,7 @@ export const MiniMap = memo(function MiniMap() {
         const x = X(q.x), y = Y(q.y) - 4 * k, r = (q.self ? 6 : 5) * k, d = q.dir, col = teamColor(q.team);
         if (q.current) { c.globalAlpha = 1 - beat; c.strokeStyle = col; c.lineWidth = 1.5 * k; c.beginPath(); c.arc(x, y, r * (0.8 + beat * 1.5), 0, 7); c.stroke(); c.globalAlpha = 1; }
         // an arrowhead that points where the tank faces; the notch at the back differs by team, so it also reads without colour
-        c.beginPath(); c.moveTo(x + d * r * 1.15, y); c.lineTo(x - d * r * 0.8, y - r * 0.9); c.lineTo(x - d * r * (q.team % 2 ? 0.8 : 0.25), y); c.lineTo(x - d * r * 0.8, y + r * 0.9); c.closePath();
+        c.beginPath(); c.moveTo(x + d * r * 1.15, y); c.lineTo(x - d * r * 0.8, y - r * 0.9); c.lineTo(x - d * r * (seat(q.team) % 2 ? 0.8 : 0.25), y); c.lineTo(x - d * r * 0.8, y + r * 0.9); c.closePath();
         c.lineJoin = 'round'; c.strokeStyle = q.self ? '#ffffff' : '#04070c'; c.lineWidth = 2.4 * k; c.stroke(); c.fillStyle = col; c.fill();
       }
       // what the camera sees: everything else a little darker, bright corners

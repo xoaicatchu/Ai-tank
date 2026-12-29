@@ -27,7 +27,10 @@ const settled = new Map<string, Earned | null>();
 /** Books a finished battle against bots exactly once, however often the result is shown. */
 export function settle(session: Session, r: MatchResult): Earned | null {
   const old = settled.get(session.matchId); if (old !== undefined) return old;
-  const local = session.kind === 'local' ? (session as LocalSession) : null, stage = local?.config.stage, me = r.players.find((p) => p.id === 'me');
+  const local = session.kind === 'local' ? (session as LocalSession) : null;
+  // the screen may still hold the result of the battle before: nothing is booked for a battle that is not over
+  if (local && !local.match.result) return null;
+  const stage = local?.config.stage, me = r.players.find((p) => p.id === 'me');
   if (!local || !stage || !me) { settled.set(session.matchId, null); return null; }
   const p = usePrefs.getState(), won = r.winner === local.team, streak = won ? p.streak + 1 : 0, sum = payFor({ stage, won, damage: me.damage, streak }), used = new Map<WeaponId, number>();
   for (const e of local.log) if (e.type === 'weapon:fire' && e.tankId === 'me') used.set(e.weaponId, (used.get(e.weaponId) ?? 0) + 1);

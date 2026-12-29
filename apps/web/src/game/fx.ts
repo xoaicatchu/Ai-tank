@@ -256,7 +256,9 @@ export class Fx {
     // a second sun, then the cloud
     this.flash(x, y, r * 2.8, 0xffe6bd, 0.3, 0.7, 'fx-glow', 1.15); this.flash(x, y, r * 2.8, 0xff9a3a, 2.4, 0.42, 'fx-glow', 1.15, { hold: 0.1 }); this.star(x, y, r * 1.5, 0xffb52e, 0.2);
     this.ring(x, y, r * 2.4, 0xffffff, 0.7, 1); this.ring(x, y + 20, r * 4.2, 0xffe0b0, 1.5, 0.75, 0.2, 0.05); this.ring(x, y, r * 3.6, 0xffc890, 1.5, 0.5, 1, 0.12);
-    this.clip('mush', x, y + 34, r * 2.1, 3.6, { foot: true, pace: 0.78, grow: 0.08, z: 11.4 });
+    // it rises from the floor of the hole that the bomb has just dug, or from the ground below when it burst over an old one
+    const hole = WEAPONS.NUKE.impact.reduce((m, i) => (i.type === 'explode' ? i.crater : m), 0); let floor = y + hole; while (floor < y + hole + 160 && !this.solid(x, floor)) floor += 6; if (floor >= y + hole + 160) floor = y + hole;
+    this.clip('mush', x, floor - 12, r * 2.3, 3.6, { foot: true, pace: 0.78, grow: 0.08, z: 11.4 });
     this.dirt(x, y + 40, r * 1.15, 1.9, this.soilLight, 10.6, 0.5, 0);
     if (this.rich) for (const [k, d] of [[-0.75, 0.12], [0.7, 0.2], [-1.05, 0.34], [1.1, 0.4]]) this.boom(x + k * r, y + 8, r * 0.3, 1.5, d, 0xffffff, 10.95);
     // the pressure front rolls over the ground

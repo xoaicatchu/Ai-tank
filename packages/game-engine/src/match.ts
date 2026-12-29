@@ -1,5 +1,5 @@
 import {
-  ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, ITEM_USES, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, SUPPLY_EVERY, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, blastMul, shellExtra, shellMul, worldWidthFor,
+  EDGE, ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, ITEM_USES, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, SUPPLY_EVERY, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, blastMul, shellExtra, shellMul, worldWidthFor,
   type ItemId, type WeaponId,
 } from '@tl/shared';
 import { generateMap, launchVelocity, moveStep, muzzleOf, pivotOf, Rng, supportY, Terrain, tiltAt, traceTerrain, rad, type CarveOp, type Env } from '@tl/physics';
@@ -13,6 +13,8 @@ import { Resolver, type World } from './resolver';
 
 const LATE_GRACE = 300; // ms accepted after the clock hits zero, to cover the network
 const SEEN_LIMIT = 400;
+/** ground that a stage battle wants on both sides of a tank at the start, px */
+const SAFE = 270;
 
 const fail = (error: IntentError): IntentReply => ({ ok: false, error });
 
@@ -70,6 +72,7 @@ export class Match implements World {
     // teams keep to their own side; free-for-all seats are shuffled
     const seats = config.mode === 'ffa' ? this.rng.shuffle([...setups]) : [...setups].sort((a, b) => a.team - b.team);
     seats.forEach((p, i) => this.tanks.push(this.createTank(p, gen.spawns[i])));
+    if (config.stage) for (const t of this.tanks) this.stepBack(t);
     this.tanks.sort((a, b) => setups.findIndex((s) => s.id === a.id) - setups.findIndex((s) => s.id === b.id));
 
     const teams = [...new Set(this.tanks.map((t) => t.team))];
@@ -86,6 +89,17 @@ export class Match implements World {
   get current(): TankState | null { return this.result ? null : this.tank(this.order[this.cursor]) ?? null; }
   nextId() { return this.ids++; }
   tank(id: string) { return this.tanks.find((t) => t.id === id); }
+
+  /** Battles against stage bots, never online: nobody starts where one blast ends in the hazard. Moves a tank outwards until there is ground around it. */
+  private stepBack(t: TankState) {
+    const room = (x: number) => { for (let k = 0; k < SAFE; k += 6) if ([x - k, x + k].some((q) => q > EDGE && q < this.width - EDGE && this.terrain.scanDown(Math.round(q), 0) > this.hazardY)) return k; return SAFE; };
+    let best = room(t.x), at: { x: number; y: number; tilt: number } | null = null;
+    for (let d = 12; best < SAFE && d <= 240; d += 12) {
+      const s = this.findSpot(t.x - t.dir * d, t), k = s && Math.abs(s.x - t.x) <= 260 ? room(s.x) : 0;
+      if (k > best && Math.abs(s!.tilt) < 0.35) { best = k; at = s; }
+    }
+    if (at) Object.assign(t, at);
+  }
 
   private createTank(p: PlayerSetup, at: { x: number; y: number }): TankState {
     const def = TANKS[p.type], hp = Math.round((def.hp * (p.tough ?? 1)) / 10) * 10, lv = (w: WeaponId) => shellExtra(p.shells?.[w] ?? 0);

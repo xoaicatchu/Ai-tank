@@ -31,10 +31,21 @@ describe('stage run', () => {
 
 describe('growth', () => {
   it('pays a battle once, and coins buy a tank that is stronger only against bots', () => {
-    const s = stageRun('1v1')(), r = { winner: 0, players: [{ id: 'me', type: 'RANGER', damage: 1000, hits: 3, kills: 1 }] } as never; usePrefs.getState().set({ coins: 0, ups: {}, streak: 0, tank: 'RANGER' });
+    const s = stageRun('1v1')(), r = { winner: 0, players: [{ id: 'me', type: 'RANGER', damage: 1000, hits: 3, kills: 1 }] } as never; s.match.result = r; usePrefs.getState().set({ coins: 0, ups: {}, streak: 0, tank: 'RANGER' });
     const a = settle(s, r)!; expect(settle(s, r)).toBe(a); expect(usePrefs.getState().coins).toBe(a.pay.total); expect(usePrefs.getState().stage).toBe(2);
     upTank('RANGER', 'armor'); expect(usePrefs.getState().coins).toBe(a.pay.total - upCost(0)); upTank('RANGER', 'gun'); expect(usePrefs.getState().coins).toBeGreaterThanOrEqual(0);
     expect(stageRun('1v1')().match.tank('me')!.maxHp).toBeGreaterThan(TANKS.RANGER.hp); expect(duels('GREEN_VALLEY', 'TITAN')().match.tank('me')!.maxHp).toBe(TANKS.RANGER.hp);
+  });
+  it('a new battle never cashes in the result of the last one, after a win or a loss', () => {
+    for (const winner of [0, 1]) {
+      const next = stageRun('1v1'), a = next(), r = { winner, players: [{ id: 'me', type: 'RANGER', damage: 1000, hits: 3, kills: 1 }] } as never; a.match.result = r; settle(a, r);
+      const b = next(winner === 0), before = JSON.stringify(usePrefs.getState()); expect(settle(b, r)).toBeNull(); expect(JSON.stringify(usePrefs.getState())).toBe(before);
+      b.match.result = r; expect(settle(b, r)).not.toBeNull(); // its own end still pays
+    }
+  });
+  it('a boss is the same tank at every try, and does not repair itself', () => {
+    usePrefs.getState().set({ stage: 5 }); const next = stageRun('1v1'), all = Array.from({ length: 8 }, () => foe(next(false)));
+    expect(new Set(all.map((p) => `${p.type} ${p.tough}`)).size).toBe(1); for (const p of all) expect(p.loadout).not.toContain('REPAIR');
   });
   it('gives the gift of a day once', () => { usePrefs.getState().set({ coins: 0, gift: { day: 0, row: 0 } }); takeGift(); takeGift(); expect(usePrefs.getState().coins).toBe(60); });
 });

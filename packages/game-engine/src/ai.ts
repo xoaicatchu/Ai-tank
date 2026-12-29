@@ -15,6 +15,8 @@ interface Level {
   /** how much of the wind it accounts for */
   wind: number;
   weapons: number; moves: boolean; items: number;
+  /** stage bots: the furthest a miss may come down from its target, px */
+  near?: number;
 }
 const LEVELS: Record<Exclude<BotLevel, 'dummy'>, Level> = {
   easy: { biasA: 5, biasP: 9, noiseA: 2.6, noiseP: 3.4, learn: 0.35, wind: 0.2, weapons: 1, moves: false, items: 0.15 },
@@ -23,11 +25,11 @@ const LEVELS: Record<Exclude<BotLevel, 'dummy'>, Level> = {
   expert: { biasA: 0.4, biasP: 0.6, noiseA: 0.2, noiseP: 0.24, learn: 0.9, wind: 1, weapons: 6, moves: true, items: 1 },
 };
 /** Stage at which a bot is exactly as good as each level; in between it improves a little every stage. */
-const ANCHORS = [[1, 'easy'], [5, 'normal'], [11, 'hard'], [20, 'expert']] as const;
+const ANCHORS = [[1, 'easy'], [9, 'normal'], [22, 'hard'], [34, 'expert']] as const;
 const levelAt = (stage: number): Level => {
-  const s = clamp(stage, 1, 20), i = Math.max(1, ANCHORS.findIndex(([n]) => n >= s)), [n0, a] = ANCHORS[i - 1], [n1, b] = ANCHORS[i], k = (s - n0) / (n1 - n0), A = LEVELS[a], B = LEVELS[b];
+  const s = clamp(stage, 1, 34), i = Math.max(1, ANCHORS.findIndex(([n]) => n >= s)), [n0, a] = ANCHORS[i - 1], [n1, b] = ANCHORS[i], k = (s - n0) / (n1 - n0), A = LEVELS[a], B = LEVELS[b];
   const mix = (f: (l: Level) => number) => f(A) + (f(B) - f(A)) * k;
-  return { biasA: mix((l) => l.biasA), biasP: mix((l) => l.biasP), noiseA: mix((l) => l.noiseA), noiseP: mix((l) => l.noiseP), learn: mix((l) => l.learn), wind: mix((l) => l.wind), items: mix((l) => l.items), weapons: Math.round(mix((l) => l.weapons)), moves: stage >= 3 };
+  return { biasA: mix((l) => l.biasA), biasP: mix((l) => l.biasP), noiseA: mix((l) => l.noiseA), noiseP: mix((l) => l.noiseP), learn: mix((l) => l.learn), wind: mix((l) => l.wind), items: mix((l) => l.items), weapons: Math.round(mix((l) => l.weapons)), moves: stage >= 3, near: 210 - 5 * s };
 };
 interface Solution { angle: number; power: number; dir: 1 | -1; miss: number; score: number; target: TankState; weapon: WeaponId; x: number }
 interface Shooter { x: number; y: number; tilt: number }
@@ -130,7 +132,7 @@ export class AiBrain {
 
     // --- candidate weapons
     const usable = TANKS[me.type].shells.filter((w) => !m.weaponError(me, w));
-    const special = rng.shuffle(usable.filter((w) => w !== 'STANDARD')).slice(0, this.level === 'easy' ? (rng.chance(0.3) ? 1 : 0) : lv.weapons);
+    const special = rng.shuffle(usable.filter((w) => w !== 'STANDARD' && !(w === 'BLACK_HOLE' && m.config.stage && m.round < 3 /* it can drag a healthy tank into the hazard */))).slice(0, this.level === 'easy' ? (rng.chance(0.3) ? 1 : 0) : lv.weapons);
     let at: Shooter = me;
     let best = this.solve(m, me, at, WEAPONS.STANDARD, foes);
 
@@ -192,8 +194,14 @@ export class AiBrain {
       best = { angle: 60, power: clamp(Math.sqrt(Math.abs(f.x - me.x)) * 2.3, 30, 100), dir, miss: 999, score: 0, target: f, weapon: usable.includes('DRILL') ? 'DRILL' : 'STANDARD', x: f.x };
     }
 
-    const angle = clamp(best.angle + this.bias.a + rng.range(-lv.noiseA, lv.noiseA), 0, 90);
-    const power = clamp(best.power + this.bias.p + rng.range(-lv.noiseP, lv.noiseP), 5, 100);
+    let da = this.bias.a + rng.range(-lv.noiseA, lv.noiseA), dp = this.bias.p + rng.range(-lv.noiseP, lv.noiseP);
+    // a stage bot that is far off looks broken, not easy: its error shrinks until the shell comes down near the target
+    if (lv.near && best.miss < lv.near) for (let i = 0; i < 6; i++) {
+      const r = previewShot(m.terrain, { ...at, angle: clamp(best.angle + da, 0, 90), power: clamp(best.power + dp, 5, 100), dir: best.dir, spec: WEAPONS[best.weapon].projectile }, m.env, [], 9, 4, 1 / 60);
+      if (r.landed && Math.abs(r.x - best.x) < lv.near) break;
+      da *= 0.7; dp *= 0.7;
+    }
+    const angle = clamp(best.angle + da, 0, 90), power = clamp(best.power + dp, 5, 100);
     this.shot = { aimX: best.x, power: best.power, dir: best.dir, range: Math.abs(best.x - at.x) };
 
     if (best.weapon !== me.weapon) steps.push({ delay: 450, intent: { type: 'SELECT', weaponId: best.weapon } as never });

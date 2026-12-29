@@ -53,7 +53,8 @@ for (const [how, w0, h0] of [['side', 844, 390], ['upright', 390, 844]] as const
   // what both players see on screen is built from the same terrain as the server
   const [pa, pb] = await Promise.all([a.probe(), b.probe()]); expect(pa.checksum).toBe(pb.checksum); expect(pa.checksum).toBe(a.terrain().checksum());
   await a.page.screenshot({ path: `${shots}/result-${tag}.png` }); await b.page.screenshot({ path: `${shots}/result-${size}.png` });
-  await a.button('Xem replay').click(); await expect(a.page.locator('.hud')).toBeVisible(); await a.page.waitForTimeout(2500); await a.button('Đóng').click();
-  await b.button('Về phòng').click(); await b.button(/^Sẵn sàng$/).click(); await expect(a.page.getByTestId('code')).toHaveText(code); await a.button('Bắt đầu').click(); await expect.poll(() => a.snap!.matchId !== first && a.snap!.matchId === b.snap!.matchId, { timeout: 15_000 }).toBe(true);
+  await a.button('Xem replay').click(); await expect(a.page.locator('.hud')).toBeVisible({ timeout: 15_000 }); await a.page.waitForTimeout(2500); await a.button('Đóng').click();
+  // closing the replay leads back to the result; one press each is enough for another round, whoever is first
+  await a.button('Đấu lại').click(); await expect(a.page.getByTestId('code')).toHaveText(code); await b.button('Đấu lại').click(); await expect.poll(() => a.snap!.matchId !== first && a.snap!.matchId === b.snap!.matchId, { timeout: 15_000 }).toBe(true);
   expect(a.errors).toEqual([]); expect(b.errors).toEqual([]); console.log(`match decided after ${turns} shots, ${result.rounds} rounds`);
 });

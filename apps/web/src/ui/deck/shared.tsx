@@ -46,4 +46,15 @@ export function Hold({ down, up, className = 'cap', children, label, disabled }:
 /** Small steel key: sound, settings, flip, chat. */
 export const Cap = ({ label, className = '', onClick, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) => <button type="button" aria-label={label} title={label} {...p} className={`cap ${className}`} onClick={(e) => { click(); onClick?.(e); }} />;
 /** What a direct hit of this shell does with everything bought; only battles without a server count upgrades. */
-export const useDamage = (id: WeaponId, self: HudTank) => { const ups = usePrefs((s) => s.ups[self.type]), lv = usePrefs((s) => s.shells[id] ?? 0), mine = useHud((s) => s.kind === 'local' && s.mine[0] === self.id && self.level !== undefined); return Math.round(WEAPONS[id].damage * (mine ? gunMul(ups?.gun ?? 0) * shellMul(lv) : 1)); };
+/** What stands behind the strength of a shell that comes down in several pieces: how many, and for a cluster the strength of each. */
+export const salvo = (id: WeaponId, dmg: number) => {
+  const w = WEAPONS[id]; if (w.count) return `x${w.count}`;
+  for (const i of w.impact) {
+    if (i.type === 'airstrike') return `x${i.bombs}`; if (i.type === 'meteor') return `x${i.count}`; if (i.type === 'storm') return '';
+    if (i.type === 'scatter') { const c = i.childImpact[0]; return c.type === 'explode' ? `+${i.count}x${Math.round((c.damage * dmg) / w.damage)}` : ''; }
+  }
+  return '';
+};
+export const useDamage = (id: WeaponId, self: HudTank) => { const ups = usePrefs((s) => s.ups[self.type]), lv = usePrefs((s) => s.shells[id] ?? 0), mine = useHud((s) => s.kind === 'local' && s.mine[0] === self.id && self.level !== undefined); return mine ? grownDamage(id, ups?.gun ?? 0, lv) : WEAPONS[id].damage; };
+/** A direct hit with the gun and the shell improved this far: the same figure in the arsenal, after a battle and in it. */
+export const grownDamage = (id: WeaponId, gun: number, level: number) => Math.round(WEAPONS[id].damage * gunMul(gun) * shellMul(level));

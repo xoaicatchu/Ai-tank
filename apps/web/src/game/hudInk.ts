@@ -4,7 +4,10 @@ import { TEAM_COLORS } from '@tl/shared';
 
 /** Everything the interface draws into the battlefield itself: aim dial, trajectory, damage numbers. */
 export const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
-export const teamColor = (team: number) => ['#38a7ff', '#ff4d55'][team] ?? TEAM_COLORS[team % 8];
+/** Whoever plays sees the own side as team 0: blue, and the rival red, on every device. */
+let own = 0; export const setOwn = (team: number | null) => { own = team ?? 0; };
+export const seat = (team: number) => (team === own ? 0 : team === 0 ? own : team);
+export const teamColor = (team: number) => ['#38a7ff', '#ff4d55'][seat(team)] ?? TEAM_COLORS[seat(team) % 8];
 
 type G = Phaser.GameObjects.Graphics;
 type P = { x: number; y: number };
@@ -30,21 +33,17 @@ const poly = (g: G, c: number, al: number, p: P[]) => g.fillStyle(c, al).fillPoi
 /** a dot of twelve corners: as round as a circle at this size and a tenth of the work */
 const TWELVE = Array.from({ length: 12 }, (_, i) => [Math.cos((i + 0.5) * 0.5236), Math.sin((i + 0.5) * 0.5236)] as const);
 const dot = (g: G, x: number, y: number, r: number, c: number, al = 1) => poly(g, c, al, TWELVE.map(([a, b]) => ({ x: x + a * r, y: y + b * r })));
-/** The arc at the gun. It opens where the gun points, between two jaws, and the flight leaves through the opening. The part below the angle is in colour, a hollow
- *  triangle outside is the angle of the last shot. */
+/** The arc at the gun: one unbroken band from flat to upright, in colour up to the angle, with a single pointer on it that shows the way out. A hollow triangle
+ *  outside, its tip on the band, is the angle of the last shot. */
 export function drawArc(g: G, pt: (a: number, r: number) => P, u: number, r: number, angle: number, last: number | null, hue: number) {
   const ring = (a0: number, a1: number, r0: number, r1: number, c: number) => { const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / 3)), p: P[] = []; for (let i = 0; i <= n; i++) p.push(pt(a0 + ((a1 - a0) * i) / n, r1)); for (let i = n; i >= 0; i--) p.push(pt(a0 + ((a1 - a0) * i) / n, r0)); poly(g, c, 1, p); };
-  const deg = (w: number) => ((w * u) / r) * 57.3, gap = deg(10), lo = angle - gap, hi = angle + gap, e = deg(2), dim = 0xdfe7f3;
-  const parts: [number, number, number][] = []; if (lo > 0) parts.push([0, lo, hue]); if (hi < 90) parts.push([hi, 90, dim]);
-  const ticks = [0, 45, 90].filter((a) => a < lo - deg(3) || a > hi + deg(3)), jaw = deg(1.5);
-  // all of the ink first, then all of the colour: no seam where two pieces meet
-  for (const [a, b] of parts) ring(a - e, b + e, r - 3.6 * u, r + 3.6 * u, INKS.ink);
-  for (const a of ticks) ring(a - deg(3.1), a + deg(3.1), r - 9.6 * u, r, INKS.ink);
-  for (const a of [lo, hi]) ring(a - jaw - e, a + jaw + e, r - 8 * u, r + 8 * u, INKS.ink);
-  for (const [a, b, c] of parts) ring(a, b, r - 1.6 * u, r + 1.6 * u, c);
-  for (const a of ticks) ring(a - deg(1.1), a + deg(1.1), r - 7.6 * u, r + 1.6 * u, a < angle ? hue : dim);
-  for (const a of [lo, hi]) ring(a - jaw, a + jaw, r - 6 * u, r + 6 * u, hue);
-  if (last !== null && Math.abs(last - angle) > gap) { const tri = (w: number, r0: number, r1: number, c: number) => poly(g, c, 1, [pt(last, r + r0 * u), pt(last - deg(w), r + r1 * u), pt(last + deg(w), r + r1 * u)]); tri(7.4, 9, 22.6, INKS.ink); tri(5, 12.2, 21, INKS.text); tri(2.3, 15.4, 19.4, INKS.ink); }
+  const deg = (w: number) => ((w * u) / r) * 57.3, e = deg(2);
+  // all of the ink first, then all of the colour: no seam where two pieces meet. A rest too short to be read as a piece takes the colour of its neighbour
+  const split = angle < 8 ? 0 : angle > 82 ? 90 : angle, wedge = (w: number, r0: number, r1: number, c: number, at = angle) => poly(g, c, 1, [pt(at, r + r1 * u), pt(at - deg(w), r + r0 * u), pt(at + deg(w), r + r0 * u)]);
+  ring(-e, 90 + e, r - 3.8 * u, r + 3.8 * u, INKS.ink);
+  if (split > 0) ring(0, split, r - 1.8 * u, r + 1.8 * u, hue); if (split < 90) ring(split, 90, r - 1.8 * u, r + 1.8 * u, 0xdfe7f3);
+  wedge(10.4, -9.4, 17, INKS.ink); wedge(6.4, -6.4, 11.6, hue);
+  if (last !== null && Math.abs(last - angle) > deg(13)) { wedge(6.8, 24.6, 4.4, INKS.ink, last); wedge(4.4, 22.4, 9.4, INKS.text, last); wedge(1.8, 20.2, 14.6, INKS.ink, last); }
 }
 /** Where the drawn gun ends and which way it points (unit vector, down is positive). */
 export interface Mouth { x: number; y: number; dx: number; dy: number }
@@ -58,7 +57,7 @@ export function drawBeads(g: G, p: ArrayLike<number>, u: number, color: number, 
 /** The flight of the last shot: short thin strokes, so that it cannot be taken for the one being aimed. */
 export function drawGhost(g: G, p: ArrayLike<number>, u: number, from: Mouth, skip: number) {
   const at = walk(p, 15 * u, from, skip, 14 * u, u), bar = (l: number, w: number, c: number, al: number) => { for (const [x, y, a, b] of at) { const lx = a * l * u, ly = b * l * u, wx = -b * w * u, wy = a * w * u; poly(g, c, al, [{ x: x - lx + wx, y: y - ly + wy }, { x: x + lx + wx, y: y + ly + wy }, { x: x + lx - wx, y: y + ly - wy }, { x: x - lx - wx, y: y - ly - wy }]); } };
-  bar(4.6, 2.1, INKS.ink, 0.6); bar(3.3, 0.8, INKS.dim, 1);
+  bar(4.4, 1.9, INKS.ink, 0.22); bar(3.3, 0.8, INKS.dim, 0.45);
 }
 /** Where the last shot came down: a small hollow diamond. */
 export function drawSpot(g: G, x: number, y: number, u: number) {
@@ -77,19 +76,19 @@ function walk(p: ArrayLike<number>, gap: number, from: Mouth, skip: number, tail
   }
   return at;
 }
-/** The marks of distance in the ground: a peg each `step` world px and nothing between them, so it lies on rock and over a gap alike. None at `taken`, where the sight is. Gives back where the figures of every fifth belong. */
-export function drawPegs(g: G, x0: number, step: number, end: number, y: number, u: number, taken: number | null) {
+/** The marks of distance in the ground: a peg each `step` world px and nothing between them, so it lies on rock and over a gap alike. None at `taken`, where the sight is, nor outside `l` to `r`, where the screen would cut it. Gives back where the figures of every fifth belong. */
+export function drawPegs(g: G, x0: number, step: number, end: number, y: number, u: number, taken: number | null, l: number, r: number) {
   const figures: [number, number][] = [], peg = (x: number, w: number, h: number, c: number) => g.fillStyle(c, 1).fillRect(x - w, y - h, w * 2, h * 2);
-  for (let n = 1; n <= end; n++) { const x = x0 + n * step; if (taken !== null && Math.abs(x - taken) < 22 * u) continue; if (n % 5 === 0) figures.push([n, x]); else { peg(x, 3 * u, 6.4 * u, INKS.ink); peg(x, 1.1 * u, 4.5 * u, INKS.text); } }
+  for (let n = 1; n <= end; n++) { const x = x0 + n * step; if (x < l || x > r || (taken !== null && Math.abs(x - taken) < 22 * u)) continue; if (n % 5 === 0) figures.push([n, x]); else { peg(x, 3 * u, 6.4 * u, INKS.ink); peg(x, 1.1 * u, 4.5 * u, INKS.text); } }
   return figures;
 }
 export type Way = 'down' | 'up' | 'left' | 'right' | null;
 /** the faces of a tag: upper half, lower half, pointer */
 export const TAGS = { dark: [INKS.top, INKS.body, INKS.body], foe: [INKS.top, INKS.body, INKS.low], gold: [0xffc65c, INKS.gold, INKS.gold], blue: [0x6fcbff, INKS.blue, INKS.blue], low: [0xff5560, INKS.low, INKS.low] } as const;
-/** The plate behind words or a figure: a flat inked tile like those of the console, `w` x `h` world px around x, y, with a pointer to what it is about. */
-export function drawTag(g: G, x: number, y: number, w: number, h: number, u: number, face: keyof typeof TAGS, way: Way) {
-  const [top, body, tip] = TAGS[face], W = w / 2, H = h / 2;
-  const arrow = (r: number, n: number, c: number) => { const f = (a: number, b: number) => (way === 'down' ? { x: x + a, y: y + H + b } : way === 'up' ? { x: x + a, y: y - H - b } : way === 'right' ? { x: x + W + b, y: y + a } : { x: x - W - b, y: y + a }); poly(g, c, 1, [f(-r * u, -0.5 * u), f(r * u, -0.5 * u), f(0, n * u)]); };
+/** The plate behind words or a figure: a flat inked tile like those of the console, `w` x `h` world px around x, y, with a pointer to what it is about; `off` = how far that lies beside the middle, when the edge of the screen holds the plate back. */
+export function drawTag(g: G, x: number, y: number, w: number, h: number, u: number, face: keyof typeof TAGS, way: Way, off = 0) {
+  const [top, body, tip] = TAGS[face], W = w / 2, H = h / 2, lean = Math.max(13 * u - W, Math.min(W - 13 * u, off)) || 0;
+  const arrow = (r: number, n: number, c: number) => { const f = (a: number, b: number) => (way === 'down' ? { x: x + a + lean, y: y + H + b } : way === 'up' ? { x: x + a + lean, y: y - H - b } : way === 'right' ? { x: x + W + b, y: y + a } : { x: x - W - b, y: y + a }); poly(g, c, 1, [f(-r * u, -0.5 * u), f(r * u, -0.5 * u), f(0, n * u)]); };
   // cut corners top left and bottom right, the other two round; `e` = how far inside the edge, `y1` = where the upper tone ends
   const tile = (e: number, c: number, y1?: number) => {
     const l = x - W + e, r = x + W - e, t = y - H + e, b = y1 ?? y + H - e, cut = 6 * u - e * 0.6, o = Math.max(1 * u, 4.4 * u - e), p: P[] = [], round = (cx: number, cy: number, a0: number) => { for (let i = 0; i <= 5; i++) { const a = a0 + (i * Math.PI) / 10; p.push({ x: cx + Math.sin(a) * o, y: cy - Math.cos(a) * o }); } };
@@ -107,19 +106,32 @@ export function drawSight(g: G, x: number, y: number, u: number, color: number, 
   for (const [e, w, c] of [[0.56 + 1.9 / r, 3.3, INKS.ink], [0.56, 1.5, color]] as const) for (let i = 0; i < 4; i++) arc((i + 0.5) * 1.5708, e, w, c);
   dot(g, x, y, 4.6 * u, INKS.ink); dot(g, x, y, 2.7 * u, color);
 }
-/** Health above a tank: a slanted bar in a steel edge like the big ones, and a badge whose shape as well as colour names the team. */
+/** The flag of a rival: a short pole on the back of the hull and a swallow-tailed cloth that waves away from the gun. */
+export function drawFlag(g: G, x: number, y: number, u: number, color: number, way: number, time: number) {
+  const h = 25 * u, w = 19 * u, t = 11 * u, top = y - h, n = 5, wave = (f: number) => Math.sin(time * 5 - f * 4) * 1.6 * f * u, cloth = (e: number): P[] => {
+    const a: P[] = [], b: P[] = []; for (let i = 0; i <= n; i++) { const f = i / n, px = x + way * (f * w + (f - 0.5) * 2 * e); a.push({ x: px, y: top + wave(f) - e }); b.unshift({ x: px, y: top + t + wave(f) + e }); }
+    return [...a, { x: x + way * (w - 5.5 * u + e), y: top + t / 2 + wave(0.8) }, ...b]; };
+  g.fillStyle(INKS.ink, 1).fillRect(x - 2.1 * u, top - 3 * u, 4.2 * u, h + 3 * u); poly(g, INKS.ink, 1, cloth(1.9 * u)); poly(g, color, 1, cloth(0));
+  g.fillStyle(0xdfe7f3, 1).fillRect(x - 0.8 * u, top - 1.8 * u, 1.6 * u, h + 1 * u);
+}
+/** The plate behind the name of a rival, leaning like the bar under it. */
+export function drawPlateName(g: G, x: number, y: number, w: number, u: number, color: number) {
+  const h = 8 * u, s = 3.6 * u, box = (e: number, c: number) => poly(g, c, 1, [{ x: x - w / 2 - e + s, y: y - h - e }, { x: x + w / 2 + e + s, y: y - h - e }, { x: x + w / 2 + e - s, y: y + h + e }, { x: x - w / 2 - e - s, y: y + h + e }]);
+  box(1.8 * u, INKS.ink); const { r, g: q, b } = { r: color >> 16, g: (color >> 8) & 255, b: color & 255 }, k = 0.62; box(0, (Math.round(r * k) << 16) | (Math.round(q * k) << 8) | Math.round(b * k));
+}
+/** Health above a tank: a slanted flat bar in an edge of ink like the big ones, and a badge whose shape as well as colour names the team. */
 export function drawPlate(g: G, x: number, y: number, u: number, o: { hp: number; shown: number; step: number; shield: number; team: number; bob: number | null }) {
   const w = 76 * u, h = 8 * u, x0 = x - w / 2, s = 0.45, hp = Math.max(0, Math.min(1, o.hp)), shown = Math.max(hp, Math.min(1, o.shown)), tc = hexNum(teamColor(o.team));
   // a slice of the bar between two parts of its length and of its height; the slant leans the same way at every height
   const cut = (a: number, b: number, t: number, e: number, c: number, al = 1) => { const L = x0 + w * a, R = x0 + w * b; g.fillStyle(c, al).fillPoints([{ x: L + (1 - t) * h * s, y: y + h * t }, { x: R + (1 - t) * h * s, y: y + h * t }, { x: R + (1 - e) * h * s, y: y + h * e }, { x: L + (1 - e) * h * s, y: y + h * e }] as Phaser.Math.Vector2[], true); };
   const m = 1 / (w / u), v = 1 / (h / u);
-  cut(-3.2 * m, 1 + 3.2 * m, -3 * v, 1 + 3 * v, 0x05080d, 0.9); cut(-1.8 * m, 1 + 1.8 * m, -1.7 * v, 1 + 1.7 * v, 0x9fb0c8); cut(-0.7 * m, 1 + 0.7 * m, -0.7 * v, 1 + 0.7 * v, 0x0b0f16);
+  cut(-2.4 * m, 1 + 2.4 * m, -2.4 * v, 1 + 2.4 * v, INKS.ink); cut(0, 1, 0, 1, 0x20131a);
   if (shown > hp) cut(hp, shown, 0, 1, 0xffd9a0);
-  const [a, b, c] = hp > 0.5 ? [0xb4f783, 0x4fd13f, 0x1d8a30] : hp > 0.25 ? [0xffe891, 0xffab1f, 0xb35c0c] : [0xffa394, 0xf7303c, 0x96101f];
-  if (hp > 0) { cut(0, hp, 0, 0.3, a); cut(0, hp, 0.3, 0.68, b); cut(0, hp, 0.68, 1, c); }
-  for (let k = o.step; k < 0.99; k += o.step) cut(k - 0.7 * m, k + 0.7 * m, 0, 1, 0x05080d, 0.85);
+  const [a, b] = hp > 0.5 ? [0x74dc67, 0x4fd13f] : hp > 0.25 ? [0xffc258, 0xffab1f] : [0xf95c66, 0xf7303c];
+  if (hp > 0) { cut(0, hp, 0, 0.5, a); cut(0, hp, 0.5, 1, b); }
+  for (let k = o.step; k < 0.99; k += o.step) cut(k - 0.6 * m, k + 0.6 * m, 0, 1, INKS.ink, 0.55);
   if (o.shield > 0) cut(0, Math.min(1, o.shield), -0.05, 0.3, 0x58cfff);
-  const px = x0 - 10 * u, py = y + h / 2, badge = (r: number, col: number) => { g.fillStyle(col); if (o.team % 2) g.fillTriangle(px - r, py + r * 0.85, px + r, py + r * 0.85, px, py - r * 1.1); else g.fillPoints([{ x: px - r, y: py }, { x: px, y: py - r }, { x: px + r, y: py }, { x: px, y: py + r }] as Phaser.Math.Vector2[], true); };
+  const px = x0 - 10 * u, py = y + h / 2, badge = (r: number, col: number) => { g.fillStyle(col); if (seat(o.team) % 2) g.fillTriangle(px - r, py + r * 0.85, px + r, py + r * 0.85, px, py - r * 1.1); else g.fillPoints([{ x: px - r, y: py }, { x: px, y: py - r }, { x: px + r, y: py }, { x: px, y: py + r }] as Phaser.Math.Vector2[], true); };
   badge(8.4 * u, 0x05080d); badge(6 * u, tc);
   // whose turn it is: a chevron above the name
   if (o.bob !== null) { const ay = y - (30 + o.bob * 3) * u; for (const [r, col] of [[12, 0x05080d], [8.6, 0xffb52e]] as const) g.fillStyle(col).fillPoints([{ x: x - r * u, y: ay - r * 0.62 * u }, { x: x, y: ay - r * 0.2 * u }, { x: x + r * u, y: ay - r * 0.62 * u }, { x: x, y: ay + r * 0.62 * u }] as Phaser.Math.Vector2[], true); }

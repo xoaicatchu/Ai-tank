@@ -47,7 +47,7 @@ for (const [width, height] of sizes) test(`screens at ${width}x${height}`, async
   await c.button('Hai người một máy').click(); await expect(p.locator('.fire')).toBeEnabled({ timeout: 25_000 }); await p.waitForTimeout(900); await layout(p); if (phone) { await expect(p.locator('.loaded')).toBeEnabled(); await shells(p); } await shot('battle');
   // the phone is turned in the middle of the battle, and back
   if (upright) { await p.setViewportSize({ width: height, height: width }); await p.waitForTimeout(700); await layout(p); await p.setViewportSize({ width, height }); await p.waitForTimeout(700); await layout(p); }
-  await expect(p.getByRole('button', { name: 'Lá chắn' })).toBeVisible(); await c.button('Bay').click(); await p.waitForTimeout(300); await shot('items'); await p.keyboard.press('Escape'); await p.locator('.hud-tr').getByRole('button', { name: 'Cài đặt' }).click(); await p.waitForTimeout(150); await shot('menu'); await c.button('Bỏ trận').click();
+  await expect(p.getByRole('button', { name: 'Lá chắn' })).toBeVisible(); await c.button('Bay').click(); await p.waitForTimeout(300); await shot('items'); await p.keyboard.press('Escape'); await p.locator('.hud-tr').getByRole('button', { name: 'Cài đặt' }).click(); await p.waitForTimeout(150); await shot('menu'); await c.leaveBattle();
   await c.button('Chơi với máy').click(); await p.getByRole('radio', { name: '4v4' }).or(p.getByRole('button', { name: '4v4' })).first().click(); await c.button('Bắt đầu').click(); await expect(p.locator('.hud')).toBeVisible({ timeout: 25_000 }); await p.waitForTimeout(1500); await layout(p); await shot('battle-4v4');
   expect(c.errors).toEqual([]);
 });

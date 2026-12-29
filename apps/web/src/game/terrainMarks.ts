@@ -22,7 +22,7 @@ const SKIN: Record<string, Skin> = {
   GREEN: { soil: '#9a5f34', tone: ['#a99c8f', '#cabfb2'], rock: '#6a5560' },
   DESERT: { soil: '#dc9a4c', tone: ['#c07c3e', '#e8b26e'], rock: '#a8552f', flat: 0.4 },
   FROZEN: { soil: '#a6cdea', tone: ['#7fa9d0', '#dff1fc'], rock: '#5a83b8', vein: ['#3d6296', '#8cc8ee', '#e2f6ff'], veins: 340 },
-  VOLCANO: { soil: '#5c4148', tone: ['#7c5c62', '#99777b'], rock: '#43303c', vein: ['#6e180f', '#ff5a1c', '#ffc83e'], veins: 190 },
+  VOLCANO: { soil: '#5c4148', tone: ['#7c5c62', '#99777b'], rock: '#43303c' /* no lava in it: it would burn behind the controls; the edges glow instead */ },
   CITY: { soil: '#7b6557', tone: ['#9c9a9c', '#c3c1c1'], rock: '#58525c', extra: 'brick' },
   MOON: { soil: '#b9bfd2', tone: ['#969db6', '#dfe3ee'], rock: '#7a81a0', extra: 'crater' },
   JUNGLE: { soil: '#7d4c30', tone: ['#84907a', '#b3bf9c'], rock: '#54665f', extra: 'root' },
@@ -57,9 +57,9 @@ export function scatter(map: MapId, w: number, h: number, seed: number, at: (x: 
   const fits = (x: number, y: number, a: number, b: number, kind: number) => { if (at(x, y) !== kind) return false; for (let i = 0; i < 12; i++) { const q = (i / 12) * 6.2832; if (at(x + Math.cos(q) * a, y + Math.sin(q) * b) !== kind) return false; } return true; };
   const put = (x: number, y: number, a: number, b: number, draw: (c: Ctx) => void) => { out.push({ x0: x - a, y0: y - b, x1: x + a, y1: y + b, draw: (c) => { c.save(); c.translate(x, y); draw(c); c.restore(); } }); taken.push([x, y, Math.max(a, b)]); };
 
-  // --- veins of lava or ice: they wander downwards through the rock and end in a point before they reach its border
+  // --- veins of ice: they wander downwards through the rock and end in a point before they reach its border
   if (skin.vein) {
-    const [rim, body, core] = skin.vein, W = skin.rock === '#43303c' ? 7.6 : 5.4, gap = skin.veins!;
+    const [rim, body, core] = skin.vein, W = 5.4, gap = skin.veins!;
     const walk = (x: number, y: number, a: number, len: number): P[] => { const p: P[] = [[x, y]], home = a, sway = 0.45 + r() * 0.35, long = 20 + r() * 12, at0 = r() * 6; for (let l = 0; l < len; l += 4) { a = home + sway * (Math.sin(l / long + at0) + 0.4 * Math.sin(l / long / 0.43 + at0 * 3)) * Math.min(1, l / 24); x += Math.cos(a) * 4; y += Math.sin(a) * 4; if (at(x, y) !== STONE || at(x + 16, y) !== STONE || at(x - 16, y) !== STONE || at(x, y + 16) !== STONE) break; p.push([x, y]); } return p; };
     const starts: P[] = [];
     for (let n = 0; n < 900; n++) {
@@ -82,7 +82,9 @@ export function scatter(map: MapId, w: number, h: number, seed: number, at: (x: 
     const t = (r() - 0.4) * 0.14, base = (k: number) => (t > 0 ? mix(skin.rock, '#ffffff', t + k) : k ? mix(skin.rock, '#ffffff', k) : mix(skin.rock, '#0c0818', -t * 1.4)), k = () => (r() - 0.5) * 0.24, m = r() < 0.5 ? -1 : 1, d = new Path2D();
     rounded(d, ([[0.12 + k(), 0.08], [0.62 + k(), 0], [1, 0.34 + k()], [0.9, 0.82 + k() * 0.5], [0.4 + k(), 1], [0, 0.66 + k()]] as P[]).map(([a, b]) => [(a - 0.5) * W * m, (b - 0.5) * H] as P), 11);
     const face = base(0), top = base(0.13), low = mix(skin.rock, '#0c0818', 0.13);
-    put(x, y, W * 0.56, H * 0.56 + 6, (c) => { c.globalAlpha = 0.55; c.fillStyle = joint; c.save(); c.translate(1.5, 4.5); c.fill(d); c.restore(); c.globalAlpha = 1; c.fillStyle = face; c.fill(d); c.save(); c.clip(d); c.save(); c.translate(2, 3.5); c.strokeStyle = top; c.lineWidth = 6.5; c.stroke(d); c.restore(); c.fillStyle = low; c.beginPath(); c.moveTo(-W, H * 0.24); c.lineTo(W, H * 0.02); c.lineTo(W, H); c.lineTo(-W, H); c.fill(); c.restore(); });
+    put(x, y, W * 0.56, H * 0.56 + 6, (c) => { c.globalAlpha = 0.55; c.fillStyle = joint; c.save(); c.translate(1.5, 4.5); c.fill(d); c.restore(); c.globalAlpha = 1; c.fillStyle = face; c.fill(d); c.save(); c.clip(d); c.fillStyle = low; c.beginPath(); c.moveTo(-W, H * 0.24); c.lineTo(W, H * 0.02); c.lineTo(W, H); c.lineTo(-W, H); c.fill();
+      // the lit edge goes out towards the shade instead of stopping at it
+      const fade = c.createLinearGradient(0, -H * 0.3, 0, H * 0.16); fade.addColorStop(0, top); fade.addColorStop(1, top.replace('rgb(', 'rgba(').replace(')', ',0)')); c.translate(2, 3.5); c.strokeStyle = fade; c.lineWidth = 6.5; c.stroke(d); c.restore(); });
   };
   const crack = (x: number, y: number, L: number) => { const p: P[] = [], m = r() < 0.5 ? -1 : 1, n = 5 + Math.floor(r() * 3); for (let i = 0; i <= n; i++) p.push([(i % 2 ? 1 : -1) * m * (3 + r() * 5) + (i / n - 0.5) * 12 * m, (i / n - 0.5) * L]); const a = ribbon(p, (t) => 2.3 * taper(t, 0.3, 0.6)), q = p[2], b = ribbon([q, [q[0] + 8 * m, q[1] + 5], [q[0] + 13 * m, q[1] + 14]], (t) => 1.5 * (1 - t)); put(x, y, 18, L * 0.55, (c) => { c.fillStyle = joint; c.fill(a); c.fill(b); }); };
   const reef = (x: number, y: number, R: number) => { const f = r() > 0.5 ? '#e79a86' : '#dd8a8a', s = r(); put(x, y, R, R, (c) => { c.fillStyle = f; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill(); c.fillStyle = '#a4534f'; for (let i = 0; i < 8; i++) { const a = i * 0.8976 + s, k = i < 7 ? R * 0.6 : 0; c.beginPath(); c.arc(Math.cos(a) * k, Math.sin(a) * k, R * (i < 7 ? 0.17 : 0.2), 0, 7); c.fill(); } }); };

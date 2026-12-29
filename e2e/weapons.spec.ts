@@ -16,7 +16,7 @@ for (let part = 0; part < 3; part++) test(`all weapons fire and resolve, part ${
     await expect(p.locator('.shell-btn')).toHaveCount(TANKS[tank].shells.length); await c.button(WEAPONS[id].name.vi).click(); await p.keyboard.press('w'); const bar = (await p.getByRole('slider', { name: 'Lực', exact: true }).boundingBox())!; await p.mouse.click(bar.x + bar.width * 0.62, bar.y + bar.height * 0.7);
     const before = (await c.probe()).carves; await c.button(/^BẮN$/).click(); await expect.poll(async () => (await c.probe()).carves, { timeout: 25_000, intervals: [60] }).toBeGreaterThan(before);
     await p.waitForTimeout(120); await p.screenshot({ path: `docs/screenshots/weapons/${id}.png` });
-    await expect(p.locator('.fire')).toBeEnabled({ timeout: 25_000 }); await p.keyboard.press('Escape'); await c.button('Bỏ trận').click();
+    await expect(p.locator('.fire')).toBeEnabled({ timeout: 25_000 }); await p.keyboard.press('Escape'); await c.leaveBattle();
   }
   expect(c.errors).toEqual([]);
 });

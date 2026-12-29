@@ -21,9 +21,14 @@ export const ITEM_USES = 2;
 export const DEFAULT_LOADOUT: PerkId[] = ['REPAIR', 'SHIELD'];
 /** Bots bring two as well: tanks whose skill a bot can use well take it, the others a shield. */
 export const botPerks = (type: TankTypeId): PerkId[] => ['REPAIR', (['TITAN', 'PHANTOM', 'INFERNO'] as TankTypeId[]).includes(type) ? 'SKILL' : 'SHIELD'];
+/** The boss of each fifth stage is always the same tank, in this order. */
+const BOSSES: TankTypeId[] = ['THUNDER', 'INFERNO', 'FALCON', 'PHANTOM', 'RANGER', 'TITAN'];
+export const bossTank = (stage: number): TankTypeId => BOSSES[(Math.round(stage / 5) - 1) % BOSSES.length];
+/** Enemies of the stage run hardly heal: repair and shield work on their much larger health, and hits must count. A boss brings its skill and the double shot. */
+export const stagePerks = (stage: number, type: TankTypeId): PerkId[] => (isBoss(stage) ? ['SKILL', 'DOUBLE'] : stage < 16 ? ['SHIELD', 'DOUBLE'] : botPerks(type));
 /** Stage run: which level's name a stage goes by, and how much more health its enemies have. It rises with every stage up to number 50; a boss has more still. */
 export const stageLevel = (n: number) => (n < 4 ? 'easy' : n < 9 ? 'normal' : n < 16 ? 'hard' : 'expert') as 'easy' | 'normal' | 'hard' | 'expert';
-export const stageTough = (n: number) => Math.min(3.2, 1 + 0.045 * (n - 1)) * (isBoss(n) ? 1.35 : 1);
+export const stageTough = (n: number) => Math.min(3.2, 1 + 0.03 * (n - 1)) * (isBoss(n) ? Math.max(1.55, 2.15 - 0.02 * n) : 1);
 /** and how much harder they hit */
-export const stagePower = (n: number) => Math.min(1.9, 1 + 0.02 * (n - 1));
+export const stagePower = (n: number) => Math.min(1.9, 1 + 0.015 * (n - 1));
 export const STAGE_OF = { easy: 1, normal: 5, hard: 11, expert: 20 } as const;

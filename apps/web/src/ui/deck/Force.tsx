@@ -30,7 +30,7 @@ export const Force = memo(function Force() {
       <Step d={-1} off={off} name={t('power')} by={by} />
       <span className="dk-force-side of">{t('power')}</span>
       <span ref={num} className="dk-force-num force-num num" />
-      <span className="dk-force-side">{last && <><svg viewBox="-7 -9.5 14 11" aria-hidden><path d="M-5.5-8H5.500L0 .5Z" /></svg>{l({ vi: 'Phát trước', en: 'Last shot' })} <b className="num">{force(last.power)}</b></>}</span>
+      <span className="dk-force-side" title={last ? `${l({ vi: 'Lực phát trước', en: 'Last force' })} ${force(last.power)}` : undefined}>{last && <><svg viewBox="-7 -9.5 14 11" aria-hidden><path d="M-5.5-8H5.500L0 .5Z" /></svg><b className="num">{force(last.power)}</b></>}</span>
       <Step d={1} off={off} name={t('power')} by={by} />
     </div>
     {/* with Shift the browser turns the wheel sideways, hence deltaX */}
@@ -43,7 +43,7 @@ export const Force = memo(function Force() {
         <path className="ink" d="M10-1.25H375Q381.25-1.25 381.25 5V24L370 35.25H5Q-1.25 35.25-1.25 29V10Z" />
       </svg>
       <div className="dk-force-scale">{TENS.map((v) => <span key={v} className="num" style={{ left: `${v}%` }}>{v}</span>)}</div>
-      {last && <span className="dk-force-last" style={{ left: `${last.power}%` }}><svg viewBox="-9 -11 18 48" aria-hidden><path className="ink" d="M0 1V34M-5.5-8H5.5L0 .5Z" /><path d="M0 1V34M-5.5-8H5.5L0 .5Z" /></svg></span>}
+      {last && <span className="dk-force-last" style={{ left: `${last.power}%` }}><svg viewBox="-9 -11 18 48" aria-hidden><path className="ink" d="M-5.5-8H5.500L0 .5Z" /><path d="M-5.5-8H5.500L0 .5Z" /></svg></span>}
       <span ref={now} className="dk-force-now"><i /></span>
     </div>
   </section>;

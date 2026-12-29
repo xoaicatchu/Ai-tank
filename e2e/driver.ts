@@ -20,6 +20,8 @@ export class Client {
     await ctx.addInitScript((n) => { localStorage.setItem('tl-debug', '1'); /* no graphics card here: full sharpness would only make the test slow */ localStorage.setItem('tl-dpr', '1'); if (!localStorage.getItem('tl-prefs')) localStorage.setItem('tl-prefs', JSON.stringify({ state: { name: n, deskShots: 2 }, version: 0 })); }, name);
     const c = new Client(name, await ctx.newPage()); await c.page.goto(url); return c;
   }
+  /** out of the battle by the menu; only a battle that counts asks a second time */
+  async leaveBattle() { await this.button('Bỏ trận').click(); const sure = this.page.getByRole('alertdialog').getByRole('button', { name: 'Bỏ trận' }); if (await sure.count()) await sure.click(); }
   button(name: string | RegExp) { return this.page.getByRole('button', { name }); }
   probe() { return this.page.evaluate(() => (window as unknown as { __tl: () => { checksum: number; carves: number; tanks: { id: string; hp: number; x: number }[]; particles: number; objects: number; fps: number } }).__tl()); }
   /** the running turn: from the last announcement, or from the snapshot right after a reload */

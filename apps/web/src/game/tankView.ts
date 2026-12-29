@@ -4,7 +4,7 @@ import type { TankState } from '@tl/protocol';
 import { rad } from '@tl/physics';
 import { scorchedPart, sheet } from './art';
 import type { Fx } from './fx';
-import { drawPlate } from './hudInk';
+import { drawFlag, drawPlate, drawPlateName, teamColor } from './hudInk';
 import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
 
 const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
@@ -36,6 +36,7 @@ export class TankView {
   /** The aim gauge takes the place of the name while this tank is aiming. */
   aiming = false;
   /** top of the name above the tank */ crown = 0;
+  /** how many tanks stand in the same place and come first: then the name goes below the tracks */ under = 0;
   private label: Phaser.GameObjects.Text; private plate: Phaser.GameObjects.Graphics;
   private recoil = 0; private kick = 0; private rock = 0; private rockV = 0; private speed = 0; private wear = 0; private readonly key: string; private sus = 0; private susV = 0; private dist = 0; private lastX = 0; private lastY = 0; private shownHp: number; private flash = 0; private vis = 1;
   private lost: { img: Phaser.GameObjects.Image; vx: number; vy: number; vr: number; still: boolean } | null = null;
@@ -138,8 +139,10 @@ export class TankView {
     const show = this.alive && this.vis > 0.15;
     this.plate.clear(); this.label.setVisible(show);
     if (!show) return;
-    const u = (dpr / zoom) * Phaser.Math.Clamp((zoom / dpr) * 1.3, 0.72, 1), by = this.y - 6 - 58 * g - 10 * u; // smaller when the view is wide, or a row of tanks hides behind its own bars
-    this.crown = by - 19 * u; this.label.setPosition(this.x, by - 3 * u).setScale(0.26 * u).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffc4c8' : '#ffffff');
+    const u = (dpr / zoom) * Phaser.Math.Clamp((zoom / dpr) * 1.3, 0.72, 1), up = this.y - 6 - 58 * g - 10 * u, by = this.under ? this.y + (4 + 32 * this.under) * u : up; // smaller when the view is wide, or a row of tanks hides behind its own bars
+    const foe = icons.ally !== true; this.crown = up - 19 * u; this.label.setPosition(this.x, by - 3 * u).setScale(0.26 * u).setAlpha(this.aiming ? 0 : this.vis);
+    // a rival is known by more than its paint: a flag on the hull and the name on a plate, both in the colour of its side
+    if (foe) { const c = Phaser.Display.Color.HexStringToColor(teamColor(this.s.team)).color; drawFlag(this.plate, this.x - this.dir * 31 * g, this.y - 20 * g, u, c, -this.dir, time); if (!this.aiming) drawPlateName(this.plate, this.x, by - 12 * u, this.label.displayWidth + 9 * u, u, c); }
     // the dial says it all while aiming; the bar would only stand in its way
     if (!this.aiming) drawPlate(this.plate, this.x - 1.8 * u /* the slant leans right */, by, u, { hp: this.hp / this.maxHp, shown: this.shownHp / this.maxHp, step: HP_NOTCH / this.maxHp, shield: this.shield / 350, team: this.s.team, bob: current ? Math.sin(time * 6) : null });
   }

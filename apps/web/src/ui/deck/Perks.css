@@ -12,12 +12,12 @@
 .dk-perks-plate { left: 0; top: 0; overflow: visible; } .dk-perks-plate .face { fill: var(--face); } .dk-perks-plate .shade { fill: var(--shade); } .dk-perks-plate .foot { fill: var(--foot); }
 .dk-perks-plate .light { fill: none; stroke: var(--light); stroke-width: 1.4; stroke-linejoin: round; } .dk-perks-plate .edge { fill: none; stroke: var(--dk-ink); stroke-width: 2.4; stroke-linejoin: round; }
 .dk-sup .dk-kbd { left: 10px; top: 10px; }
-.dk-perks-n { right: 10px; top: 9px; font: 800 18px/20px var(--font-stencil); } .dk-perks-n small { margin-right: 1px; font-size: 14px; color: var(--dk-dim); }
+.dk-perks-n { right: 10px; top: 9px; font: 800 18px/20px var(--font-stencil); } .dk-perks-n small { margin-right: 1px; font-size: 18px; font-weight: 800; color: var(--dk-text); }
 .dk-perks-art { left: 0; right: 0; top: 31px; height: 57px; display: grid; place-items: center; }
 .dk-perks-art .ico { width: 52px; height: 52px; object-fit: contain; fill: currentColor; }
 .dk-perks-foot { left: 0; right: 0; top: 90px; height: 28px; display: grid; align-content: center; text-align: center; white-space: nowrap; }
 .dk-perks-foot b { font-size: 15px; line-height: 18px; font-weight: 700; } .dk-perks-foot em { font-size: 15px; line-height: 18px; font-weight: 800; font-style: normal; color: var(--dk-text); }
-.dk-perks-foot .long { font-size: 14px; letter-spacing: -.15px; }
+.dk-perks-foot .long { font-size: 13px; letter-spacing: 0; }
 @media (hover: hover) { .dk-sup[aria-disabled='false']:not(.on):hover { --face: #364962; --shade: #2b3b52; --light: #ffffff4d; } }
 .dk-sup[aria-disabled='false']:active { transform: translateY(2px); }
 .dk-sup:focus-visible { outline: 2px solid var(--dk-text); outline-offset: 2px; }
@@ -39,10 +39,10 @@
 
 /* practice carries everything: 4 x 2, the names are in the hints */
 .dk-perks-row.many { grid-template-columns: repeat(4, 52px); grid-auto-rows: 56px; }
-.many .dk-sup b { display: none; } .many .dk-perks-art { left: 14px !important; right: 2px; top: 12px !important; height: 40px !important; } .many .dk-perks-art .ico { width: 32px; height: 32px; } .many .dk-sup-fly .ico { scale: 1.08; }
-.many .dk-sup .dk-kbd { left: 8px; top: 8px; min-width: 16px; height: 16px; padding: 0 4px; line-height: 16px; z-index: 1; }
-.many .dk-sup:not([data-state='ready'], [data-state='wait']) .dk-perks-art { left: 22px !important; right: 3px; top: 6px !important; height: 30px !important; } .many .dk-sup:not([data-state='ready'], [data-state='wait']) .dk-perks-art .ico { width: 24px; height: 24px; }
-.many .dk-sup:not([data-state='ready'], [data-state='wait']) .dk-perks-foot { top: 37px; height: 16px; } .many .dk-perks-foot em { font-size: 13px; line-height: 15px; }
+.many .dk-sup b { display: none; } .many .dk-perks-art { left: 16px !important; right: 3px; top: 17px !important; height: 34px !important; } .many .dk-perks-art .ico { width: 30px; height: 30px; } .many .dk-sup-fly .ico { scale: 1.08; }
+.many .dk-sup .dk-kbd { left: 6px; top: 6px; min-width: 16px; height: 15px; padding: 0 3px; font-size: 12px; line-height: 15px; z-index: 1; }
+.many .dk-sup:not([data-state='ready'], [data-state='wait']) .dk-perks-art { left: 23px !important; right: 4px; top: 7px !important; height: 28px !important; } .many .dk-sup:not([data-state='ready'], [data-state='wait']) .dk-perks-art .ico { width: 24px; height: 24px; }
+.many .dk-sup:not([data-state='ready'], [data-state='wait']) .dk-perks-foot { top: 37px; height: 16px; } .many .dk-perks-foot em { font-size: 12px; line-height: 15px; }
 .many .dk-perks-lock { width: 22px; height: 22px; }
 .many .dk-sup[data-state='cool'] .dk-perks-art { left: 16px !important; right: 2px; top: 14px !important; height: 38px !important; } .many .dk-perks-ring { width: 31px; height: 31px; } .many .dk-sup[data-state='cool'] em { display: none; }
 @media (prefers-reduced-motion: reduce) { .dk-perks-line p { animation: none; } .dk-sup { transition: none; } }

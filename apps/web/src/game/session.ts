@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { armorMul, BOT_NAMES, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePower, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
+import { armorMul, bossTank, BOT_NAMES, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -60,7 +60,7 @@ export class LocalSession implements Session {
 
 export class ReplaySession implements Session {
   kind = 'replay' as const;
-  matchId: string; mine: string[] = []; team = null; delay = 0; speed = 1; /** how the replayed stage ended for the player */ won?: boolean;
+  matchId: string; mine: string[] = []; team = null; delay = 0; speed = 1; /** the battle it was opened from: its result is shown again at the end */ from?: Session; elo?: Record<string, { before: number; delta: number }>;
   private clock: number; private i = 0; private events: GameEvent[];
   constructor(readonly data: ReplayData) {
     this.matchId = data.start.matchId;
@@ -77,6 +77,8 @@ export class ReplaySession implements Session {
   update(dt: number) { this.clock += Math.min(dt, 250) * this.speed; }
   snapshot() { return structuredClone(this.data.start); }
   drain() { const out: GameEvent[] = []; while (this.i < this.events.length && this.events[this.i].at <= this.clock + 500) out.push(structuredClone(this.events[this.i++])); return out; }
+  /** Closed early: nothing more is played. The result, and who ended in the hazard. */
+  finish() { this.i = this.events.length; const end = this.events.find((e) => e.type === 'match:end'); return end?.type === 'match:end' ? { result: structuredClone(end.result), fallen: this.events.flatMap((e) => (e.type === 'tank:damage' && e.tag === 'drown' ? [e.tankId] : [])) } : null; }
   takeResync() { return null; }
   async send(): Promise<IntentReply> { return { ok: false, error: 'NOT_IN_MATCH' }; }
   leave() {}
@@ -98,8 +100,10 @@ export const botSetup = (i: number, team: number, level: BotLevel): PlayerSetup 
 
 export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, stage: number, turnSeconds = 25) {
   const n = mode === 'ffa' ? 5 : MODE_SLOTS[mode];
-  const boss = isBoss(stage), vi = usePrefs.getState().lang === 'vi';
-  const players = [grown(), ...Array.from({ length: n - 1 }, (_, i) => ({ ...botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, stageLevel(stage)), stage, level: stage })).map((b, i) => (b.team ? { ...b, tough: stageTough(stage), power: stagePower(stage), ...(boss && !i ? { name: `${vi ? 'Trùm' : 'Boss'} ${b.name}` } : {}) } : b))];
+  const boss = isBoss(stage), vi = usePrefs.getState().lang === 'vi', chief = bossTank(stage);
+  // the boss of a stage is always the same tank, so a second try meets the same opponent
+  const grade = (b: PlayerSetup, i: number): PlayerSetup => { const p = boss && !i ? { ...b, type: chief, paint: TANKS[chief].color, name: `${vi ? 'Trùm' : 'Boss'} ${b.name}` } : b; return { ...p, loadout: stagePerks(stage, p.type), tough: stageTough(stage), power: stagePower(stage) }; };
+  const players = [grown(), ...Array.from({ length: n - 1 }, (_, i) => ({ ...botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, stageLevel(stage)), stage, level: stage })).map((b, i) => (b.team ? grade(b, i) : b))];
   return new LocalSession({ mode, map, seed: seed(), turnSeconds, items: true, friendlyFire: true, crates: true, ranked: false, stage }, players, ['me']);
 }
 const otherMap = (m: MapId) => pick(MAP_IDS.filter((x) => x !== m));

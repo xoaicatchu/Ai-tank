@@ -7,7 +7,7 @@ import { useT } from '../../i18n';
 import { useHud, type HudTank } from '../../store';
 import { ShellIcon } from '../shells';
 import { complain, useNote } from './Note';
-import { useDamage, usePick } from './shared';
+import { salvo, useDamage, usePick } from './shared';
 import { useTip } from './Tip';
 
 const Burst = () => <svg viewBox="0 0 16 16" className="dk-shell-burst" aria-hidden><path d="M8 .5L9.9 4.200L13.8 2.200L12.2 6.200L15.8 8L12.2 9.800L13.8 13.800L9.9 11.800L8 15.500L6.1 11.800L2.2 13.800L3.8 9.800L.2 8L3.8 6.200L2.2 2.200L6.1 4.200Z" /></svg>;
@@ -37,7 +37,7 @@ export const ShellRack = memo(function ShellRack({ self }: { self: HudTank }) {
     <div className="dk-shells-line"><kbd className="dk-kbd">Q</kbd>
       <p data-peek={seen !== weapon || undefined}>{note ? <b key={note.key} className="dk-shells-why" role="status">{note.text}</b>
         : <><b>{l(gun.name)}</b>{seen !== weapon && lock ? <span className="dk-shells-shut"><Lock />{t('round')} {gun.unlockRound}</span> : seen !== weapon && none ? <span className="dk-shells-shut">{l({ vi: 'Hết', en: 'Empty' })}</span>
-          : <span aria-label={`${t('damage')} ${dmg}`}><Burst />{dmg}{gun.count ? <small>x{gun.count}</small> : null}</span>}</>}</p>
+          : <span aria-label={`${t('damage')} ${dmg} ${salvo(seen, dmg)}`}><Burst />{dmg}{salvo(seen, dmg) && <small>{salvo(seen, dmg)}</small>}</span>}</>}</p>
       <kbd className="dk-kbd">E</kbd></div>
     <div className="dk-shells-grid">{own.map((id) => {
       const w = WEAPONS[id], n = left(id, ammo), shut = locked(id, round, free), no = shut ? opens(id) : n === 0 ? out : '';

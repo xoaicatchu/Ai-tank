@@ -5,7 +5,7 @@ import { battle, startBattle, stopBattle } from './game/BattleScene';
 import type { Session } from './game/session';
 import { music } from './game/sound';
 import { useT } from './i18n';
-import { connect, rooms, setOnMatch } from './net/client';
+import { connect, OFFLINE_BUILD, rooms, setOnMatch } from './net/client';
 import { useApp, useHud } from './store';
 import { Garage } from './ui/Garage';
 import { Hud } from './ui/Hud';
@@ -18,11 +18,12 @@ import { Backdrop } from './ui/Stage';
 type Make = (won?: boolean) => Session;
 
 export function App() {
-  const { screen, notice, go } = useApp(), { t, lang } = useT(), room = useApp((s) => s.room), online = useApp((s) => s.online);
+  const { screen, notice, go } = useApp(), { t, lang } = useT(), room = useApp((s) => s.room), online = useApp((s) => s.online), queued = useApp((s) => !!s.queue);
   const [game, setGame] = useState<{ session: Session; make: Make | null; key: number } | null>(null);
-  const play = useCallback((make: Make, won?: boolean) => { setGame({ session: make(won), make, key: Date.now() }); useApp.getState().go('battle'); }, []);
+  const enter = useCallback((session: Session, make: Make | null) => { useHud.setState({ result: null }); /* or the new battle would open with the result of the last one */ setGame({ session, make, key: Date.now() }); }, []);
+  const play = useCallback((make: Make, won?: boolean) => { enter(make(won), make); useApp.getState().go('battle'); }, []);
   useEffect(() => {
-    setOnMatch((session) => { setGame({ session, make: null, key: Date.now() }); useApp.getState().go('battle'); });
+    setOnMatch((session) => { enter(session, null); useApp.getState().go('battle'); });
     // read-only numbers for the end-to-end tests and for profiling
     try { if (localStorage.getItem('tl-debug')) (window as unknown as { __tl: unknown }).__tl = () => battle()?.probe(); } catch { /* storage can be blocked in an embedded page */ }
     void connect(); music('menu');
@@ -33,13 +34,22 @@ export function App() {
   useEffect(() => { const f = (e: KeyboardEvent) => { const s = useApp.getState().screen; if (e.code === 'Escape' && !['home', 'battle', 'room', 'queue'].includes(s)) useApp.getState().go('home'); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   // an invite link joins by itself as soon as the connection is up
   const auto = useRef(false);
-  useEffect(() => { const c = useApp.getState().joinCode; if (online && c.length === 5 && !auto.current && !room) { auto.current = true; void rooms.join(c); } }, [online, room]);
+  useEffect(() => { const c = useApp.getState().joinCode; if (online && c.length === 5 && !auto.current) { auto.current = true; if (room?.code !== c) void rooms.join(c); } }, [online, room]);
+  // one press for another round: a guest is ready at once, the host starts as soon as everybody is back and ready
+  const again = useApp((s) => s.again);
+  useEffect(() => {
+    if (!again) return; const { userId, patch } = useApp.getState(), me = room?.players.find((p) => p.id === userId);
+    if (!room || !me || room.inMatch || room.ranked) { patch({ again: 0 }); return; }
+    if (room.hostId !== userId) { patch({ again: 0 }); if (!me.ready) void rooms.ready(true); return; }
+    if (online && room.players.length >= again && room.players.every((p) => p === me || p.bot || (p.ready && p.connected))) { patch({ again: 0 }); void rooms.start(); }
+  }, [again, room, online]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { if (screen !== 'battle' && game) setGame(null); }, [screen, game]);
   return <>
-    {screen === 'battle' && game ? <Battle key={game.key} session={game.session} play={(s) => setGame({ session: s, make: game.make, key: Date.now() })} again={game.make ? (won) => play(game.make!, won) : undefined} />
+    {screen === 'battle' && game ? <Battle key={game.key} session={game.session} play={(s) => enter(s, game.make)} again={game.make ? (won) => play(game.make!, won) : undefined} />
       : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'quests' ? <Quests /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home play={play} />}
     {room && !['room', 'battle'].includes(screen) && <button type="button" className="btn btn-fire to-room" onClick={() => go('room')}>{t('toRoom')} {room.code}</button>}
+    {!online && !OFFLINE_BUILD && (room || queued) && <div role="status" className="notice net-lost cut panel">{t('reconnecting')}</div>}
     {notice && <div role="status" className="notice cut panel">{notice}</div>}
   </>;
 }

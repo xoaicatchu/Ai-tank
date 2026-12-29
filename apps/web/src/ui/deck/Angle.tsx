@@ -13,8 +13,8 @@ const band = (from: number, to: number, r = IN, R = OUT) => { const long = to - 
 const RING = band(0, 180), QUARTER = band(0, 90), UNDER = band(-180, 0, IN - 2, OUT + 2), GRIP = band(-4, 184, IN - 4, OUT + 7), TICKS = [1, -1].map((s) => MARKS.map((a) => `M${at(s > 0 ? a : 180 - a, IN + 2)}L${at(s > 0 ? a : 180 - a, IN + (a === 30 || a === 60 ? 8 : 6))}`).join(''));
 /** How far past the top the mouse goes before the tank turns round. */
 const TURN = 4, UP = ['KeyW', 'ArrowUp'], DOWN = ['KeyS', 'ArrowDown'];
-/** The last shot: the hollow triangle of the force ruler, outside the ring with its tip on the rim, so the needle never covers it. */
-const WAS = `M${OUT + 1.5} 0L${OUT + 9.5} -5.2V5.2Z`;
+/** The last shot: the hollow triangle of the force ruler, longer than wide so that it plainly points inwards, outside the ring with its tip on the rim, so the needle never covers it. */
+const WAS = `M${OUT + 1.5} 0L${OUT + 13} -4.6V4.6Z`;
 
 /** The angle of the gun: grab the ring anywhere, turn the wheel, or hold W and S. The angle changes with every frame, so figure, needle and filled arc are drawn past React. `dk-aim` and `stencil` are what the tests look for. */
 export const Angle = memo(function Angle() {

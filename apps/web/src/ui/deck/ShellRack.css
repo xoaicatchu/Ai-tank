@@ -1,7 +1,7 @@
 /* 232 x 150: a line of 24 with the name and strength, 6 below it a grid of 3 x 2 tiles of 72 x 56, 8 apart */
-/* --ring: ink of 2 around the words, from twelve sides; the stroke of a letter would leave spikes at the accents */
+/* --ring: ink of 2 around the words, from eight sides with a hair of blur, so that it has no steps; the stroke of a letter would leave spikes at the accents */
 .dk-shells { font-family: var(--font-stencil); color: var(--dk-text); --i: var(--dk-ink);
-  --ring: 2px 0 var(--i), 1.73px 1px var(--i), 1px 1.73px var(--i), 0 2px var(--i), -1px 1.73px var(--i), -1.73px 1px var(--i), -2px 0 var(--i), -1.73px -1px var(--i), -1px -1.73px var(--i), 0 -2px var(--i), 1px -1.73px var(--i), 1.73px -1px var(--i), 0 3px var(--i); }
+  --ring: 1.6px 0 1px var(--i), 1.2px 1.2px 1px var(--i), 0 1.6px 1px var(--i), -1.2px 1.2px 1px var(--i), -1.6px 0 1px var(--i), -1.2px -1.2px 1px var(--i), 0 -1.6px 1px var(--i), 1.2px -1.2px 1px var(--i), 0 0 2px var(--i); }
 .dk-shells-line { display: flex; align-items: center; justify-content: space-between; height: 24px; margin-bottom: 6px; padding: 0 2px; } .dk-shells-line kbd { flex: none; }
 /* text lies on the scene itself, so it carries its own ink */
 .dk-shells-line p { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 9px; margin: 0; font: 800 17px/24px var(--font-stencil); white-space: nowrap; text-shadow: var(--ring); }

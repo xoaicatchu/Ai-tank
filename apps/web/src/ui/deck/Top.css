@@ -61,7 +61,7 @@
 .hud:not(.touch) .clock-c.low .c3 { stroke: #f7303c; }
 .hud:not(.touch) .clock-c span { z-index: 2; margin-top: -2px; color: #fff; text-shadow: none; }
 /* ---- whose turn: gold with ink letters only when it is yours */
-.hud:not(.touch) .whose { text-shadow: none; }
+.hud:not(.touch) .whose { margin-top: -7px; text-shadow: none; }
 .hud:not(.touch) .whose span { color: var(--dim); border-right: 1.5px solid #ffffff2e; }
 .hud:not(.touch) .whose span b { color: var(--text); }
 .hud:not(.touch) .whose.on span { color: #4a3208; border-color: #0b101859; }

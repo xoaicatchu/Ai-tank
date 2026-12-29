@@ -9,7 +9,7 @@ import { RoomForm } from './Menus';
 import { Backdrop } from './Stage';
 
 export function Room() {
-  const { room: r, userId, go, say } = useApp(), { t, l } = useT(), [tab, setTab] = useState(false);
+  const { room: r, userId, go, say, again, patch } = useApp(), { t, l } = useT(), [tab, setTab] = useState(false);
   useEffect(() => { if (!r) go('home'); }, [r]); // eslint-disable-line
   useEffect(() => { void rooms.update({ op: 'loadout', loadout: myLoadout() }); }, []);
   if (!r) return null;
@@ -29,5 +29,5 @@ export function Room() {
           : <ul className="free-for-all">{r.players.map(Seat)}</ul>}
         {host && open > 0 && <div className="add-bot"><span>{t('addBot')}</span><Choice value="" onChange={(v) => void rooms.update({ op: 'addBot', level: v as 'easy' })} options={(['easy', 'normal', 'hard', 'expert'] as const).map((k) => [k as string, t(k)])} /></div>}
         <p className="watchers">{t('spectators')}: {r.spectators.map((s) => s.name).join(', ') || 0} {me ? <button type="button" onClick={() => void rooms.update({ op: 'spectate', on: true })}>{t('spectate')}</button> : open > 0 && <button type="button" onClick={() => void rooms.update({ op: 'spectate', on: false })}>{t('play')}</button>}</p></>}</div>
-      <aside><div className="lobby-chat"><Chat inRoom /></div>{me && (host ? <Btn className="btn-fire btn-xl" disabled={r.inMatch} onClick={() => void rooms.start()}>{t('start')}</Btn> : <Btn className={`btn-xl ${me.ready ? 'btn-on' : 'btn-fire'}`} onClick={() => void rooms.ready(!me.ready)}>{t(me.ready ? 'unready' : 'ready')}</Btn>)}</aside></div></div></>;
+      <aside><div className="lobby-chat"><Chat inRoom /></div>{me && (host && again ? <Btn className="btn-xl btn-on wait-again" onClick={() => patch({ again: 0 })}>{t('waitAgain')}</Btn> : host ? <Btn className="btn-fire btn-xl" disabled={r.inMatch} onClick={() => void rooms.start()}>{t('start')}</Btn> : <Btn className={`btn-xl ${me.ready ? 'btn-on' : 'btn-fire'}`} onClick={() => void rooms.ready(!me.ready)}>{t(me.ready ? 'unready' : 'ready')}</Btn>)}</aside></div></div></>;
 }

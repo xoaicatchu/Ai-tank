@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { armorMul, gunMul, missionsOf, GIFTS, shellExtra, shellMul, TANKS, UP_MAX, upCost, WEAPONS, type TankTypeId, type WeaponId } from '@tl/shared';
+import { armorMul, gunMul, missionsOf, GIFTS, shellExtra, TANKS, UP_MAX, upCost, WEAPONS, type TankTypeId, type WeaponId } from '@tl/shared';
 import { daily, gift, takeGift, takeMission, upOf, upShell, upTank, waiting, type Earned } from '../growth';
 import { click } from '../game/sound';
 import { useT, type Key } from '../i18n';
 import { usePrefs } from '../store';
 import { Icon, Page, WeaponPic } from './bits';
+import { grownDamage } from './deck/shared';
 
 export const Coin = () => <svg viewBox="0 0 24 24" className="coin" aria-hidden><circle cx="12" cy="12" r="11" fill="#7a3d04" /><circle cx="12" cy="12" r="9.600" fill="#ffc53d" /><circle cx="12" cy="12" r="7" fill="#f09a1a" /><path d="m12 7 1.500 3.300 3.600.4-2.700 2.400.8 3.500-3.200-1.800-3.200 1.800.8-3.500-2.700-2.400 3.600-.4Z" fill="#fff3c4" /></svg>;
 export const Coins = () => { const n = usePrefs((s) => s.coins), { t } = useT(); return <span className="coins num" aria-label={`${n} ${t('coins')}`}><Coin />{n.toLocaleString('de-DE')}</span>; };
@@ -23,8 +24,8 @@ export function TankUps({ tank }: { tank: TankTypeId }) {
   return <><Up name={t('upArmor')} level={u.armor} now={`${t('hp')} ${hpOf(tank, u.armor)}`} next={`${hpOf(tank, u.armor + 1)}`} buy={() => upTank(tank, 'armor')} />
     <Up name={t('upGun')} level={u.gun} now={`${t('damage')} ${pc(u.gun)}`} next={pc(u.gun + 1)} buy={() => upTank(tank, 'gun')} /></>;
 }
-export function ShellUp({ id, pic }: { id: WeaponId; pic?: boolean }) {
-  const l = usePrefs((s) => s.shells[id] ?? 0), { t, l: tx } = useT(), w = WEAPONS[id], dmg = (n: number) => `${Math.round(w.damage * shellMul(n))}`, plus = w.ammo > 0 && shellExtra(l + 1) > shellExtra(l) && l < UP_MAX;
+export function ShellUp({ id, pic, tank }: { id: WeaponId; pic?: boolean; tank: TankTypeId }) {
+  const l = usePrefs((s) => s.shells[id] ?? 0), { t, l: tx } = useT(), w = WEAPONS[id], gun = usePrefs((s) => s.ups[tank]?.gun ?? 0), dmg = (n: number) => `${grownDamage(id, gun, n)}`, plus = w.ammo > 0 && shellExtra(l + 1) > shellExtra(l) && l < UP_MAX;
   return <Up name={tx(w.name)} level={l} now={`${t('damage')} ${dmg(l)}`} next={dmg(l + 1)} more={plus ? `, ${t('upRound')}` : undefined} buy={() => upShell(id)} pic={pic && <WeaponPic id={id} />} />;
 }
 
@@ -33,7 +34,7 @@ export function Pay({ e, tank }: { e: Earned; tank: TankTypeId }) {
   const { t } = useT(), { pay } = e, d = daily(usePrefs((s) => s.daily)), list: [Key, number][] = [['payBase', pay.base], ['damage', pay.damage], ['payBoss', pay.boss], ['payStreak', pay.streak]];
   return <div className="pay"><div className="pay-sum panel cut"><b className="num"><Coin />+{pay.total}</b><ul>{list.filter(([, n]) => n > 0).map(([k, n]) => <li key={k}>{t(k)}{k === 'payStreak' ? ` x${e.streak}` : ''}<span className="num">+{n}</span></li>)}</ul>
     <ul className="pay-jobs">{missionsOf(d.day).map((m) => { const n = Math.min(m.goal, d.done[m.kind] ?? 0), ok = n >= m.goal, got = d.claimed.includes(m.kind); return <li key={m.kind} className={ok ? 'ok' : ''}><span>{t(`m_${m.kind}`)} {n}/{m.goal}</span>{got ? <Icon n="check" /> : ok ? <button type="button" onClick={() => { click(); takeMission(m.kind); }}><Coin />+{m.coins}</button> : <span className="num"><Coin />{m.coins}</span>}</li>; })}</ul></div>
-    <div className="pay-ups panel cut"><h3>{t('stronger')}<Coins /></h3><TankUps tank={tank} /><ShellUp id={e.shell} /></div></div>;
+    <div className="pay-ups panel cut"><h3>{t('stronger')}<Coins /></h3><TankUps tank={tank} /><ShellUp id={e.shell} tank={tank} /></div></div>;
 }
 
 /** Gift of the day and the three jobs of the day. */

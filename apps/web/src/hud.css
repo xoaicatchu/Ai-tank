@@ -323,7 +323,8 @@
 .mid p { display: flex; gap: 11px; } .mid p span { display: grid; min-width: 48px; font: 600 12.5px/13px var(--font-sans); color: #aebdd2; } .mid b { font: 800 26px/27px var(--font-stencil); color: #fff; } .mid p span + span b { color: #ffc53d; } .mid small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 14px/17px var(--font-stencil); color: #dbe5f5; } .mid strong { color: #ffc53d; }
 .touch .thumbs .force { left: calc(var(--e) + var(--sl)); right: calc(var(--e) + var(--sr)); bottom: calc(7px + var(--sb)); height: 44px; padding: 0; gap: 11px; border: 0; border-image: none; background: none; } .touch .thumbs .force .force-num { display: none; } .touch .force .force-step { flex: none; width: 48px; min-width: 0; height: 40px; font-size: 25px; border: 0; border-image: none; background: #131c28; border-radius: 10px; box-shadow: inset 0 0 0 2px #6d7f98, 0 0 0 2px #05080dcc; } .touch .force .force-step::before { display: none; } .touch .force.charging .force-track { box-shadow: 0 0 0 2px #ffc53d; }
 .touch .teach { left: 50%; translate: -50% 0; bottom: calc(var(--b0) + var(--ay) + var(--d) / 2 + 8px); } .touch .teach::after { display: none; }
-.touch .picker { right: auto; left: 50%; translate: -50% 0; bottom: calc(var(--b0) + var(--by) + var(--d) / 2 + 12px); }
+/* over the two big buttons, which rest while a shell is picked: the tanks stay in sight */
+.touch .picker { right: auto; left: 50%; translate: -50% 0; bottom: calc(var(--lift) - 4px); }
 @media (orientation: portrait) {
   /* a calm base, so that lava, sea and neon never shine through the controls */
   .touch .thumbs.dock::before { display: block; position: absolute; z-index: -1; inset: 0; border: 0; box-shadow: none; background: linear-gradient(180deg, transparent, #0a1018b8 30%, #0a1018f2 58%, #0a1018); }

@@ -9,5 +9,5 @@
 .dk-fire { left: 891px; top: 0; width: 150px; height: 150px; }
 .dk-shells { left: 1082px; top: 0; width: 232px; height: 150px; }
 .dk-note { position: absolute; left: 464px; top: 8px; width: 386px; height: 28px; }
-/* one still shade under the console, so that light ground does not swallow the figures */
-.dk-floor { left: 0; right: 0; bottom: 0; height: calc(170px * var(--dk-k, 1)); background: linear-gradient(180deg, transparent, #0b1018b8 78%); pointer-events: none; }
+/* one still shade under the console, so that neither light ground nor lava disturbs the figures */
+.dk-floor { left: 0; right: 0; bottom: 0; height: calc(196px * var(--dk-k, 1)); background: linear-gradient(180deg, transparent, #0b101873 22%, #0b1018cc 44%, #0b1018eb 66%); pointer-events: none; }

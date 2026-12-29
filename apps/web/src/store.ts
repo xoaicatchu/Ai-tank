@@ -24,12 +24,12 @@ export const myLoadout = (): Loadout => { const p = usePrefs.getState(); return 
 export type Screen = 'home' | 'garage' | 'arsenal' | 'quests' | 'solo' | 'room' | 'join' | 'create' | 'queue' | 'leaderboard' | 'history' | 'settings' | 'battle';
 interface AppState {
   screen: Screen; room: RoomState | null; chat: ChatMessage[]; online: boolean; ping: number; queue: { since: number; mode: string; ranked: boolean; size: number } | null;
-  userId: string | null; elo: number; notice: string | null; joinCode: string;
+  userId: string | null; elo: number; notice: string | null; joinCode: string; /** another round is wanted as soon as this many players sit in the room */ again: number;
   go: (s: Screen) => void; patch: (p: Partial<AppState>) => void; say: (msg: string) => void;
 }
 let noticeTimer = 0;
 export const useApp = create<AppState>((set) => ({
-  screen: 'home', room: null, chat: [], online: false, ping: 0, queue: null, userId: null, elo: 1200, notice: null, joinCode: '',
+  screen: 'home', room: null, chat: [], online: false, ping: 0, queue: null, userId: null, elo: 1200, notice: null, joinCode: '', again: 0,
   go: (screen) => set({ screen }), patch: (p) => set(p),
   say: (notice) => { set({ notice }); clearTimeout(noticeTimer); noticeTimer = window.setTimeout(() => set({ notice: null }), 2800); },
 }));
@@ -41,11 +41,11 @@ export interface Hud {
   /** the tank the panel shows: mine, or whichever local player has the turn */
   self: string | null; myTurn: boolean; fuel: number; angle: number; power: number; dir: 1 | -1; /** the fire button is held and the force runs */ charging: boolean; last: { angle: number; power: number } | null;
   weapon: WeaponId; ammo: Partial<Record<WeaponId, number>>; items: Partial<Record<ItemId, number>>; itemUsed: boolean; flying: boolean; teleporting: boolean; placing: boolean;
-  free: boolean; result: MatchResult | null; eloDelta: Record<string, { before: number; delta: number }>; menu: boolean; /** the page that explains mouse and keyboard */ guide: boolean; chatOpen: boolean; banner: { text: string; sub?: string; key: number } | null; gravity: number;
+  free: boolean; result: MatchResult | null; /** who ended in the water, the lava, the chasm */ fallen: string[]; eloDelta: Record<string, { before: number; delta: number }>; menu: boolean; /** the page that explains mouse and keyboard */ guide: boolean; chatOpen: boolean; banner: { text: string; sub?: string; key: number } | null; gravity: number;
 }
 export const emptyHud: Hud = {
   ready: false, config: null, mine: [], team: null, kind: 'local', tanks: [], current: null, round: 1, turnId: 0, wind: 0, phase: 'aiming', endsAt: 0, left: 0, self: null, myTurn: false,
   fuel: 100, angle: 45, power: 50, dir: 1, charging: false, last: null, weapon: 'STANDARD', ammo: {}, items: {}, itemUsed: false, flying: false, teleporting: false, placing: false, free: false,
-  result: null, eloDelta: {}, menu: false, guide: false, chatOpen: false, banner: null, gravity: 1,
+  result: null, fallen: [], eloDelta: {}, menu: false, guide: false, chatOpen: false, banner: null, gravity: 1,
 };
 export const useHud = create<Hud>(() => ({ ...emptyHud }));
