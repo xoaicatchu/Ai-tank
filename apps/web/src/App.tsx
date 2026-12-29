@@ -14,10 +14,12 @@ import { Result } from './ui/Result';
 import { Room } from './ui/Room';
 import { Backdrop } from './ui/Stage';
 
+type Make = (won?: boolean) => Session;
+
 export function App() {
   const { screen, notice, go } = useApp(), { t, lang } = useT(), room = useApp((s) => s.room), online = useApp((s) => s.online);
-  const [game, setGame] = useState<{ session: Session; make: (() => Session) | null; key: number } | null>(null);
-  const play = useCallback((make: () => Session) => { setGame({ session: make(), make, key: Date.now() }); useApp.getState().go('battle'); }, []);
+  const [game, setGame] = useState<{ session: Session; make: Make | null; key: number } | null>(null);
+  const play = useCallback((make: Make, won?: boolean) => { setGame({ session: make(won), make, key: Date.now() }); useApp.getState().go('battle'); }, []);
   useEffect(() => {
     setOnMatch((session) => { setGame({ session, make: null, key: Date.now() }); useApp.getState().go('battle'); });
     // read-only numbers for the end-to-end tests and for profiling
@@ -26,19 +28,21 @@ export function App() {
     const code = new URLSearchParams(location.search).get('room');
     if (code) { useApp.getState().patch({ joinCode: code.toUpperCase().slice(0, 5) }); history.replaceState(null, '', '/'); useApp.getState().go('join'); }
   }, []);
+  // Esc leaves a page of the menu, as in every game on a computer
+  useEffect(() => { const f = (e: KeyboardEvent) => { const s = useApp.getState().screen; if (e.code === 'Escape' && !['home', 'battle', 'room', 'queue'].includes(s)) useApp.getState().go('home'); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   // an invite link joins by itself as soon as the connection is up
   const auto = useRef(false);
   useEffect(() => { const c = useApp.getState().joinCode; if (online && c.length === 5 && !auto.current && !room) { auto.current = true; void rooms.join(c); } }, [online, room]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { if (screen !== 'battle' && game) setGame(null); }, [screen, game]);
   return <>
-    {screen === 'battle' && game ? <Battle key={game.key} session={game.session} play={(s) => setGame({ session: s, make: game.make, key: Date.now() })} again={game.make ? () => play(game.make!) : undefined} />
+    {screen === 'battle' && game ? <Battle key={game.key} session={game.session} play={(s) => setGame({ session: s, make: game.make, key: Date.now() })} again={game.make ? (won) => play(game.make!, won) : undefined} />
       : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home play={play} />}
     {room && !['room', 'battle'].includes(screen) && <button type="button" className="btn btn-fire to-room" onClick={() => go('room')}>{t('toRoom')} {room.code}</button>}
     {notice && <div role="status" className="notice cut panel">{notice}</div>}
   </>;
 }
-function Battle({ session, play, again }: { session: Session; play: (s: Session) => void; again?: () => void }) {
+function Battle({ session, play, again }: { session: Session; play: (s: Session) => void; again?: (won: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null), ready = useHud((s) => s.ready), result = useHud((s) => s.result), [failed, setFailed] = useState(false), { t } = useT();
   useEffect(() => { let on = true; const fonts = Promise.all([document.fonts.load('800 20px "Saira Condensed"'), document.fonts.load('600 20px "Be Vietnam Pro"')]).catch(() => {}); if (failed) return; void Promise.all([loadBattle(session.snapshot().config.map, session.snapshot().tanks.map((s) => s.type)), fonts]).then(() => { if (on) startBattle(ref.current!, session, () => {}); }, () => { if (on) setFailed(true); }); return () => { on = false; stopBattle(); }; }, [session, failed]);
   return <div className="battle absolute inset-0"><div ref={ref} className="absolute inset-0" />{ready ? <Hud /> : <Loading map={session.snapshot().config.map} failed={failed} retry={() => setFailed(false)} />}{result && <Result session={session} play={play} again={again} />}</div>;

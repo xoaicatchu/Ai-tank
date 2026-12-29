@@ -23,6 +23,6 @@ export const IntentSchema = z.discriminatedUnion('type', [
 export type Intent = z.infer<typeof IntentSchema>;
 export type IntentError =
   | 'NOT_IN_MATCH' | 'NOT_YOUR_TURN' | 'WRONG_TURN' | 'TURN_OVER' | 'ALREADY_FIRED' | 'DUPLICATE' | 'NO_AMMO' | 'LOCKED'
-  | 'NO_ITEM' | 'ITEM_USED' | 'ITEMS_OFF' | 'BAD_TARGET' | 'FROZEN' | 'NO_FUEL' | 'BLOCKED' | 'SKILL_COOLDOWN' | 'SKILL_JAMMED' | 'FLY_COOLDOWN'
+  | 'NO_ITEM' | 'ITEM_USED' | 'ITEMS_OFF' | 'BAD_TARGET' | 'FROZEN' | 'NO_FUEL' | 'BLOCKED' | 'NO_SKILL' | 'SKILL_COOLDOWN' | 'SKILL_JAMMED' | 'FLY_COOLDOWN'
   | 'INVALID' | 'RATE_LIMITED' | 'MATCH_OVER';
 export type IntentReply = { ok: true } | { ok: false; error: IntentError };

@@ -1,20 +1,25 @@
+import { useEffect } from 'react';
 import { WEAPONS } from '@tl/shared';
 import { fetchReplay, queue, rooms } from '../net/client';
 import { ReplaySession, type LocalSession, type Session } from '../game/session';
 import { errText, useT } from '../i18n';
-import { useApp, useHud } from '../store';
+import { useApp, useHud, usePrefs } from '../store';
 import { Btn, Icon, ShellPic, TankPic } from './bits';
 import { HeroPic, KeyArt } from './Stage';
 
-export function Result({ session, play, again }: { session: Session; play: (s: Session) => void; again?: () => void }) {
+export function Result({ session, play, again }: { session: Session; play: (s: Session) => void; again?: (won: boolean) => void }) {
   const { result: r, mine, team, eloDelta, config } = useHud(), app = useApp(), { t, l } = useT();
+  const stage = config?.stage, beat = !!r && team !== null && r.winner === team;
+  // a stage counts as soon as it is won, whatever is pressed next
+  useEffect(() => { if (stage && beat && session.kind === 'local' && (session as LocalSession).saved) usePrefs.getState().set({ stage: stage + 1 }); }, [stage, beat, session]);
   if (!r) return null;
   const single = team !== null, won = single && r.winner === team, head = r.winner === null ? t('draw') : !single ? r.players.find((p) => p.won)?.name ?? t('finished') : won ? t('victory') : t('defeat');
   const xp = r.players.find((p) => mine.includes(p.id))?.xp, online = session.kind === 'online';
-  const watch = async () => { try { play(new ReplaySession(session.kind === 'local' ? structuredClone((session as LocalSession).replay()) : session.kind === 'replay' ? (session as ReplaySession).data : await fetchReplay(session.matchId))); } catch (e) { app.say(errText((e as Error).message)); } };
+  const passed = won || !!(session as ReplaySession).won;
+  const watch = async () => { try { const s = new ReplaySession(session.kind === 'local' ? structuredClone((session as LocalSession).replay()) : session.kind === 'replay' ? (session as ReplaySession).data : await fetchReplay(session.matchId)); s.won = passed; play(s); } catch (e) { app.say(errText((e as Error).message)); } };
   const star = r.players.find((p) => mine.includes(p.id) && (single || p.won)) ?? r.players.find((p) => p.mvp) ?? r.players[0], paint = useHud.getState().tanks.find((k) => k.id === star?.id)?.paint ?? '#7a8594', mood = r.winner === null ? 'even' : won || !single ? 'win' : 'loss';
   return <div className={`result ${mood}`}><KeyArt className="res-art" /><i className="rays" aria-hidden />
-    <header><i aria-hidden /><h2 className="res-head">{head}</h2><i aria-hidden /></header>{xp !== undefined && <p className="res-xp num">+{xp} {t('xp')}</p>}
+    <header><i aria-hidden /><h2 className="res-head">{head}</h2><i aria-hidden /></header>{xp !== undefined && <p className="res-xp num">{stage && <>{t('stage')} {stage}, </>}+{xp} {t('xp')}</p>}
     <div className="res-body">{star && <div className="res-star"><HeroPic type={star.type} paint={paint} /><b>{star.name}</b></div>}
     <div data-scroll className="res-table panel cut"><table className="num"><thead><tr>{[t('player'), t('damage'), t('shots'), t('hits'), t('accuracy'), t('kills'), t('favorite'), ...(config?.ranked ? [t('elo')] : [])].map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
       <tbody>{[...r.players].sort((a, b) => +b.won - +a.won || b.damage - a.damage).map((p) => { const d = eloDelta[p.id]; const tank = useHud.getState().tanks.find((k) => k.id === p.id); return <tr key={p.id} className={mine.includes(p.id) ? 'mine' : ''}><td className="res-name"><div><TankPic type={p.type} paint={tank?.paint ?? '#7a8594'} w={42} /><span className="truncate">{p.name}</span>{p.mvp && <span className="mvp"><Icon n="crown" className="icon" />MVP</span>}</div></td><td data-l={t('damage')} className="strong">{p.damage}</td><td data-l={t('shots')}>{p.shots}</td><td data-l={t('hits')}>{p.hits}</td><td data-l={t('accuracy')}>{p.accuracy}%</td><td data-l={t('kills')}>{p.kills}</td><td data-l={t('favorite')}>{p.favorite ? <span title={l(WEAPONS[p.favorite].name)}><ShellPic id={p.favorite} w={32} /></span> : '0'}</td>{config?.ranked && <td data-l={t('elo')} className="strong">{d ? <>{d.before + d.delta} <span className={d.delta >= 0 ? 'text-ok' : 'text-alarm'}>{d.delta >= 0 ? '+' : ''}{d.delta}</span></> : ''}</td>}</tr>; })}</tbody></table></div>
@@ -23,6 +28,6 @@ export function Result({ session, play, again }: { session: Session; play: (s: S
       <Btn onClick={() => void watch()}>{t('replay')}</Btn>
       {online && config?.ranked && <Btn className="btn-fire" onClick={async () => { await rooms.leave(); void queue.join('1v1', true); }}>{t('next')}</Btn>}
       {app.room && !app.room.ranked && <Btn className="btn-fire" onClick={() => app.go('room')}>{t('toRoom')}</Btn>}
-      {again && session.kind !== 'online' && <Btn className="btn-fire" onClick={again}>{t('again')}</Btn>}
+      {again && session.kind !== 'online' && <Btn autoFocus className="btn-fire btn-next" onClick={() => again(passed)}>{!stage ? t('nextMatch') : passed ? `${t('toStage')} ${stage + 1}` : `${t('retryStage')} ${stage}`}</Btn>}
     </footer></div>;
 }

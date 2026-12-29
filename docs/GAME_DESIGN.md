@@ -2,7 +2,13 @@
 
 ## Một lượt
 
-25 giây (phòng riêng chọn 15 đến 60). Di chuyển, ngắm, dùng tối đa một vật phẩm và kỹ năng, rồi bắn một lần. Hết giờ thì mất lượt. Sau khi bắn không di chuyển được nữa. Trận dừng ở vòng 40, đội còn nhiều máu hơn thắng.
+25 giây (phòng riêng chọn 15 đến 60). Di chuyển, ngắm, dùng skill đã mang, rồi bắn một lần. Hết giờ thì mất lượt. Sau khi bắn không di chuyển được nữa. Trận dừng ở vòng 40, đội còn nhiều máu hơn thắng.
+
+## Skill và bàn
+
+- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 9 loại: skill riêng của xe và 8 vật phẩm hỗ trợ. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có, không tính vào 2 skill. Luyện tập có đủ mọi skill.
+- Thắng thì sang bàn kế tiếp ở bản đồ khác, gặp đối thủ khác. Thua thì đánh trận khác ở cùng số bàn, cũng đổi bản đồ và đối thủ. Số bàn được lưu.
+- Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 3% (tới bàn 51). Từ bàn 9 chỉ hiện nửa đầu đường đạn. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
 
 ## Ngắm bắn
 
@@ -91,8 +97,10 @@ Bấm Bay rồi ngắm và bắn như đạn thường: xe bay theo đúng đư�
 ## Màn chơi
 
 - Khi ngắm, camera lùi ra để thấy cả xe đang bắn và đối thủ gần nhất. Quá xa thì nghiêng về phía đối thủ.
+- Trên máy tính, nòng quay theo chuột, giữ chuột trái nạp lực, thả ra bắn. Bấm nhanh không tính là bắn. Đưa chuột xuống bảng nút thì góc trở về chỗ vừa ngắm. Bảng nút xếp theo thứ tự một lượt: chạy xe, góc, đạn và lực, skill, bắn.
+- Độ nét luôn ở mức cao nhất của màn hình, không có mức chọn và không tự hạ. Máy chậm chỉ bớt hạt khói, tia lửa.
 - Bản đồ nhỏ hiện địa hình, xe, điểm nổ gần nhất (dấu X) và khung nhìn. Bấm vào để xem chỗ khác. Xe đang ngụy trang không hiện.
-- Phím: A/D di chuyển, W/S góc, Cách bắn, Q/E đổi đạn, X quay đầu, F bay, G kỹ năng, 1 đến 8 vật phẩm, C về xe, R xem điểm rơi cũ, Enter nhắn tin.
+- Phím: A/D di chuyển, W/S góc, Cách bắn, Q/E đổi đạn, X quay đầu, F bay, 1 và 2 dùng skill, H xem mọi phím, C về xe, R xem điểm rơi cũ, Enter nhắn tin.
 
 ## Phong cách hình ảnh
 

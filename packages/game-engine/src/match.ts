@@ -77,7 +77,7 @@ export class Match implements World {
     if (config.mode === 'practice') teams.sort((a, b) => a - b);
     const byTeam = teams.map((k) => this.tanks.filter((t) => t.team === k && t.bot !== 'dummy'));
     for (let i = 0; i < Math.max(...byTeam.map((g) => g.length)); i++) for (const g of byTeam) if (g[i]) this.order.push(g[i].id);
-    for (const p of setups) if (p.bot && p.bot !== 'dummy') this.brains.set(p.id, new AiBrain(p.bot, this.rng.int(1, 1e9)));
+    for (const p of setups) if (p.bot && p.bot !== 'dummy') this.brains.set(p.id, new AiBrain(p.bot, this.rng.int(1, 1e9), p.stage));
     this.checksum = this.terrain.checksum();
   }
 
@@ -88,15 +88,15 @@ export class Match implements World {
   tank(id: string) { return this.tanks.find((t) => t.id === id); }
 
   private createTank(p: PlayerSetup, at: { x: number; y: number }): TankState {
-    const def = TANKS[p.type];
+    const def = TANKS[p.type], hp = Math.round((def.hp * (p.tough ?? 1)) / 10) * 10;
     const practice = this.config.mode === 'practice';
     const items: TankState['items'] = {};
-    if (this.config.items) for (const i of practice ? ITEM_IDS : p.loadout) items[i] = practice ? 99 : 1;
+    if (this.config.items) for (const i of practice ? ITEM_IDS : p.loadout) if (i !== 'SKILL') items[i] = practice ? 99 : 1;
     return {
       id: p.id, name: p.name, team: p.team, type: p.type, paint: p.paint, x: at.x, y: at.y, tilt: tiltAt(this.terrain, at.x, at.y),
-      hp: def.hp, maxHp: def.hp, shield: 0, fuel: FUEL_PER_TURN, angle: 45, dir: at.x < this.width / 2 ? 1 : -1, weapon: 'STANDARD',
+      hp, maxHp: hp, shield: 0, fuel: FUEL_PER_TURN, angle: 45, dir: at.x < this.width / 2 ? 1 : -1, weapon: 'STANDARD',
       ammo: Object.fromEntries(WEAPON_IDS.map((w) => [w, !def.shells.includes(w) ? 0 : practice ? -1 : WEAPONS[w].ammo])) as TankState['ammo'],
-      items, skillCd: 0, flyCd: 0, statuses: [], alive: true, connected: true, bot: p.bot ?? null, last: null,
+      items, hasSkill: practice || p.loadout.includes('SKILL'), skillCd: 0, flyCd: 0, statuses: [], alive: true, connected: true, bot: p.bot ?? null, last: null,
       stats: { damage: 0, shots: 0, hits: 0, kills: 0, taken: 0, weapons: {} },
     };
   }
@@ -475,6 +475,7 @@ export class Match implements World {
   }
 
   private useSkill(t: TankState, now: number): IntentReply {
+    if (!t.hasSkill) return fail('NO_SKILL');
     if (t.statuses.some((s) => s.kind === 'emp')) return fail('SKILL_JAMMED');
     if (t.skillCd > 0) return fail('SKILL_COOLDOWN');
     const skill = TANKS[t.type].skill;

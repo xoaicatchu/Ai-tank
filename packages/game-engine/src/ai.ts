@@ -22,6 +22,13 @@ const LEVELS: Record<Exclude<BotLevel, 'dummy'>, Level> = {
   hard: { biasA: 1.4, biasP: 2.4, noiseA: 0.6, noiseP: 0.7, learn: 0.75, wind: 0.92, weapons: 4, moves: true, items: 0.75 },
   expert: { biasA: 0.4, biasP: 0.6, noiseA: 0.2, noiseP: 0.24, learn: 0.9, wind: 1, weapons: 6, moves: true, items: 1 },
 };
+/** Stage at which a bot is exactly as good as each level; in between it improves a little every stage. */
+const ANCHORS = [[1, 'easy'], [5, 'normal'], [11, 'hard'], [20, 'expert']] as const;
+const levelAt = (stage: number): Level => {
+  const s = clamp(stage, 1, 20), i = Math.max(1, ANCHORS.findIndex(([n]) => n >= s)), [n0, a] = ANCHORS[i - 1], [n1, b] = ANCHORS[i], k = (s - n0) / (n1 - n0), A = LEVELS[a], B = LEVELS[b];
+  const mix = (f: (l: Level) => number) => f(A) + (f(B) - f(A)) * k;
+  return { biasA: mix((l) => l.biasA), biasP: mix((l) => l.biasP), noiseA: mix((l) => l.noiseA), noiseP: mix((l) => l.noiseP), learn: mix((l) => l.learn), wind: mix((l) => l.wind), items: mix((l) => l.items), weapons: Math.round(mix((l) => l.weapons)), moves: stage >= 3 };
+};
 interface Solution { angle: number; power: number; dir: 1 | -1; miss: number; score: number; target: TankState; weapon: WeaponId; x: number }
 interface Shooter { x: number; y: number; tilt: number }
 
@@ -33,9 +40,9 @@ export class AiBrain {
   private shot: { aimX: number; power: number; dir: number; range: number } | null = null;
   private seen = new Map<string, { x: number; y: number }>();
 
-  constructor(readonly level: Exclude<BotLevel, 'dummy'>, seed: number) {
+  constructor(readonly level: Exclude<BotLevel, 'dummy'>, seed: number, stage?: number) {
     this.rng = new Rng(seed);
-    this.lv = LEVELS[level];
+    this.lv = stage ? levelAt(stage) : LEVELS[level];
     const s = () => (this.rng.chance(0.5) ? 1 : -1) * this.rng.range(0.5, 1);
     this.bias = { a: s() * this.lv.biasA, p: s() * this.lv.biasP };
   }
@@ -116,7 +123,7 @@ export class AiBrain {
     }
     // --- skill
     const nearFoe = Math.min(...foes.map((f) => Math.hypot(f.x - me.x, f.y - me.y)));
-    if (me.skillCd === 0 && !me.statuses.some((s) => s.kind === 'emp') && rng.chance(lv.items)) {
+    if (me.hasSkill && me.skillCd === 0 && !me.statuses.some((s) => s.kind === 'emp') && rng.chance(lv.items)) {
       const s = TANKS[me.type].skill.id;
       const want = s === 'SHIELD_WALL' ? me.hp < me.maxHp * 0.85 : s === 'CLOAK' ? m.round > 1 : s === 'PULSE' ? nearFoe < 250 : s === 'FLAME_LINE' ? foes.some((f) => (f.x - me.x) * me.dir > 40 && Math.abs(f.x - me.x) < 230) : false;
       if (want) steps.push({ delay: 800, intent: { type: 'SKILL' } as never });

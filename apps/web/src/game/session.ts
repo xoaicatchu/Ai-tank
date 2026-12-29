@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { BOT_NAMES, MODE_SLOTS, PAINTS, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
+import { BOT_NAMES, botPerks, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stageTough, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -37,6 +37,8 @@ export class LocalSession implements Session {
   private queue: GameEvent[] = [];
   readonly log: GameEvent[] = [];
   readonly match: Match;
+  /** belongs to the saved run of stages */
+  saved = false;
   private first: MatchSnapshot;
   constructor(readonly config: MatchConfig, readonly players: PlayerSetup[], readonly mine: string[]) {
     this.matchId = `local-${actionId()}`;
@@ -58,7 +60,7 @@ export class LocalSession implements Session {
 
 export class ReplaySession implements Session {
   kind = 'replay' as const;
-  matchId: string; mine: string[] = []; team = null; delay = 0; speed = 1;
+  matchId: string; mine: string[] = []; team = null; delay = 0; speed = 1; /** how the replayed stage ended for the player */ won?: boolean;
   private clock: number; private i = 0; private events: GameEvent[];
   constructor(readonly data: ReplayData) {
     this.matchId = data.start.matchId;
@@ -89,14 +91,29 @@ const me = (id: string, team: number): PlayerSetup => ({ id, name: usePrefs.getS
 export const botSetup = (i: number, team: number, level: BotLevel): PlayerSetup => {
   const old = met(), type = pick(TANK_IDS.filter((t) => t !== usePrefs.getState().tank && !old.slice(0, 4).includes(t))), name = pick(BOT_NAMES.filter((n) => !old.includes(n)));
   try { localStorage.setItem(MET, JSON.stringify([name, type, ...old].slice(0, 24))); } catch { /* private mode: only the memory of the last opponents is lost */ }
-  return { id: `bot${i}`, name, team, type, paint: TANKS[type].color, loadout: ['REPAIR', 'SHIELD', 'WIND_STOP', 'DOUBLE'], bot: level };
+  return { id: `bot${i}`, name, team, type, paint: TANKS[type].color, loadout: botPerks(type), bot: level };
 };
 
-export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, level: BotLevel, turnSeconds = 25) {
+export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, stage: number, turnSeconds = 25) {
   const n = mode === 'ffa' ? 5 : MODE_SLOTS[mode];
-  const players = [me('me', 0), ...Array.from({ length: n - 1 }, (_, i) => botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, level))];
-  return new LocalSession({ mode, map, seed: seed(), turnSeconds, items: true, friendlyFire: true, crates: true, ranked: false }, players, ['me']);
+  const players = [me('me', 0), ...Array.from({ length: n - 1 }, (_, i) => ({ ...botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, stageLevel(stage)), stage })).map((b) => (b.team ? { ...b, tough: stageTough(stage) } : b))];
+  return new LocalSession({ mode, map, seed: seed(), turnSeconds, items: true, friendlyFire: true, crates: true, ranked: false, stage }, players, ['me']);
 }
+const otherMap = (m: MapId) => pick(MAP_IDS.filter((x) => x !== m));
+/** The battlefields take turns; somebody who lost gets another one, never the same battle again. */
+export const stageMap = (n: number) => MAP_IDS[(n - 1) % MAP_IDS.length];
+/** Makes one battle after the other. It is told how the last one ended: a win leads to the next, harder stage, anything else to another battle of the same stage.
+ *  Without `from` it is the saved run, which goes on after a reload; the result screen saves it. */
+export function stageRun(mode: Exclude<GameMode, 'practice'>, first?: MapId, from?: number) {
+  let n = from ?? 0, map: MapId | null = null;
+  return (won?: boolean) => {
+    if (from === undefined) n = usePrefs.getState().stage; else if (won) n++;
+    map = map === null ? first ?? stageMap(n) : won && !first && stageMap(n) !== map ? stageMap(n) : otherMap(map);
+    const s = vsAi(mode, map, n); s.saved = from === undefined; return s;
+  };
+}
+/** Two players: the next battle is somewhere else. */
+export function duels(first: MapId, second: TankTypeId) { let map: MapId | null = null; return () => hotseat((map = map === null ? first : otherMap(map)), second); }
 /** The second player's tank when nothing else was chosen: another one than the first player's. */
 export const otherTank = (): TankTypeId => (usePrefs.getState().tank === 'FALCON' ? 'RANGER' : 'FALCON');
 export function hotseat(map: MapId, second = otherTank()) {

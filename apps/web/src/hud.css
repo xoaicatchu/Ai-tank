@@ -20,9 +20,7 @@
 .hud-tl { left: calc(var(--g) + var(--sl)); top: calc(var(--g) + var(--st)); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .hud-tc { left: 50%; top: calc(var(--g) - 2px + var(--st)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
 .hud-tr { right: calc(var(--g) + var(--sr)); top: calc(var(--g) + var(--st)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.hud-bl { left: calc(var(--g) + var(--sl)); bottom: calc(var(--g) + var(--sb)); display: flex; flex-direction: column; gap: 6px; }
 .hud-bc { left: 50%; bottom: calc(var(--g) + var(--sb)); transform: translateX(-50%); width: min(740px, 100vw - 440px); display: flex; flex-direction: column; gap: 6px; }
-.hud-br { right: calc(var(--g) + var(--sr)); bottom: calc(var(--g) + var(--sb)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .keys, .tools { display: flex; align-items: flex-start; gap: 6px; } .tools { width: 100%; justify-content: flex-end; }
 /* controls step aside while a shell is in the air or the enemy plays */
 .dock { transition: translate .3s cubic-bezier(.3, .9, .3, 1), opacity .2s; } .dock.away { translate: 0 110%; opacity: 0; pointer-events: none; }
@@ -139,6 +137,31 @@
 .fire-mode { --c: 7px; position: relative; padding: 0 12px; font: 700 14px/20px var(--font-stencil); color: #c5d2e6; cursor: pointer; } .fire-mode::after { content: ''; position: absolute; inset: -4px -14px -10px; }
 @media (prefers-reduced-motion: reduce) { .fire.live::before, .life-low .life-tube, .vane .lit, .sup.on { animation: none; } }
 
+/* mouse and keyboard: one console, left to right in the order of a turn */
+.deck { width: max-content; flex-direction: row; align-items: stretch; gap: 0; padding: 7px 6px 8px; border: 1px solid transparent; border-image: var(--steel) 16 fill / 15px / 1.5px; filter: drop-shadow(0 4px 8px #0008); }
+.deck section { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; padding: 0 13px; } .deck section + section { border-left: 1px solid #05080d; box-shadow: inset 1px 0 #ffffff1f; }
+.deck h4 { display: flex; align-items: baseline; gap: 5px; font: 700 16px/20px var(--font-stencil); color: #b4c3d9; white-space: nowrap; } .deck h4 strong { color: #ffd27a; } .deck h4 span { margin-left: auto; color: #fff; }
+.deck kbd, .guide kbd { min-width: 23px; padding: 0 6px; text-align: center; font: 800 16px/22px var(--font-stencil); color: #16202c; text-shadow: none; background: linear-gradient(#fff, #cfdaea); border-radius: 5px; box-shadow: 0 2px 0 #7f90a9, 0 0 0 1.5px #05080d; }
+.deck .shells > .key { display: block; }
+.dk-drive .keys { gap: 5px; } .dk-drive .cap { width: 68px; height: 58px; gap: 4px; } .dk-drive .cap .icon { width: 27px; height: 27px; } .dk-drive .fuel { margin: 0; }
+.dk-aim > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .dk-aim > div > b { min-width: 88px; font-size: 37px; line-height: 40px; color: #fff; } .dk-aim > div > div { display: grid; gap: 5px; } .dk-aim .cap { width: 62px; height: 42px; gap: 5px; } .dk-aim p { min-width: 158px; font-size: 14px; line-height: 18px; color: #7ff0ff; }
+.dk-gun { width: min(500px, 36vw); } .deck .shells { justify-content: space-between; } .deck .shell-btn { height: 54px; flex: 1 1 0; } .deck .shell-btn[data-on='true'] { transform: none; } .deck .shell-btn[data-on='true']::after { display: none; } .deck .shell-btn .pic { width: 48px; height: 48px; } .deck .force { border-image: none; border: 0; padding: 0; } .deck .force-hit { height: 42px; }
+.dk-perks .support { flex: 1; align-items: center; } .deck .sup { width: 84px; height: 104px; padding-top: 24px; justify-content: space-between; } .deck .sup-fly { width: 92px; } .deck .sup .k { left: 50%; top: 5px; translate: -50% 0; min-width: 23px; padding: 0 6px; font: 800 15px/19px var(--font-stencil); color: #16202c; background: linear-gradient(#fff, #cfdaea); border-radius: 5px; box-shadow: 0 0 0 1.5px #05080d; } .deck .sup b { flex: none; min-height: 28px; font-size: 14.5px; line-height: 14px; } .deck .sup-fly b { font-size: 19px; } .deck .sup .pic { width: 44px; height: 44px; margin: 0; }
+.deck .support.many { grid-template-columns: repeat(5, 62px); gap: 4px; } .deck .many .sup { width: 62px; height: 60px; padding-top: 3px; } .deck .many .sup b { font-size: 11px; line-height: 11px; min-height: 0; width: 60px; } .deck .many .sup .pic { width: 34px; height: 34px; } .deck .many .sup .k { left: 3px; top: 3px; translate: 0 0; font-size: 12px; line-height: 14px; min-width: 15px; padding: 0 4px; }
+.dk-fire { align-items: center; } .deck .fire { width: 118px; height: 118px; font-size: 36px; } .deck .fire .key { display: block; bottom: 20px; } .dk-fire p { font-size: 14px; line-height: 18px; color: #ffe2a3; }
+@media (max-width: 1240px) { .deck { zoom: .88; } } @media (max-width: 1100px) { .deck { zoom: .76; } } @media (max-width: 1000px) { .deck { zoom: .68; } } @media (max-width: 1100px), (max-height: 680px) { .guide:not(.full) { zoom: .76; } } @media (min-width: 1700px) and (min-height: 860px) { .deck, .guide { zoom: 1.2; } }
+@media (min-width: 1101px) and (max-height: 680px) { .deck { zoom: .84; } }
+.battle canvas { cursor: crosshair; }
+/* Phaser asks for hard pixels, which turns every edge jagged as soon as the canvas and the screen do not match one to one (Windows at 125 %) */
+.battle canvas { image-rendering: auto !important; }
+
+/* what mouse and keys do */
+.guide { left: 50%; top: 116px; transform: translateX(-50%); width: max-content; max-width: 94vw; padding: 12px 14px 10px; color: #fff; border: 1px solid transparent; border-image: var(--steel) 16 fill / 15px / 1.5px; }
+.guide.full { z-index: 5; top: 50%; translate: 0 -50%; } .guide ol { display: grid; grid-template-columns: repeat(4, 178px); } .guide li { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 0 10px; text-align: center; } .guide li + li { border-left: 1px solid #ffffff24; }
+.guide li span { display: flex; align-items: center; gap: 5px; height: 42px; } .guide li b { font: 800 19px/22px var(--font-stencil); color: #ffd27a; } .guide li small, .guide dd { font: 600 14px/18px var(--font-sans); color: #dbe5f5; }
+.g-mouse { width: 50px; height: 42px; } .g-mouse rect { fill: #e8eef8; stroke: #05080d; stroke-width: 2; } .g-mouse .ln { fill: none; stroke: #05080d; stroke-width: 1.6; } .g-mouse .lit { fill: #ff9a1f; stroke: #05080d; stroke-width: 1.2; }
+.guide dl { margin-top: 12px; padding-top: 9px; border-top: 1px solid #ffffff24; } .guide dl div { display: grid; grid-template-columns: 178px 1fr; gap: 12px; padding: 3px 10px; } .guide dt { font: 700 16px/20px var(--font-stencil); color: #ffd27a; } .guide footer { display: flex; justify-content: center; gap: 8px; margin-top: 10px; } .guide .cap { font-size: 16px; height: 36px; }
+
 /* phones; late, so these sizes win */
 @media (max-height: 520px), (orientation: portrait) and (max-width: 599px) {
   .hud { --g: 7px; --c: 11px; } .hud-tl, .hud-tr { gap: 5px; } .hud-bl, .hud-bc { gap: 4px; } .hud-br { gap: 6px; }
@@ -247,6 +270,9 @@
 .touch .sup-fly { right: calc(34px * var(--s) + var(--sr)); bottom: calc(var(--lift) + 118px * var(--s)); } .touch .sup-fly .k { display: none; }
 .touch .sup:nth-child(n+3) { --d: var(--dot); right: calc(8px + var(--sr) + var(--step) * var(--i, 0)); bottom: calc(var(--lift) + 186px * var(--s) + var(--step) * var(--j, 0)); } .touch .sup:nth-child(n+3) b { display: none; }
 .touch .sup:nth-child(4n) { --i: 1; } .touch .sup:nth-child(4n+5) { --i: 2; } .touch .sup:nth-child(4n+6) { --i: 3; } .touch .sup:nth-child(n+7) { --j: 1; }
+
+/* the two skills of the battle, as big as the fly button and around the same thumb */
+.touch .two .sup.sup.sup:nth-child(2) { right: calc(108px * var(--s) + var(--sr)); bottom: calc(var(--lift) + 81px * var(--s)); } .touch .two .sup.sup.sup:nth-child(3) { --d: calc(56px * var(--s)); right: calc(22px * var(--s) + var(--sr)); bottom: calc(var(--lift) + 184px * var(--s)); } .touch .two .sup.sup.sup:nth-child(3) b { display: block; }
 
 /* the six shells */
 .picker-out { position: fixed !important; inset: 0; z-index: 4; pointer-events: auto; } .touch .picker { z-index: 5; right: var(--edge); bottom: calc(var(--lift) + 118px * var(--s)); padding: 9px; width: min(348px, 100vw - 14px); border: 1px solid transparent; border-image: var(--steel) 16 fill / 14px / 1.5px; animation: pick .14s cubic-bezier(.2, .9, .3, 1); } @keyframes pick { from { opacity: 0; transform: translateY(10px); } }

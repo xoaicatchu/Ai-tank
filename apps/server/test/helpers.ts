@@ -11,7 +11,7 @@ export async function boot() {
 }
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function until<T>(f: () => T | undefined | null | false, ms = 15000): Promise<T> { const t = Date.now(); for (;;) { const v = f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`timed out: ${f}`); await wait(15); } }
-export const loadout = { type: 'RANGER', paint: '#6b8e3d', loadout: ['REPAIR', 'SHIELD', 'WIND_STOP', 'DOUBLE'] };
+export const loadout = { type: 'RANGER', paint: '#6b8e3d', loadout: ['REPAIR', 'SHIELD'] };
 export const settings = { mode: '1v1', map: 'GREEN_VALLEY', turnSeconds: 25, items: true, friendlyFire: true, crates: false };
 
 /** A player as the browser sees it: only HTTP, socket and what arrives there. */

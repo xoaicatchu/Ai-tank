@@ -1,5 +1,13 @@
 # Báo cáo test
 
+## 2026-12-29, chiều (giờ Việt Nam): 2 skill, bàn khó dần, chuột và bàn phím, độ nét tối đa
+- Vitest: 128/128 bài đạt (thêm 7 bài cho 2 skill và bàn).
+- Máy đấu máy, 60 trận mỗi mức với cùng một đối thủ: máy ở bàn 1 thắng 25%, bàn 3 28%, bàn 5 52%, bàn 9 70%, bàn 14 80%, bàn 20 85%, bàn 30 87%.
+- Playwright 14 bài: lượt đầu 10 đạt. 3 bài hỏng vì test còn tìm bố cục cũ, 1 bài (`desk`) cho thấy góc ngắm bị lệch khi chuột đi chậm xuống bảng nút, đã sửa trong game. Chạy lại 4 bài đó đều đạt.
+- Chơi thật bằng chuột trên bản offline: thắng bàn 1, bấm Enter sang bàn 2.
+- Lỗi hình tìm thấy: Phaser đặt `image-rendering: pixelated`, nên cạnh bị răng cưa khi canvas không khớp 1:1 với màn hình (Windows phóng 125%). Đã tắt.
+- Chưa đo tốc độ khung hình trên máy có GPU; màn hình thường giờ vẽ gấp 4 số điểm ảnh.
+
 ## 2026-12-28, 20:20 (giờ Việt Nam): làm lại phần ngắm bắn
 - Vitest 121/121 sau khi đổi khoảng cách xuất phát 1v1 và bán kính trúng xe (25 px); 81/81 bài engine chạy lại sau khi chỉnh máy mức Thường.
 - Playwright 12/12 trên bản build mới (pvp 2, leak 1, screens 6, weapons 3). Lần chạy trước đó hỏng 2 bài pvp vì `dist` của server và web còn là bản cũ: phải build trước khi chạy.

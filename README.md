@@ -40,18 +40,19 @@ Không có `DATABASE_URL` và `REDIS_URL` thì server vẫn chạy đủ tính n
 
 ## Điều khiển
 
+Chơi bằng chuột: di chuột để ngắm, giữ chuột trái để nạp lực, thả ra để bắn. Chuột phải hoặc Esc hủy phát đang nạp. Bấm H trong trận để xem mọi phím.
+
 | Phím | Việc |
 |---|---|
 | A / D | Di chuyển |
 | W / S, mũi tên lên / xuống | Góc bắn 1°, giữ Shift để chỉnh 0.1° |
 | X | Đổi hướng |
 | F | Bay: phát bắn kế tiếp đưa xe tới chỗ rơi |
-| 1–8 | Dùng vật phẩm |
-| G | Kỹ năng xe |
+| 1, 2 | Dùng 2 skill đã chọn |
 | SPACE | Giữ để nạp lực, thả để bắn |
 | Q / E | Chọn đạn |
 | R / C | Xem phát trước / Đưa camera về xe |
-| Kéo chuột / cuộn | Camera / Zoom |
+| Kéo chuột phải / cuộn | Camera / Zoom |
 | ENTER / ESC | Chat / Menu |
 
 Điện thoại: cầm ngang hay cầm dọc đều chơi được, xoay máy giữa trận cũng được. Kéo quanh xe để ngắm, kéo thanh lực hoặc giữ nút BẮN, hai ngón để zoom.

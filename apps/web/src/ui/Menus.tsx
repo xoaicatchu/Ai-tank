@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ITEM_IDS, ITEMS, LOADOUT_SIZE, MAP_IDS, MAPS, MODE_SLOTS, MODES, rankName, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
+import { ITEMS, LOADOUT_SIZE, MAP_IDS, MAPS, MODE_SLOTS, MODES, PERK_IDS, rankName, STAGE_OF, stageLevel, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type GameMode, type MapId, type PerkId, type TankTypeId } from '@tl/shared';
 import type { MatchResult, RoomSettings } from '@tl/protocol';
 import { paintMap } from '../game/art';
-import { hotseat, otherTank, practice, ReplaySession, vsAi, type Session } from '../game/session';
+import { duels, otherTank, practice, ReplaySession, stageMap, stageRun, type Session } from '../game/session';
 import { click } from '../game/sound';
 import { errText, useT, type Key } from '../i18n';
 import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
-import { useApp, usePrefs, type Quality } from '../store';
-import { Btn, Choice, Icon, ItemPic, Page, Paint, Row, ShellPic, TankPic, Toggle, useMap, useScene, WeaponPic, type IconName } from './bits';
+import { useApp, usePrefs } from '../store';
+import { Btn, Choice, Icon, ItemPic, Page, Paint, Row, ShellPic, SkillPic, TankPic, Toggle, useMap, useScene, WeaponPic, type IconName } from './bits';
 import { Backdrop, pic, RankBadge, rankPart } from './Stage';
 
-export type Play = (make: () => Session) => void;
+export type Play = (make: (won?: boolean) => Session) => void;
 const pickMap = (m: MapId | 'RANDOM'): MapId => (m === 'RANDOM' ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)] : m);
 type SoloKind = 'ai' | 'local' | 'practice';
 /** Which way of playing alone the next visit to the solo screen starts with. */
@@ -29,6 +29,20 @@ export function PlayerCard() {
     <Btn className="btn-sq btn-full" aria-label={t('fullscreen')} title={t('fullscreen')} onClick={full}><Icon n="full" /></Btn><Btn className="btn-sq" aria-label={t('settings')} title={t('settings')} onClick={() => go('settings')}><Icon n="gear" /></Btn></div>;
 }
 
+const perk = (id: PerkId, tank: TankTypeId) => (id === 'SKILL' ? { ...TANKS[tank].skill, color: '#b79bff' } : ITEMS[id]);
+const PerkPic = ({ id, tank }: { id: PerkId; tank: TankTypeId }) => (id === 'SKILL' ? <SkillPic id={TANKS[tank].skill.id} /> : <ItemPic id={id} />);
+/** With two chosen already, a third one takes the place of the older of them. */
+const togglePerk = (id: PerkId) => { const { loadout: a, set } = usePrefs.getState(); set({ loadout: a.includes(id) ? a.filter((x) => x !== id) : [...a, id].slice(-LOADOUT_SIZE) }); };
+/** First thing on the home screen: the tank and the two skills of the next battle. */
+function Setup() {
+  const p = usePrefs(), { t, l } = useT(), [told, tell] = useState<PerkId | null>(null), d = TANKS[p.tank], full = p.loadout.length === LOADOUT_SIZE;
+  return <section className="setup">
+    <div className="set-tanks"><h2>{t('pickTank')}<span>{d.name}, {l(d.role)}</span></h2><div role="radiogroup" aria-label={t('pickTank')}>{TANK_IDS.map((id) => <button key={id} type="button" role="radio" aria-checked={id === p.tank} aria-label={TANKS[id].name} onClick={() => { click(); p.set({ tank: id }); }}><TankPic type={id} paint={p.paints[id]} w={64} /><b>{TANKS[id].name}</b></button>)}</div></div>
+    <div className="set-perks"><h2>{t('pickPerks')}<span className={`num ${full ? 'ok' : ''}`}>{p.loadout.length}/{LOADOUT_SIZE}</span></h2><div role="group" aria-label={t('pickPerks')}>{PERK_IDS.map((id) => { const { name, desc, color } = perk(id, p.tank), on = p.loadout.includes(id); return <button key={id} type="button" aria-pressed={on} aria-label={l(name)} title={l(desc)} style={{ '--k': color } as CSSProperties} onClick={() => { click(); togglePerk(id); tell(id); }}><PerkPic id={id} tank={p.tank} /><b>{l(name)}</b></button>; })}</div>
+      <p>{told ? `${l(perk(told, p.tank).name)}: ${l(perk(told, p.tank).desc)}` : t('perksNote')}</p></div>
+  </section>;
+}
+
 export function Home({ play }: { play: Play }) {
   const { go, online } = useApp(), { t, l } = useT(), p = usePrefs();
   const need = (f: () => void) => () => (online ? f() : useApp.getState().say(errText('OFFLINE')));
@@ -36,12 +50,12 @@ export function Home({ play }: { play: Play }) {
   const nav: [IconName, Key & ('garage' | 'arsenal' | 'leaderboard' | 'history'), string][] = [['tank', 'garage', `${TANKS[p.tank].name}, ${l(TANKS[p.tank].role)}`], ['shell', 'arsenal', `${WEAPON_IDS.length} ${t('arsenalSub')}`]];
   if (!OFFLINE_BUILD) nav.push(['cup', 'leaderboard', t('leaderboardSub')], ['clock', 'history', t('historySub')]);
   return <><Backdrop /><div className="screen home">
-    <header><h1 className="logo" aria-label="Tank Legends"><img src={pic('ui-logo')} alt="" draggable={false} /></h1><PlayerCard /></header>
-    <nav className="home-nav">{nav.map(([i, k, sub]) => <button key={k} type="button" aria-label={t(k)} onClick={() => { click(); go(k); }}><Icon n={i} /><span><b>{t(k)}</b><small>{sub}</small></span></button>)}</nav>
+    <header><h1 className="logo" aria-label="Tank Legends"><img src={pic('ui-logo')} alt="" draggable={false} /></h1><nav className="home-nav">{nav.map(([i, k, sub]) => <button key={k} type="button" aria-label={t(k)} onClick={() => { click(); go(k); }}><Icon n={i} /><span><b>{t(k)}</b><small>{sub}</small></span></button>)}</nav><PlayerCard /></header>
+    <Setup />
     {!online && !OFFLINE_BUILD && <p className="home-off" role="status"><i />{t('offline')}</p>}
     <div className="home-foot"><div className="modes">{OFFLINE_BUILD ? <><ModeCard art="solo" name={t('solo')} sub={t('soloSub')} onClick={solo('ai')} /><ModeCard art="local" name={t('local')} sub={t('localSub')} onClick={solo('local')} /><ModeCard art="practice" name={t('practice')} sub={t('practiceSub')} onClick={solo('practice')} /></>
       : <><ModeCard art="ranked" icon="crown" name={t('ranked')} sub={t('rankedSub')} onClick={need(() => void queue.join('1v1', true))} /><ModeCard art="solo" name={t('solo')} sub={t('soloSub')} onClick={solo('ai')} /><ModeCard slim icon="users" art="create" name={t('create')} sub={t('createSub')} onClick={need(() => go('create'))} /><ModeCard slim icon="link" art="join" name={t('join')} sub={t('joinSub')} onClick={need(() => go('join'))} /></>}</div>
-      {OFFLINE_BUILD ? <PlayBtn name={t('playNow')} sub={t('playNowSub')} onClick={() => play(() => vsAi('1v1', pickMap('RANDOM'), 'normal'))} /> : <PlayBtn name={t('quick')} sub={t('quickSub')} onClick={need(() => void queue.join('1v1', false))} />}</div>
+      {OFFLINE_BUILD ? <PlayBtn name={t('playNow')} sub={`${t('stage')} ${p.stage}, ${l(MAPS[stageMap(p.stage)].name)}, ${t('stageLevel')} ${t(stageLevel(p.stage)).toLowerCase()}`} onClick={() => play(stageRun('1v1'))} /> : <PlayBtn name={t('quick')} sub={t('quickSub')} onClick={need(() => void queue.join('1v1', false))} />}</div>
   </div></>;
 }
 /** The one thing to press. */
@@ -69,17 +83,19 @@ export function MapPicker({ value, onChange, disabled }: { value: MapId | 'RANDO
     <button type="button" role="radio" aria-checked={value === 'RANDOM'} aria-label={t('random')} disabled={disabled && value !== 'RANDOM'} className="map map-any" onClick={disabled ? undefined : pick('RANDOM')}><span className="any-pics" aria-hidden>{(['DESERT_WAR', 'FROZEN_MOUNTAIN', 'VOLCANO_ISLAND'] as const).map((m) => <i key={m}><MapPic id={m} tall w={180} /></i>)}</span><Icon n="dice" className="dice" /><span><b>{t('random')}</b><small>{t('randomSub')}</small></span></button></div><p className="dots" aria-hidden>{all.map((m) => <i key={m} className={m === value ? 'on' : ''} />)}</p></div>;
 }
 const modeName = (m: string) => (m === 'ffa' ? 'FFA' : m);
+/** `run`: the saved run of stages, which gets harder without an end; the others start at that difficulty and also climb with every win. */
+type Start = 'run' | 'easy' | 'normal' | 'hard' | 'expert';
 const LEVELS = ['easy', 'normal', 'hard', 'expert'] as const;
 
 /** Picks the tank of one of two players on the same device. */
 const TankRow = ({ name, value, onChange }: { name: string; value: TankTypeId; onChange: (t: TankTypeId) => void }) => { const paints = usePrefs((s) => s.paints), { l } = useT(); return <div className="panel cut opt"><h3>{name}<span>{TANKS[value].name}, {l(TANKS[value].role)}</span></h3><div className="tank-row" role="radiogroup" aria-label={name}>{TANK_IDS.map((id) => <button key={id} type="button" role="radio" aria-checked={id === value} aria-label={TANKS[id].name} onClick={() => { click(); onChange(id); }}><TankPic type={id} paint={paints[id]} w={52} /></button>)}</div></div>; };
 
 export function Solo({ play }: { play: Play }) {
-  const { t } = useT(), [kind] = useState<SoloKind>(() => { const k = soloKind; soloKind = 'ai'; return k; }), [lv, setLv] = useState<BotLevel>('normal'), [mode, setMode] = useState<Exclude<GameMode, 'practice'>>('1v1'), [map, setMap] = useState<MapId | 'RANDOM'>('GREEN_VALLEY'), n = MODE_SLOTS[mode], p = usePrefs(), [second, setSecond] = useState(otherTank);
-  const drill = () => play(() => { const m = pickMap(map); return practice(m, MAPS[m].gravity); }), two = () => play(() => hotseat(pickMap(map), second)), ai = () => play(() => vsAi(mode, pickMap(map), lv));
+  const { t } = useT(), [kind] = useState<SoloKind>(() => { const k = soloKind; soloKind = 'ai'; return k; }), [lv, setLv] = useState<Start>('run'), [mode, setMode] = useState<Exclude<GameMode, 'practice'>>('1v1'), [map, setMap] = useState<MapId | 'RANDOM'>('GREEN_VALLEY'), n = MODE_SLOTS[mode], p = usePrefs(), [second, setSecond] = useState(otherTank);
+  const drill = () => play(() => { const m = pickMap(map); return practice(m, MAPS[m].gravity); }), two = () => play(duels(pickMap(map), second)), ai = () => play(stageRun(mode, map === 'RANDOM' ? undefined : map, lv === 'run' ? undefined : STAGE_OF[lv]));
   return <Page title={t(kind === 'ai' ? 'solo' : kind)} wide map={map} foot={<footer className="page-foot">{kind === 'ai' && <div className="foot-more"><Btn className="btn-ghost" onClick={drill}><Icon n="target" />{t('practice')}</Btn><Btn className="btn-ghost" onClick={two}><Icon n="tank" />{t('local')}</Btn></div>}<PlayBtn small name={t('start')} onClick={kind === 'ai' ? ai : kind === 'local' ? two : drill} /></footer>}>
     <h2 className="sub-title">{t('mapsTitle')}</h2><MapPicker value={map} onChange={setMap} />
-    {kind === 'ai' && <div className="opts"><div className="panel cut opt"><h3>{t('difficulty')}</h3><div className="levels" role="radiogroup" aria-label={t('difficulty')}>{LEVELS.map((k, i) => <button key={k} type="button" role="radio" aria-checked={lv === k} onClick={() => { click(); setLv(k); }}><i>{LEVELS.map((_, j) => <u key={j} className={j <= i ? 'on' : ''} />)}</i>{t(k)}</button>)}</div></div>
+    {kind === 'ai' && <div className="opts"><div className="panel cut opt"><h3>{t('difficulty')}</h3><div className="levels" role="radiogroup" aria-label={t('difficulty')}><button type="button" role="radio" aria-checked={lv === 'run'} onClick={() => { click(); setLv('run'); }}><i className="num">{p.stage}</i>{t('runOn')}</button>{LEVELS.map((k, i) => <button key={k} type="button" role="radio" aria-checked={lv === k} onClick={() => { click(); setLv(k); }}><i>{LEVELS.map((_, j) => <u key={j} className={j <= i ? 'on' : ''} />)}</i>{t(k)}</button>)}</div></div>
       <div className="panel cut opt"><h3>{t('mode')}<span>{mode === 'ffa' ? `${n - 1} ${t('enemies')}` : `${n / 2} ${t('enemies')}${n > 2 ? `, ${n / 2 - 1} ${t('allies')}` : ''}`}</span></h3><Choice value={mode} onChange={setMode} options={MODES.map((m) => [m, modeName(m)])} /></div></div>}
     {kind === 'local' && <div className="opts"><TankRow name={p.name} value={p.tank} onChange={(tank) => p.set({ tank })} /><TankRow name={t('second')} value={second} onChange={setSecond} /></div>}
   </Page>;
@@ -88,7 +104,7 @@ export function Solo({ play }: { play: Play }) {
 export function Arsenal() {
   const { t, l } = useT(), p = usePrefs(), boom = (w: (typeof WEAPONS)[keyof typeof WEAPONS]) => Math.max(0, ...[...w.impact, ...w.impact.flatMap((i) => ('childImpact' in i ? i.childImpact : []))].map((i) => (i.type === 'explode' || i.type === 'storm' ? i.radius : 0)));
   return <Page title={t('arsenal')} wide><h2 className="sub-title">{t('loadout')}<span className="num">{t('loadoutHint')}, {p.loadout.length}/{LOADOUT_SIZE}</span></h2>
-    <div className="kit">{ITEM_IDS.map((i) => { const on = p.loadout.includes(i), at = p.loadout.indexOf(i); return <button key={i} type="button" aria-pressed={on} aria-label={l(ITEMS[i].name)} disabled={!on && p.loadout.length >= LOADOUT_SIZE} className="kit-item cut" style={{ '--k': ITEMS[i].color } as CSSProperties} onClick={() => { click(); p.set({ loadout: on ? p.loadout.filter((x) => x !== i) : [...p.loadout, i] }); }}><span className="well"><ItemPic id={i} /></span><span><b>{l(ITEMS[i].name)}</b><small>{l(ITEMS[i].desc)}</small></span>{on && <em className="num">{at + 1}</em>}</button>; })}</div>
+    <div className="kit">{PERK_IDS.map((i) => { const on = p.loadout.includes(i), { name, desc, color } = perk(i, p.tank); return <button key={i} type="button" aria-pressed={on} aria-label={l(name)} className="kit-item cut" style={{ '--k': color } as CSSProperties} onClick={() => { click(); togglePerk(i); }}><span className="well"><PerkPic id={i} tank={p.tank} /></span><span><b>{l(name)}</b><small>{l(desc)}</small></span>{on && <em className="num">{p.loadout.indexOf(i) + 1}</em>}</button>; })}</div>
     <h2 className="sub-title">{t('allShells')}</h2>
     <ul className="ammo">{WEAPON_IDS.map((id) => { const w = WEAPONS[id]; return <li key={id} className="panel cut" style={{ '--k': w.colors[1] } as CSSProperties}><div className="ammo-pic"><WeaponPic id={id} fallback={<ShellPic id={id} w={92} />} /></div><div className="ammo-text"><b>{l(w.name)}</b><p>{l(w.desc)}</p><p className="ammo-by">{TANK_IDS.filter((k) => TANKS[k].shells.includes(id)).map((k) => <span key={k}>{TANKS[k].name}</span>)}</p></div>
       <dl className="num"><div><dt>{t('damage')}</dt><dd>{w.damage}{w.count ? ` x${w.count}` : w.behavior.type === 'cluster' ? ' x7' : id === 'AIR_STRIKE' ? ' x8' : id === 'METEOR' ? ' x6' : ''}</dd></div><div><dt>{t('radius')}</dt><dd>{boom(w)}</dd></div><div><dt>{t('ammo')}</dt><dd>{w.ammo < 0 ? '∞' : w.ammo}</dd></div></dl></li>; })}</ul></Page>;
@@ -135,7 +151,6 @@ export function SettingsBody() {
   const vol = (k: 'music' | 'sfx' | 'ambient') => <Row label={t(k)}><div className="vol"><input type="range" min={0} max={1} step={0.05} value={p[k]} aria-label={t(k)} style={{ '--v': `${p[k] * 100}%` } as CSSProperties} onChange={(e) => p.set({ [k]: +e.target.value })} /><b className="num">{Math.round(p[k] * 100)}</b></div></Row>;
   const full = () => { const d = document as Document & { webkitExitFullscreen?: () => void }, e = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }; if (document.fullscreenElement) void d.exitFullscreen(); else void (e.requestFullscreen?.() ?? e.webkitRequestFullscreen?.()); };
   return <div className="set"><Row label={t('lang')}><Choice value={p.lang} onChange={(lang) => p.set({ lang })} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} /></Row>{vol('music')}{vol('sfx')}{vol('ambient')}
-    <Row label={t('quality')}><Choice<Quality> value={p.quality} onChange={(quality) => p.set({ quality })} options={(['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => [q, t(q as Key)])} /></Row>
     <div className="set-more"><Toggle on={p.reduceShake} label={t('reduceShake')} onChange={(v) => p.set({ reduceShake: v })} /><Toggle on={p.reduceFlash} label={t('reduceFlash')} onChange={(v) => p.set({ reduceFlash: v })} />{/* iPhones have no full screen for pages */(document.fullscreenEnabled || 'webkitExitFullscreen' in document) && <Btn className="btn-ghost" onClick={full}><Icon n="full" />{t('fullscreen')}</Btn>}</div></div>;
 }
 export function Settings() {

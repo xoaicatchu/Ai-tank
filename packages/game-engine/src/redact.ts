@@ -1,7 +1,7 @@
 import type { GameEvent, MatchSnapshot, TankState } from '@tl/protocol';
 
 const cloaked = (t?: TankState) => !!t?.alive && t.statuses.some((s) => s.kind === 'cloak');
-const secretItems = (t: TankState): TankState => ({ ...t, items: {}, ammo: {} as TankState['ammo'], last: null });
+const secretItems = (t: TankState): TankState => ({ ...t, items: {}, hasSkill: false, ammo: {} as TankState['ammo'], last: null });
 
 /**
  * Removes what a viewer may not know: positions of cloaked enemies and the

@@ -16,7 +16,7 @@ test.describe('offline page', () => {
     for (const tank of TANK_IDS) {
       const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }), errors: string[] = [];
       await ctx.route(`${base}**`, (r) => { const p = new URL(r.request().url()).pathname.slice(1) || 'index.html'; return r.fulfill({ path: `${dir}dist-offline/${p}` }); });
-      await ctx.addInitScript((t) => { if (!localStorage.getItem('tl-prefs')) localStorage.setItem('tl-prefs', JSON.stringify({ state: { quality: 'low', tank: t, stickSeen: true }, version: 3 })); }, tank);
+      await ctx.addInitScript((t) => { localStorage.setItem('tl-dpr', '1'); if (!localStorage.getItem('tl-prefs')) localStorage.setItem('tl-prefs', JSON.stringify({ state: { tank: t, stickSeen: true }, version: 3 })); }, tank);
       const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
       await page.goto(base); await page.getByRole('button', { name: 'Hai người một máy' }).click(); // the player's tank against another one
       await page.getByRole('radiogroup', { name: 'Người chơi 2' }).getByRole('radio', { name: tank, exact: false }).click();

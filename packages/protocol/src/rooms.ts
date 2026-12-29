@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { ITEM_IDS, LOADOUT_SIZE, MAP_IDS, MODES, TANK_IDS, type BotLevel, type GameMode, type ItemId, type MapId, type TankTypeId } from '@tl/shared';
+import { LOADOUT_SIZE, MAP_IDS, MODES, PERK_IDS, TANK_IDS, type BotLevel, type GameMode, type MapId, type PerkId, type TankTypeId } from '@tl/shared';
 
 const mode = z.enum(MODES as [Exclude<GameMode, 'practice'>, ...Exclude<GameMode, 'practice'>[]]);
 export const LoadoutSchema = z.object({
   type: z.enum(TANK_IDS as [TankTypeId, ...TankTypeId[]]),
   paint: z.string().regex(/^#[0-9a-f]{6}$/i),
-  loadout: z.array(z.enum(ITEM_IDS as [ItemId, ...ItemId[]])).max(LOADOUT_SIZE).refine((a) => new Set(a).size === a.length),
+  loadout: z.array(z.enum(PERK_IDS as [PerkId, ...PerkId[]])).max(LOADOUT_SIZE).refine((a) => new Set(a).size === a.length),
 });
 export type Loadout = z.infer<typeof LoadoutSchema>;
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LOADOUT, MAP_IDS, MAX_SHELLS, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type WeaponId } from '@tl/shared';
+import { LOADOUT_SIZE, MAP_IDS, MAX_SHELLS, stageLevel, stageTough, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type PerkId, type WeaponId } from '@tl/shared';
 import type { EventOf, EventType, GameEvent, Intent, MatchConfig, PlayerSetup } from '@tl/protocol';
 import { Match, redactEvent, redactSnapshot, Resolver } from '../src';
 import { flatDamage, radialDamage } from '../src/damage';
 
-const setup = (id: string, team: number, o: Partial<PlayerSetup> = {}): PlayerSetup => ({ id, name: id, team, type: 'RANGER', paint: '#6b8f47', loadout: [...DEFAULT_LOADOUT], ...o });
+const setup = (id: string, team: number, o: Partial<PlayerSetup> = {}): PlayerSetup => ({ id, name: id, team, type: 'RANGER', paint: '#6b8f47', loadout: ['SHIELD', 'SKILL'], ...o });
 const cfg = (o: Partial<MatchConfig> = {}): MatchConfig => ({ mode: '1v1', map: 'GREEN_VALLEY', seed: 42, turnSeconds: 25, items: true, friendlyFire: true, crates: false, ranked: false, ...o });
 
 function game(players = [setup('a', 0), setup('b', 1)], c: Partial<MatchConfig> = {}) {
@@ -233,11 +233,12 @@ describe('status effects and zones', () => {
 
 describe('items', () => {
   it('one per turn, consumed, validated', () => {
-    const g = game(), id = g.m.current!.id, t = g.m.tank(id)!;
+    const kit = { loadout: ['SHIELD', 'TELEPORT'] as PerkId[] }, g = game([setup('a', 0, kit), setup('b', 1, kit)]), id = g.m.current!.id, t = g.m.tank(id)!;
+    expect(g.act(id, { type: 'SKILL' })).toEqual({ ok: false, error: 'NO_SKILL' });
     expect(g.act(id, { type: 'ITEM', itemId: 'NUKE' })).toEqual({ ok: false, error: 'NO_ITEM' });
     expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: true });
     expect(t.shield).toBe(300);
-    expect(g.act(id, { type: 'ITEM', itemId: 'VISION' })).toEqual({ ok: false, error: 'ITEM_USED' });
+    expect(g.act(id, { type: 'ITEM', itemId: 'TELEPORT', x: 1100 })).toEqual({ ok: false, error: 'ITEM_USED' });
     g.act(id, { type: 'SKIP' }); g.until(id);
     expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: false, error: 'NO_ITEM' });
     expect(g.act(id, { type: 'ITEM', itemId: 'TELEPORT', x: 1100 })).toEqual({ ok: true });
@@ -366,4 +367,28 @@ describe('fly', () => {
       if (t.alive) expect(g.m.terrain.solid(t.x, t.y - 20), `${map} ${angle} ${power}`).toBe(false);
     }
   });
+});
+
+describe('stages', () => {
+  /** share of duels the stage bot wins against the same opponent, on every map and with every tank */
+  const wins = (stage: number, tough = 1) => {
+    let won = 0, n = 0;
+    for (let i = 0; i < 36; i++) {
+      const type = TANK_IDS[i % 6], g = game([setup('a', 0, { bot: 'normal', stage: 5, type }), setup('b', 1, { bot: stageLevel(stage), stage, tough, type })], { map: MAP_IDS[(i + Math.floor(i / 6)) % 6], seed: 900 + i, crates: true });
+      for (let k = 0; k < 4000 && !g.m.result; k++) g.wait(500);
+      n++; won += g.m.result?.winner === 1 ? 1 : 0;
+    }
+    return won / n;
+  };
+  it('get harder: a later stage wins more duels against the same opponent', () => {
+    // measured over 60 duels each: stage 1 25 %, 3 28 %, 5 52 %, 9 70 %, 14 80 %, 20 85 %, 30 87 %
+    const [a, b, c] = [1, 9, 20].map((n) => wins(n, stageTough(n)));
+    expect(b).toBeGreaterThan(a + 0.15); expect(c).toBeGreaterThan(a + 0.3);
+  }, 60000);
+  it('give the enemy more health every time, and nobody else', () => {
+    const g = game([setup('a', 0), setup('b', 1, { bot: 'hard', stage: 11, tough: stageTough(11) })]);
+    expect(g.m.tank('a')!.maxHp).toBe(TANKS.RANGER.hp); expect(g.m.tank('b')!.hp).toBe(TANKS.RANGER.hp * 1.3);
+    for (let s = 2; s < 40; s++) expect(stageTough(s)).toBeGreaterThan(stageTough(s - 1));
+  });
+  it('two skills are the most anybody can bring', () => { expect(LOADOUT_SIZE).toBe(2); });
 });

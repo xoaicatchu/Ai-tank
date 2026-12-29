@@ -1,4 +1,5 @@
 import type { LText } from './constants';
+import type { TankTypeId } from './tanks';
 export type ItemId = 'REPAIR' | 'SHIELD' | 'TELEPORT' | 'DOUBLE' | 'WIND_STOP' | 'VISION' | 'FUEL' | 'AMMO';
 export interface ItemDefinition { id: ItemId; name: LText; desc: LText; color: string }
 
@@ -13,5 +14,14 @@ export const ITEMS: Record<ItemId, ItemDefinition> = {
   AMMO: { id: 'AMMO', color: '#fb923c', name: { vi: 'Hộp đạn', en: 'Ammo box' }, desc: { vi: 'Bổ sung 1 viên cho 3 loại đạn đã dùng.', en: 'Refills one round for three used weapons.' } },
 };
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
-export const LOADOUT_SIZE = 4;
-export const DEFAULT_LOADOUT: ItemId[] = ['REPAIR', 'SHIELD', 'TELEPORT', 'VISION'];
+/** What a player may bring: a support item, or the tank's own skill. Fly, driving and shells are always there and do not count. */
+export type PerkId = ItemId | 'SKILL';
+export const PERK_IDS: PerkId[] = ['SKILL', ...ITEM_IDS];
+export const LOADOUT_SIZE = 2;
+export const DEFAULT_LOADOUT: PerkId[] = ['REPAIR', 'SHIELD'];
+/** Bots bring two as well: tanks whose skill a bot can use well take it, the others a shield. */
+export const botPerks = (type: TankTypeId): PerkId[] => ['REPAIR', (['TITAN', 'PHANTOM', 'INFERNO'] as TankTypeId[]).includes(type) ? 'SKILL' : 'SHIELD'];
+/** Stage run: which level's name a stage goes by, and how much more health its enemies have. It rises with every stage up to number 51. */
+export const stageLevel = (n: number) => (n < 4 ? 'easy' : n < 9 ? 'normal' : n < 16 ? 'hard' : 'expert') as 'easy' | 'normal' | 'hard' | 'expert';
+export const stageTough = (n: number) => Math.min(2.5, 1 + 0.03 * (n - 1));
+export const STAGE_OF = { easy: 1, normal: 5, hard: 11, expert: 20 } as const;

@@ -1,4 +1,4 @@
-import type { BotLevel, GameMode, ItemId, MapId, StatusKind, TankTypeId, WeaponId, ZoneKind } from '@tl/shared';
+import type { BotLevel, GameMode, ItemId, MapId, PerkId, StatusKind, TankTypeId, WeaponId, ZoneKind } from '@tl/shared';
 import type { CarveOp } from '@tl/physics';
 
 export interface TankStats {
@@ -12,6 +12,8 @@ export interface TankState {
   angle: number; dir: 1 | -1; weapon: WeaponId;
   ammo: Record<WeaponId, number>;
   items: Partial<Record<ItemId, number>>;
+  /** the tank's own skill was brought along */
+  hasSkill: boolean;
   skillCd: number;
   flyCd: number;
   statuses: { kind: StatusKind; turns: number }[];
@@ -32,10 +34,14 @@ export interface MatchConfig {
   mode: GameMode; map: MapId; seed: number; turnSeconds: number;
   items: boolean; friendlyFire: boolean; crates: boolean; ranked: boolean;
   practice?: { gravity: number; wind: number };
+  /** number of the stage in a run against bots */
+  stage?: number;
 }
 export interface PlayerSetup {
   id: string; name: string; team: number; type: TankTypeId; paint: string;
-  loadout: ItemId[]; bot?: BotLevel | null; elo?: number;
+  loadout: PerkId[]; bot?: BotLevel | null; elo?: number;
+  /** bots of a stage run: how good they are, and how much tougher than the same tank of a player */
+  stage?: number; tough?: number;
 }
 export type Phase = 'aiming' | 'resolving' | 'ended';
 export interface MatchSnapshot {
