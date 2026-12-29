@@ -40,7 +40,7 @@ $P art/relief.py $R/ground     # đất, đá, băng, gạch cầu có gồ gh�
 $P art/ground.py $R/ground walls house,span
 $P art/ground.py $R/ground caps GREEN_VALLEY,DESERT_WAR,FROZEN_MOUNTAIN,VOLCANO_ISLAND,DESTROYED_CITY,MOON_BASE
 $P art/pack_07.py $R/ground $D
-# tranh menu: BACK chứa wide.webp và tall.webp, là key-home*.webp của commit 102178b; cần thêm opencv-python-headless
+# tranh menu không có xe chính (trang tự vẽ xe đang chọn lên trên): BACK chứa wide.webp và tall.webp, là key-home*.webp của commit 102178b; cần thêm opencv-python-headless
 $P art/keyart.py $BACK $R/ground $D
 
 # cây, đồ vật, chất lỏng, mây

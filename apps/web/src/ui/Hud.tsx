@@ -222,7 +222,7 @@ export function Hud() {
   return <div className={`hud ${touch ? 'touch' : ''} ${watch ? '' : dock.endsWith('away') ? 'idle' : ''}`}>
     <div className="hud-tl"><Side t={left} turn={h.current === left.id} /><Mates list={mates} current={h.current} /><div className="under">{form !== 'low' && <MiniMap />}{(tall || touch) && !watch && home}
       {h.config?.mode === 'practice' && <Practice />}
-      {h.kind !== 'local' && h.config?.mode !== 'practice' && <Chat />}</div></div>
+      {h.kind === 'online' && <Chat />}</div></div>
     <TopCenter />
     <div className="hud-tr">
       {rival && <Side t={rival} right turn={h.current === rival.id} />}

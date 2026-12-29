@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ITEM_IDS, ITEMS, LOADOUT_SIZE, MAP_IDS, MAPS, MODE_SLOTS, MODES, rankName, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type BotLevel, type GameMode, type MapId } from '@tl/shared';
+import { ITEM_IDS, ITEMS, LOADOUT_SIZE, MAP_IDS, MAPS, MODE_SLOTS, MODES, rankName, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { MatchResult, RoomSettings } from '@tl/protocol';
 import { paintMap } from '../game/art';
-import { hotseat, practice, ReplaySession, vsAi, type Session } from '../game/session';
+import { hotseat, otherTank, practice, ReplaySession, vsAi, type Session } from '../game/session';
 import { click } from '../game/sound';
 import { errText, useT, type Key } from '../i18n';
 import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
@@ -71,13 +71,17 @@ export function MapPicker({ value, onChange, disabled }: { value: MapId | 'RANDO
 const modeName = (m: string) => (m === 'ffa' ? 'FFA' : m);
 const LEVELS = ['easy', 'normal', 'hard', 'expert'] as const;
 
+/** Picks the tank of one of two players on the same device. */
+const TankRow = ({ name, value, onChange }: { name: string; value: TankTypeId; onChange: (t: TankTypeId) => void }) => { const paints = usePrefs((s) => s.paints), { l } = useT(); return <div className="panel cut opt"><h3>{name}<span>{TANKS[value].name}, {l(TANKS[value].role)}</span></h3><div className="tank-row" role="radiogroup" aria-label={name}>{TANK_IDS.map((id) => <button key={id} type="button" role="radio" aria-checked={id === value} aria-label={TANKS[id].name} onClick={() => { click(); onChange(id); }}><TankPic type={id} paint={paints[id]} w={52} /></button>)}</div></div>; };
+
 export function Solo({ play }: { play: Play }) {
-  const { t } = useT(), [kind] = useState<SoloKind>(() => { const k = soloKind; soloKind = 'ai'; return k; }), [lv, setLv] = useState<BotLevel>('normal'), [mode, setMode] = useState<Exclude<GameMode, 'practice'>>('1v1'), [map, setMap] = useState<MapId | 'RANDOM'>('GREEN_VALLEY'), n = MODE_SLOTS[mode];
-  const drill = () => play(() => { const m = pickMap(map); return practice(m, MAPS[m].gravity); }), two = () => play(() => hotseat(pickMap(map))), ai = () => play(() => vsAi(mode, pickMap(map), lv));
+  const { t } = useT(), [kind] = useState<SoloKind>(() => { const k = soloKind; soloKind = 'ai'; return k; }), [lv, setLv] = useState<BotLevel>('normal'), [mode, setMode] = useState<Exclude<GameMode, 'practice'>>('1v1'), [map, setMap] = useState<MapId | 'RANDOM'>('GREEN_VALLEY'), n = MODE_SLOTS[mode], p = usePrefs(), [second, setSecond] = useState(otherTank);
+  const drill = () => play(() => { const m = pickMap(map); return practice(m, MAPS[m].gravity); }), two = () => play(() => hotseat(pickMap(map), second)), ai = () => play(() => vsAi(mode, pickMap(map), lv));
   return <Page title={t(kind === 'ai' ? 'solo' : kind)} wide map={map} foot={<footer className="page-foot">{kind === 'ai' && <div className="foot-more"><Btn className="btn-ghost" onClick={drill}><Icon n="target" />{t('practice')}</Btn><Btn className="btn-ghost" onClick={two}><Icon n="tank" />{t('local')}</Btn></div>}<PlayBtn small name={t('start')} onClick={kind === 'ai' ? ai : kind === 'local' ? two : drill} /></footer>}>
     <h2 className="sub-title">{t('mapsTitle')}</h2><MapPicker value={map} onChange={setMap} />
     {kind === 'ai' && <div className="opts"><div className="panel cut opt"><h3>{t('difficulty')}</h3><div className="levels" role="radiogroup" aria-label={t('difficulty')}>{LEVELS.map((k, i) => <button key={k} type="button" role="radio" aria-checked={lv === k} onClick={() => { click(); setLv(k); }}><i>{LEVELS.map((_, j) => <u key={j} className={j <= i ? 'on' : ''} />)}</i>{t(k)}</button>)}</div></div>
       <div className="panel cut opt"><h3>{t('mode')}<span>{mode === 'ffa' ? `${n - 1} ${t('enemies')}` : `${n / 2} ${t('enemies')}${n > 2 ? `, ${n / 2 - 1} ${t('allies')}` : ''}`}</span></h3><Choice value={mode} onChange={setMode} options={MODES.map((m) => [m, modeName(m)])} /></div></div>}
+    {kind === 'local' && <div className="opts"><TankRow name={p.name} value={p.tank} onChange={(tank) => p.set({ tank })} /><TankRow name={t('second')} value={second} onChange={setSecond} /></div>}
   </Page>;
 }
 

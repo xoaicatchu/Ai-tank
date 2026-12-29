@@ -32,7 +32,7 @@
 .cap, .read, .force, .fuel, .minimap, .lab, .whose, .vane, .sup, .shell-btn, .force-num, .tip-in, .fire-mode, .ping { position: relative; border: 1px solid transparent; border-image: var(--f, var(--steel)) 16 fill / var(--c) / 1.5px; }
 .cap { --f: var(--key); display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 46px; height: 40px; padding: 0 0 2px; font-size: 18px; font-weight: 700; color: #f3f7ff; cursor: pointer; text-shadow: 0 -1px 0 #000a; transition: transform .06s, filter .12s; }
 .cap .icon { width: 22px; height: 22px; filter: drop-shadow(0 -1px 0 #000a); }
-.cap:hover, .shell-btn:hover, .sup:hover { filter: brightness(1.22); } .cap:active, .cap[data-down='true'] { transform: translateY(2px); filter: brightness(.82); }
+@media (hover: hover) { .cap:hover, .shell-btn:hover, .sup:hover { filter: brightness(1.22); } } .cap:active, .cap[data-down='true'] { transform: translateY(2px); filter: brightness(.82); }
 .cap:disabled { filter: brightness(.6) saturate(.5); cursor: default; } .cap.lit { --f: var(--gold); color: #ffe2a3; } .cap.wide { padding: 0 16px 2px; }
 .pad { width: 76px; height: 62px; } .pad-r { --f: var(--key-r); } .pad .icon { width: 36px; height: 36px; }
 .key { display: none; position: absolute; right: 5px; bottom: 6px; min-width: 17px; padding: 0 4px; text-align: center; font: 700 12px/15px var(--font-stencil); color: #ffd98a; text-shadow: none; background: #070b11; border-radius: 3px; box-shadow: 0 0 0 1px #ffd98a59; }

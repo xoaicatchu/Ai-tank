@@ -83,6 +83,12 @@ vitest 121/121, Playwright 12/12 trên bản vừa build. Xem bằng mắt 6 b�
 
 vitest 121/121, Playwright 12/12 trên bản vừa build; sau đó chỉ xuất lại bản offline từ cùng mã nguồn. Test bom nguyên tử được sửa: hai xe đứng gần hơn nên phát bắn mẫu trúng thẳng và kết thúc trận, test giờ cho mục tiêu nhiều máu hơn. Xem bằng mắt 6 bản đồ ở 393x852, độ nét 3, và hai trận với máy (dọc, ngang). Chưa thử trên iPhone thật.
 
+## Rà soát sau lỗi chọn xe THUNDER (2026-12-29)
+
+- Nguyên nhân: Vite chỉ ghi một bản cho các file giống hệt nhau, nên 4 hình xích của THUNDER (trùng RANGER) không vào `pack-tank.json`. Giờ gói hình lấy tên từ `src/art`. Playwright trước đây chỉ chạy bản có server nên không thấy; đã thêm `e2e/tanks.spec.ts` chạy trên bản offline với cả 6 xe.
+- vitest 121/121. Playwright: chạy cả bộ 13 test được 12, `leak` hỏng vì còn giả định màn hình chính không có canvas; sửa giả định rồi chạy lại `leak` và `tanks` đều đạt. Các test khác không chạy lại sau lần sửa CSS nút vàng cuối cùng.
+- Bằng tay trên bản offline: 6 xe bắn đủ 6 loại đạn, phép và bay; 8 vật phẩm; 4v4; hai người một máy tới kết quả và xem lại.
+
 ## Chưa kiểm chứng
 
 - Chưa chơi trên điện thoại thật, Safari iOS hay máy có GPU. Màn hình điện thoại chỉ là giả lập kích thước trong Chromium.

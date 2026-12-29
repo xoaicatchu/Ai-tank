@@ -1,4 +1,4 @@
-"""Start screen picture: the detailed hero tank on lit ground, in front of the painted battle, which is out of focus like the back of a photo.
+"""Start screen picture: lit ground with room for the player's tank, which the page draws on top, in front of the painted battle, which is out of focus like the back of a photo.
 Usage: python keyart.py BACK_DIR GROUND_DIR DEST   BACK_DIR holds the painted battles wide.webp and tall.webp (key-home*.webp of commit 102178b), GROUND_DIR the tiles of relief.py.
 Needs opencv, numpy and Pillow, and hero-*-a/b.webp in DEST."""
 import sys
@@ -26,10 +26,8 @@ def make(src, dest, horizon, old, tank, others, focus):
     far_k = np.exp(-d * 9)[..., None]; lum = g.mean(-1, keepdims=True); g = (g * 1.5 + (lum - cv2.GaussianBlur(lum, (0, 0), 24)[..., None]) * .9) * np.array((1.05, .80, .60), 'f4') * (1 - .45 * np.clip(d * 1.7, 0, 1))[..., None]; g = g * (1 - far_k * .75) + np.array((.60, .28, .12), 'f4') * far_k * .75
     edge = horizon + 7 * np.sin(xx / W * 17) + 5 * np.sin(xx / W * 41 + 1); k = np.clip((yy - edge) / 5, 0, 1)[..., None]; c = c * (1 - k) + np.clip(g, 0, 1.5) * k
     for name, paint, w, x, yb, dim in others: h = hero(name, paint, w); h = cv2.GaussianBlur(h, (0, 0), focus * .28); over(c, h, x, yb - h.shape[0], dim)
-    name, paint, w, x, yb = tank; h = hero(name, paint, w); hh, hw = h.shape[:2]; a = h[..., 3]
-    # warm light of the sunset on edges that face right and up, taken from the slope of the outline and of the picture itself
-    b = cv2.GaussianBlur(a, (0, 0), w / 300); rim = np.clip(cv2.Sobel(b, cv2.CV_32F, 1, 0, ksize=5) * -.10 + cv2.Sobel(b, cv2.CV_32F, 0, 1, ksize=5) * .05, 0, 1) * np.clip(a - .97, 0, .03) / .03; h[..., :3] *= np.array((1.22, 1.06, .90), 'f4'); h[..., :3] += rim[..., None] * np.array((1.0, .48, .14), 'f4') * .9
-    sh = np.zeros((hh + hw // 6, hw), 'f4'); cv2.ellipse(sh, (int(hw * .50), int(hh * .84)), (int(hw * .46), int(hh * .13)), 5, 0, 360, 1., -1); sh = cv2.GaussianBlur(sh, (0, 0), w / 28); s4 = np.dstack([sh * 0] * 3 + [sh * .8]); over(c, s4, x, yb - hh); over(c, h, x, yb - hh)
+    name, paint, w, x, yb = tank; h = hero(name, paint, w); hh, hw = h.shape[:2]
+    sh = np.zeros((hh + hw // 6, hw), 'f4'); cv2.ellipse(sh, (int(hw * .50), int(hh * .84)), (int(hw * .46), int(hh * .13)), 5, 0, 360, 1., -1); sh = cv2.GaussianBlur(sh, (0, 0), w / 28); s4 = np.dstack([sh * 0] * 3 + [sh * .8]); over(c, s4, x, yb - hh)  # only its shadow: the page draws the player's own tank here (HOME in Stage.tsx)
     r = np.random.default_rng(3)  # sparks in the air, some near the lens
     sp = np.zeros((H, W), 'f4')
     for i in range(W * H // 14000):

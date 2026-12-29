@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { BOT_NAMES, MODE_SLOTS, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId } from '@tl/shared';
+import { BOT_NAMES, MODE_SLOTS, PAINTS, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -47,7 +47,8 @@ export class LocalSession implements Session {
   }
   now() { return this.clock; }
   update(dt: number) { this.clock += Math.min(dt, 250); this.match.tick(this.clock); }
-  snapshot() { return this.first; }
+  /** A copy: the battle screen keeps changing what it gets, and the replay needs the untouched start. */
+  snapshot() { return structuredClone(this.first); }
   drain() { const q = this.queue; this.queue = []; return structuredClone(q); }
   takeResync() { return null; }
   async send(i: IntentInput, turnId: number) { return this.match.handle(this.match.current?.id ?? '', { ...i, turnId, actionId: actionId() } as Intent, this.clock); }
@@ -96,9 +97,12 @@ export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, level: Bot
   const players = [me('me', 0), ...Array.from({ length: n - 1 }, (_, i) => botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, level))];
   return new LocalSession({ mode, map, seed: seed(), turnSeconds, items: true, friendlyFire: true, crates: true, ranked: false }, players, ['me']);
 }
-export function hotseat(map: MapId) {
-  const p2: PlayerSetup = { ...me('p2', 1), name: usePrefs.getState().lang === 'vi' ? 'Người chơi 2' : 'Player 2', type: usePrefs.getState().tank === 'FALCON' ? 'RANGER' : 'FALCON' };
-  p2.paint = TANKS[p2.type].color;
+/** The second player's tank when nothing else was chosen: another one than the first player's. */
+export const otherTank = (): TankTypeId => (usePrefs.getState().tank === 'FALCON' ? 'RANGER' : 'FALCON');
+export function hotseat(map: MapId, second = otherTank()) {
+  const p2: PlayerSetup = { ...me('p2', 1), name: usePrefs.getState().lang === 'vi' ? 'Người chơi 2' : 'Player 2', type: second };
+  // the same tank twice gets two paints, or nobody could tell them apart
+  const mine = usePrefs.getState(), own = TANKS[second].color; p2.paint = second === mine.tank && own === mine.paints[second] ? PAINTS.find((c) => c !== own && c === (second === 'INFERNO' ? TANKS.THUNDER : TANKS.INFERNO).color) ?? PAINTS.find((c) => c !== own)! : own;
   return new LocalSession({ mode: '1v1', map, seed: seed(), turnSeconds: 40, items: true, friendlyFire: true, crates: true, ranked: false }, [me('me', 0), p2], ['me', 'p2']);
 }
 export function practice(map: MapId, gravity: number) {
