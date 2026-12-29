@@ -1,0 +1,43 @@
+/* 232 x 150: the line of words 24, a gap of 6, three tiles 72 x 120 */
+.dk-perks-line { height: 24px; display: flex; align-items: center; white-space: nowrap; }
+.dk-perks-line span { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px 1px 8px; font: 700 15px/1 var(--font-stencil); color: var(--dk-text); background: #0b1018e0; border-radius: 6px; animation: dk-perks-in .12s ease-out; }
+.dk-perks-line .why::before { content: ''; width: 4px; height: 12px; border-radius: 2px; background: var(--dk-gold); }
+@keyframes dk-perks-in { from { opacity: 0; transform: translateY(4px); } }
+.dk-perks-row { margin-top: 6px; display: grid; grid-template-columns: repeat(3, 72px); grid-auto-rows: 120px; gap: 8px; }
+
+.dk-sup { --f: var(--dk-tile); position: relative; padding: 0; font-family: var(--font-stencil); color: var(--dk-text); cursor: pointer; border: 1px solid transparent; border-image: var(--f) 16 fill / var(--dk-corner) / 1.5px; transition: transform .06s; }
+.dk-sup > * { position: absolute; pointer-events: none; }
+.dk-sup .dk-kbd { left: 8px; top: 8px; }
+.dk-perks-n { right: 8px; top: 8px; font: 800 16px/18px var(--font-stencil); }
+.dk-perks-art { left: 0; right: 0; top: 33px; height: 46px; display: grid; place-items: center; }
+.dk-perks-art .ico { grid-area: 1 / 1; width: 46px; height: 46px; object-fit: contain; fill: currentColor; }
+.dk-sup b { left: 4px; right: 4px; top: 84px; height: 30px; display: grid; place-content: center; text-align: center; font-size: 15px; line-height: 15px; font-weight: 700; text-wrap: balance; }
+.dk-sup:focus-visible { outline: 2px solid var(--dk-gold); outline-offset: 2px; }
+@media (hover: hover) { .dk-sup[aria-disabled='false']:hover { --f: var(--dk-tile-hot); } }
+.dk-sup[aria-disabled='false']:active { transform: translateY(2px); }
+/* the glider's picture has more air around it than the others */
+.dk-sup-fly { --f: var(--dk-tile-blue); } .dk-sup-fly .ico { scale: 1.2; } .dk-sup-fly b { font-size: 18px; font-weight: 800; }
+@media (hover: hover) { .dk-sup-fly[aria-disabled='false']:hover { --f: var(--dk-tile-blue); } .dk-sup-fly[aria-disabled='false']:hover::before { content: ''; position: absolute; inset: 4px; border-radius: 8px 4px; background: #fff; opacity: .1; } }
+
+/* armed: gold frame, and a light that comes and goes by opacity alone */
+.dk-sup.on, .dk-sup.on:hover { --f: var(--dk-tile-on) !important; } .dk-sup.on b { color: var(--dk-gold); }
+/* ::before, so it lies under the picture and the key */
+.dk-sup.on::before { content: ''; position: absolute; inset: 4px; border-radius: 8px 4px; background: var(--dk-gold) !important; opacity: 0; animation: dk-perks-on .8s ease-in-out infinite alternate; } @keyframes dk-perks-on { to { opacity: .2; } }
+
+/* cannot be used: dark tile, faint picture, and on it a figure, a lock or a word */
+.dk-sup[aria-disabled='true'] { --f: var(--dk-tile-off); cursor: default; }
+.dk-sup[aria-disabled='true'] .dk-perks-art { opacity: .35; } .dk-sup[aria-disabled='true'] b { color: #93a3bb; } .dk-sup[aria-disabled='true'] .dk-perks-n { color: #93a3bb; } .dk-sup[aria-disabled='true'] .dk-kbd { opacity: .55; }
+.dk-sup[data-state='spent'] .ico, .dk-sup[data-state='jam'] .ico { filter: grayscale(1); }
+.dk-perks-cd { left: 0; right: 0; top: 33px; text-align: center; font: 800 38px/46px var(--font-stencil); color: #fff; -webkit-text-stroke: 5px var(--dk-ink); paint-order: stroke fill; }
+.dk-perks-band { left: 3px; right: 3px; top: 63px; height: 18px; text-align: center; font: 700 14px/17px var(--font-stencil); color: var(--dk-text); background: var(--dk-ink); }
+/* the picture makes room for the word instead of being cut by it */
+:is([data-state='spent'], [data-state='used'], [data-state='full'], [data-state='jam']) > .dk-perks-art { top: 28px; height: 34px; } :is([data-state='spent'], [data-state='used'], [data-state='full'], [data-state='jam']) > .dk-perks-art .ico { width: 32px; height: 32px; }
+.dk-perks-lock { left: 50%; top: 33px; width: 24px; height: 24px; margin-left: -12px; fill: var(--dk-gold); stroke: var(--dk-ink); stroke-width: 3; paint-order: stroke; }
+
+/* practice carries everything: 4 x 2, the names are in the hints */
+.dk-perks-row.many { grid-template-columns: repeat(4, 52px); grid-auto-rows: 56px; }
+.many .dk-sup b { display: none; } .many .dk-perks-art { left: 9px; right: 1px; top: 16px; height: 34px; } .many .dk-perks-art .ico { width: 34px; height: 34px; }
+.many .dk-sup .dk-kbd { left: 5px; top: 5px; min-width: 16px; height: 16px; padding: 0 4px; line-height: 16px; z-index: 1; }
+.many .dk-perks-cd { top: 13px; font-size: 30px; line-height: 38px; } .many .dk-perks-band { top: 32px; height: 17px; font-size: 13px; line-height: 16px; } .many .dk-perks-lock { left: 25px; top: 8px; width: 20px; height: 20px; margin: 0; }
+.many :is([data-state='spent'], [data-state='full'], [data-state='jam']) > .dk-perks-art { left: 20px; right: 2px; top: 5px; height: 26px; } .many :is([data-state='spent'], [data-state='full'], [data-state='jam']) > .dk-perks-art .ico { width: 24px; height: 24px; }
+@media (prefers-reduced-motion: reduce) { .dk-sup.on::before, .dk-perks-line span { animation: none; } .dk-sup.on::before { opacity: .1; } }

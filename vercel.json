@@ -3,5 +3,8 @@
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile --filter @tl/web...",
   "buildCommand": "node scripts/offline.mjs",
-  "outputDirectory": "apps/web/dist-offline"
+  "outputDirectory": "apps/web/dist-offline",
+  "git": {
+    "deploymentEnabled": false
+  }
 }

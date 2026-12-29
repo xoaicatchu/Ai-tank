@@ -1,0 +1,13 @@
+/* The frame: five groups on one line without a plate behind them, mirrored around the middle of the screen. Sizes are those of 1366 x 768; --dk-k (set by Deck.tsx) makes the whole larger or smaller.
+   What is inside a part belongs to its own file. */
+.hud-bc.deck { display: block; width: 1314px; height: 150px; bottom: 10px; gap: 0; zoom: var(--dk-k, 1); }
+.deck > section { position: absolute; }
+.dk-perks { left: 0; top: 0; width: 232px; height: 150px; }
+/* the half ring has its centre at 100, 98 of this box; the drive keys lie on its open side */
+.dk-angle { left: 248px; top: 0; width: 200px; height: 106px; } .dk-drive { left: 248px; top: 106px; width: 200px; height: 44px; }
+.dk-force { left: 464px; top: 50px; width: 386px; height: 100px; }
+.dk-fire { left: 891px; top: 0; width: 150px; height: 150px; }
+.dk-shells { left: 1082px; top: 0; width: 232px; height: 150px; }
+.dk-note { position: absolute; left: 464px; top: 8px; width: 386px; height: 28px; }
+/* one still shade under the console, so that light ground does not swallow the figures */
+.dk-floor { left: 0; right: 0; bottom: 0; height: calc(170px * var(--dk-k, 1)); background: linear-gradient(180deg, transparent, #0b1018b8 78%); pointer-events: none; }

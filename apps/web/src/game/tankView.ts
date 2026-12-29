@@ -10,7 +10,7 @@ import { buildTank, TANK_FRAMES, TANK_SCALE } from './textures';
 const FONT = '"Saira Condensed", "Be Vietnam Pro", sans-serif';
 
 /** The models are drawn a little larger than their hit box so they read well, and larger again on an upright phone. */
-const GROW = 1.16; export const GROW_TALL = 1.9;
+export const GROW = 1.16; export const GROW_TALL = 1.9;
 /** Barrel length in the picture, in world pixels before growing, so the flash sits on the muzzle that is drawn. */
 const BARREL: Record<TankState['type'], number> = { RANGER: 43, TITAN: 38, FALCON: 49, PHANTOM: 42, THUNDER: 43, INFERNO: 40 };
 
@@ -58,7 +58,9 @@ export class TankView {
   get cx() { return this.x; }
   get cy() { return this.y - 16; }
   muzzle() { const g = this.grow, L = BARREL[this.s.type] * g, a = rad(this.angle), px = this.x + Math.sin(this.tilt) * 24 * g, py = this.y - Math.cos(this.tilt) * 24 * g; return { px, py, x: px + this.dir * Math.cos(a) * L, y: py - Math.sin(a) * L, rot: this.dir > 0 ? -a : Math.PI + a }; }
-  jump(x: number, y: number, tilt: number) { this.x = this.tx = this.lastX = x; this.y = this.ty = this.lastY = y; this.tilt = this.tt = tilt; }
+  /** On a computer the sprite follows its place like something heavy: it gathers speed, and rolls out instead of stopping dead. Only the picture; the simulation knows nothing of it. */
+  glide = false; private vx = 0; private vy = 0; private vt = 0;
+  jump(x: number, y: number, tilt: number) { this.vx = this.vy = this.vt = 0; this.x = this.tx = this.lastX = x; this.y = this.ty = this.lastY = y; this.tilt = this.tt = tilt; }
   target(x: number, y: number, tilt: number) { this.tx = x; this.ty = y; this.tt = tilt; }
   fired(power: number) { this.recoil = 1; this.kick = 0.02 + power / 4000; this.susV += 46; this.rockV -= 1.1 + power / 70; }
   hurt() { this.flash = 1; this.hold = 0.45; this.susV += 60; this.rockV += 1.4 * (Math.random() < 0.5 ? -1 : 1); }
@@ -94,7 +96,11 @@ export class TankView {
       const vy = (this.y - py) / Math.max(dt, 0.001);
       if (this.fallV > 160 && vy < this.fallV * 0.3 && !this.hidden) { const q = Math.min(1, this.fallV / 600); this.susV += this.fallV * 0.5; this.fx.land(this.x, this.y, q); this.fx.shake(q * 5); }
       this.fallV = vy;
-      if (f >= n - 1) { this.target(P[(n - 1) * 3], P[(n - 1) * 3 + 1], P[(n - 1) * 3 + 2]); this.motion = null; this.fallV = 0; }
+      if (f >= n - 1) { this.target(P[(n - 1) * 3], P[(n - 1) * 3 + 1], P[(n - 1) * 3 + 2]); this.motion = null; this.fallV = 0; } this.vx = this.vy = this.vt = 0;
+    } else if (this.glide) {
+      // a critically damped spring, solved exactly: as steady at 20 pictures a second as at 144
+      const w = 17, e = Math.exp(-w * dt), go = (p: number, v: number, to: number): [number, number] => { const o = p - to, c = v + w * o; return Math.abs(o) < 0.01 && Math.abs(v) < 0.5 ? [to, 0] : [to + (o + c * dt) * e, (v - w * c * dt) * e]; };
+      [this.x, this.vx] = go(this.x, this.vx, this.tx); [this.y, this.vy] = go(this.y, this.vy, this.ty); [this.tilt, this.vt] = go(this.tilt, this.vt, this.tt);
     } else {
       const e = 1 - Math.exp(-dt * 18);
       this.x += (this.tx - this.x) * e; this.y += (this.ty - this.y) * e; this.tilt += (this.tt - this.tilt) * e;

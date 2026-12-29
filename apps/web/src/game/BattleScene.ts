@@ -5,17 +5,16 @@ import { clamp, generateMap, moveStep, previewShot, rad, tankCircle, Terrain } f
 import type { GameEvent, IntentReply, MatchSnapshot, TankState, ZoneState } from '@tl/protocol';
 import { errText, lt, tr } from '../i18n';
 import { emptyHud, useApp, useHud, usePrefs } from '../store';
+import { complain, type Place } from '../ui/deck/Note';
 import { Backdrop } from './backdrop';
 import { Fx } from './fx';
-import { drawDial, drawPath, drawReticle, FONT, inkText, type Pop } from './hudInk';
+import { drawArc, drawBeads, drawDial, drawPath, drawPill, drawReticle, drawSpot, drawTape, FONT, INKS, inkText, type Pop } from './hudInk';
 import type { IntentInput, Session } from './session';
 import { music, sound } from './sound';
-import { GROW_TALL, TankView } from './tankView';
+import { GROW, GROW_TALL, TankView } from './tankView';
 import { TerrainView } from './terrainView';
 import { buildAtlas, SHELL_SCALE } from './textures';
 
-/** a mouse that stood still this long meant the place it pointed at */
-/** time the power bar needs from empty to full */
 /** smallest zoom, in CSS px per world px, for a picture with both duellists; a tank is still about 26 px wide or more */
 const READABLE = 0.26;
 /** how long the force takes from 0 to 100 while the fire button is held */
@@ -28,6 +27,9 @@ const sharpness = () => { const own = window.devicePixelRatio || 1; let test = 0
 interface Shell { id: number; owner: string; visual: string; path: number[]; dt: number; t: number; img: Phaser.GameObjects.Image; end: string; drill?: { x: number; y: number; dx: number; dy: number; dur: number; t: number }; main: boolean }
 /** a part of the interface in CSS px that a tank must not stand behind; `up` = it hangs at the top */
 interface Solid { l: number; t: number; r: number; b: number; up: boolean }
+/** height of the console on a computer with the gap under it, in px of a 1366 x 768 screen (ui/deck/Deck.css), and how it grows (ui/deck/Deck.tsx) */
+const DECK = 160, deckScale = () => clamp(Math.min(window.innerWidth / 1366, window.innerHeight / 768), 0.72, 1.38);
+const coarse = matchMedia('(pointer: coarse)');
 type CamMode = 'tank' | 'shell' | 'point' | 'free';
 
 let active: BattleScene | null = null;
@@ -48,7 +50,6 @@ export class BattleScene extends Phaser.Scene {
   // control
   private moveDir: 0 | 1 | -1 = 0; private pred = { x: 0, y: 0, tilt: 0, fuel: 100 }; private auth = { x: 0, y: 0, tilt: 0, fuel: 100 }; private pend: { dir: 1 | -1; n: number }[] = []; private acc = 0; private unsent = 0; private sendAt = 0; private fired = false; private aimDirty = false; private aimAt = 0; private angleHold = 0; private angleHeld = 0; private keys = new Set<string>();
   private pinch = 0; private drag: { x: number; y: number; aim: boolean; moved: number } | null = null; private tickSec = -1; private fpsT = 0; private fpsN = 0; private gravity = 1; private hudAt = 0;
-  /** where the gun stood when the mouse last rested: on its way to a button the mouse must not carry the aim along */
   /** the left mouse button is down on the battlefield */ private aiming = false;
   onEnd: () => void = () => {};
   stats = { events: 0, fps: 60 };
@@ -59,7 +60,7 @@ export class BattleScene extends Phaser.Scene {
     this.session = d.session;
     this.tanks.clear(); this.state.clear(); this.crates.clear(); this.keys.clear(); this.engines.clear();
     this.shells = []; this.zones = []; this.planes = []; this.queue = []; this.popups = []; this.pend = []; this.gaugeText = []; this.rulerText = []; this.ghosts.clear(); this.shot = null;
-    this.aiming = false; this.forces.clear(); this.calm = 0; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
+    this.aiming = false; this.pull = null; this.shift = false; this.powerHold = 0; this.gaugeKey = ''; this.shotKey = ''; this.forces.clear(); this.calm = 0; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
   }
 
   create() {
@@ -110,12 +111,14 @@ export class BattleScene extends Phaser.Scene {
     const h = useHud.getState(), id = h.current && h.mine.includes(h.current) ? h.current : h.self, t = id ? this.state.get(id) : null;
     if (!t) return;
     this.auth = { x: t.x, y: t.y, tilt: t.tilt, fuel: t.fuel }; this.pred = { ...this.auth }; this.pend = []; this.unsent = 0;
-    useHud.setState({ self: t.id, angle: t.angle, dir: t.dir, power: this.forces.get(t.id) ?? t.last?.power ?? 60, last: t.last ? { angle: t.last.angle, power: t.last.power } : null, weapon: t.weapon, ammo: t.ammo, items: t.items, fuel: t.fuel });
+    useHud.setState({ self: t.id, angle: t.angle, dir: t.dir, power: this.forces.get(t.id) ?? t.last?.power ?? 60, last: t.last ? { angle: t.last.angle, power: t.last.power } : null, weapon: t.weapon, ammo: { ...t.ammo }, items: { ...t.items }, fuel: t.fuel });
   }
   private syncHud() {
-    useHud.setState({ tanks: [...this.state.values()].map(({ id, name, team, type, paint, hp, maxHp, shield, statuses, alive, connected, bot, hasSkill, skillCd, flyCd, level }) => ({ id, name, team, type, paint, hp, maxHp, shield, statuses: [...statuses], alive, connected, bot, hasSkill, skillCd, flyCd, level })) });
+    // what did not change stays the same object, so only the parts that show a changed tank are drawn again
+    const old = useHud.getState(), same = <T,>(a: T | undefined, b: T): T => (a && JSON.stringify(a) === JSON.stringify(b) ? a : b), tanks = [...this.state.values()].map(({ id, name, team, type, paint, hp, maxHp, shield, statuses, alive, connected, bot, hasSkill, skillCd, flyCd, level }) => ({ id, name, team, type, paint, hp, maxHp, shield, statuses: [...statuses], alive, connected, bot, hasSkill, skillCd, flyCd, level })).map((t) => same(old.tanks.find((k) => k.id === t.id), t));
+    useHud.setState({ tanks: tanks.length === old.tanks.length && tanks.every((t, i) => t === old.tanks[i]) ? old.tanks : tanks });
     const h = useHud.getState(), s = h.self ? this.state.get(h.self) : null;
-    useHud.setState({ myTurn: !this.fired && h.phase === 'aiming' && !!h.current && h.mine.includes(h.current) && !h.result, ...(s ? { ammo: { ...s.ammo }, items: { ...s.items }, fuel: s.fuel } : {}) });
+    useHud.setState({ myTurn: !this.fired && h.phase === 'aiming' && !!h.current && h.mine.includes(h.current) && !h.result, ...(s ? { ammo: same(h.ammo, { ...s.ammo }), items: same(h.items, { ...s.items }), fuel: s.fuel } : {}) });
   }
   get me() { const h = useHud.getState(); return h.myTurn && h.self ? this.tanks.get(h.self)! : null; }
 
@@ -138,11 +141,11 @@ export class BattleScene extends Phaser.Scene {
     while (this.queue.length && this.queue[0].at <= this.clock) { const e = this.queue.shift()!; this.seq = Math.max(this.seq, e.seq); this.stats.events++; try { this.apply(e, (this.clock - e.at) / 1000); } catch (err) { console.error('event failed', e.type, err); } }
 
     this.control(dt);
-    const time = this.clock / 1000, h = useHud.getState(), dpr = this.dpr();
+    const time = this.clock / 1000, h = useHud.getState(), dpr = this.dpr(), desk = this.desk();
     this.updateShells(step);
     this.updateCrates(step);
     for (const [id, v] of this.tanks) {
-      const st = this.state.get(id)!;
+      const st = this.state.get(id)!; v.glide = desk;
       v.update(v.motion ? step : dt, this.cameras.main.zoom, h.current === id && !h.result, dpr, time, { ally: this.session.team === null ? null : st.team === this.session.team });
       const near = Math.abs(v.x - this.cx) < this.scale.width / this.zoom;
       if (!v.alive) { if (near && v.y < this.hazardY + 5) this.fx.wreck(v.x, v.y, step); }
@@ -375,6 +378,8 @@ export class BattleScene extends Phaser.Scene {
   private fit() {
     this.winAt = 0; const d = this.dpr(); if (this.fitDpr) this.zoom *= d / this.fitDpr; this.fitDpr = d; // zoom counts canvas pixels, which change size when the quality steps down
     this.cameras.main.setSize(this.scale.width, this.scale.height); }
+  /** Mouse and keyboard with the wide console; the same test as in ui/Hud.tsx. */
+  private desk() { return !coarse.matches && window.innerHeight > 520 && window.innerWidth > window.innerHeight; }
   private small() { return !this.tall() && window.innerHeight <= 520; }
   private winAt = 0; private winCss: { t: number; b: number; solid: Solid[]; side: number } = { t: 110, b: 500, solid: [], side: 0 };
   /** An upright screen: the battlefield is the window between the plates at the top and the controls at the bottom. In CSS px, read from the page now and then. */
@@ -401,6 +406,8 @@ export class BattleScene extends Phaser.Scene {
   private focus(x: number, y: number, sec: number) { if (this.mode === 'free') return; this.point = { x, y, until: this.clock + sec * 1000 }; if (!this.shells.length || this.mode !== 'shell') this.mode = 'point'; }
   shake(p: number) { this.shakeP = Math.min(26, Math.max(this.shakeP, p * (usePrefs.getState().reduceShake ? 0.2 : 1))); }
   recenter = () => { this.mode = 'tank'; this.userZoom = 1; useHud.setState({ free: false }); };
+  /** Back to the acting tank because the player does something with it. With a mouse the zoom that was chosen stays: it must not jump at every key. */
+  private follow() { if (!this.desk()) { this.recenter(); return; } if (this.mode !== 'shell') this.mode = 'tank'; if (useHud.getState().free) useHud.setState({ free: false }); }
   showLast = () => { const l = this.lastImpact, h = useHud.getState(); if (l) { this.mode = 'free'; this.point = { x: l.x, y: l.y - 40, until: Infinity }; this.fx.mark(l.x, l.y, 0xffc53d); useHud.setState({ free: true }); } if (h.last) useApp.getState().say(`${tr('lastShot')}: ${h.last.angle.toFixed(1)}°, ${h.last.power.toFixed(1)}%`); };
   private camera(dt: number) {
     const cam = this.cameras.main, h = useHud.getState(), base = this.baseZoom(), H = this.scale.height, tall = this.tall();
@@ -423,23 +430,23 @@ export class BattleScene extends Phaser.Scene {
     } else if (this.mode === 'point' && this.point.until > this.clock) { x = this.point.x; y = this.point.y; z = base * 0.98; speed = 4; }
     else if (hold) z = this.zoom;
     else if (this.mode === 'free') { if (this.point.until === Infinity) { x = this.point.x; y = this.point.y; } speed = 8; }
-    else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { [x, y, z] = this.frame(t, base); if (!this.tall()) z *= this.userZoom; if (h.phase === 'aiming') [x, y, z] = this.clear(t, x, y, z, h.myTurn); } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; if (this.tall()) y -= (this.line(false) - H / 2) / z; } speed = 3.4; }
+    else { const t = this.tanks.get(h.current ?? h.self ?? ''); if (t && !t.hidden) { [x, y, z] = this.frame(t, base); if (!this.tall() && !this.desk()) z *= this.userZoom; if (h.phase === 'aiming') [x, y, z] = this.clear(t, x, y, z, h.myTurn); } else if (t) { x = this.terrain.width / 2; y = 700; z = base * 0.7; if (this.tall()) y -= (this.line(false) - H / 2) / z; } speed = 3.4; }
     // the controls have stepped aside while something flies, so keep the ground low there too
-    const panel = (this.small() ? 0.29 : 0.08) * H, aimed = this.mode === 'shell' || this.mode === 'point' || (tall && this.mode === 'free' && this.point.until === Infinity), lift = !aimed || wide ? 0 : tall ? this.line(false) - H / 2 : 0.09 * H;
+    const desk = this.desk(), panel = (this.small() ? 0.29 : 0.08) * H, aimed = this.mode === 'shell' || this.mode === 'point' || (tall && this.mode === 'free' && this.point.until === Infinity), lift = !aimed || wide ? 0 : tall ? this.line(false) - H / 2 : 0.09 * H;
     const minZ = Math.max(this.scale.width / (this.terrain.width + 260), base * 0.42); z = clamp(z, minZ, base * 2.4);
     const e = 1 - Math.exp(-dt * speed);
     this.zoom += (z - this.zoom) * (1 - Math.exp(-dt * 3));
     if (!hold) this.cx += (x - this.cx) * e; if (!hold) this.cy += (y - lift / this.zoom - this.cy) * e;
     const hh = H / this.zoom / 2;
     this.past = Math.max(this.loose, this.past + (this.loose - this.past) * e); this.cx = this.clampX(this.cx, this.zoom, this.past);
-    this.cy = Math.min(this.cy, this.terrain.height + (tall ? H - this.win().b * this.dpr() + 60 : panel * 1.5) / this.zoom - hh);
+    this.cy = Math.min(this.cy, this.terrain.height + (tall ? H - this.win().b * this.dpr() + 60 : desk ? DECK * deckScale() * this.dpr() : panel * 1.5) / this.zoom - hh);
     this.shakeP *= Math.exp(-dt * 5.5);
     const s = (this.shakeP * this.dpr()) / this.zoom, w = this.fx.sway();
     cam.setZoom(this.zoom); cam.setScroll(this.cx + w.x * s - cam.width / 2, this.cy + w.y * s - cam.height / 2);
   }
   /** Keep the acting tank and its nearest opponent in one picture, as long as both stay big enough to aim at, with more sky than ground. */
   private frame(t: TankView, base: number): [number, number, number] {
-    const small = this.small(), d = this.dpr(), foe = this.rival(t); if (this.tall()) return this.frameTall(t, foe, base);
+    const small = this.small(), d = this.dpr(), foe = this.rival(t); if (this.tall()) return this.frameTall(t, foe, base); if (this.desk()) return this.frameDesk(t, foe, base);
     const W = this.scale.width, H = this.scale.height, dx = foe ? foe.x - t.x : t.dir * 260, dy = foe ? foe.y - t.y : 0;
     // the band between the plates at the top and the controls at the bottom, where a tank is in plain sight; on the right it ends above the support buttons
     const top = (small ? 122 : 190) * d, low = H - (small ? 146 : 196) * d, right = W - (small ? 0 : 510 * d), lab = useHud.getState().config?.mode === 'practice', lowR = small ? low : H - (lab ? 350 : 268) * d;
@@ -450,6 +457,18 @@ export class BattleScene extends Phaser.Scene {
     let ground = 0; const n = 8; for (let i = 0; i < n; i++) ground += Math.min(this.hazardY, this.terrain.scanDown(clamp(Math.round(x + ((i + 0.5) / n - 0.5) * (W / z)), 1, this.terrain.width - 2), 0)) / n;
     let y = Math.min(ground, t.y + dy / 2) - at(H * (small ? 0.56 : 0.58));
     for (const v of foe && Math.abs(dy) * z < lowR - top + 2 ? [foe, t] : [t]) y = clamp(y, v.y - at((v.x - x) * z + W / 2 > right ? lowR : low), v.y - at(top));
+    return [x, y, z];
+  }
+  /** Computer: both tanks with the ground under their tracks stand between the plates and the console. Depends only on where the two tanks are,
+   *  not on the shape of the ground or the aim, so the picture lies still while the gun is set and glides while the tank drives. */
+  private frameDesk(t: TankView, foe: TankView | null, base: number): [number, number, number] {
+    const d = this.dpr(), W = this.scale.width, H = this.scale.height, dx = foe ? foe.x - t.x : 0, dy = foe ? foe.y - t.y : 0;
+    // the feet may stand between these lines: below the plates (lower beside the mini map), and above the console with the tape and its figures
+    const top = 200 * d, mini = 330 * d, low = H - (DECK * deckScale() + 48) * d, side = 250 * d;
+    const z = (foe ? clamp(Math.min(W / (Math.abs(dx) + 340), (low - top) / (Math.abs(dy) + 1)), base * 0.6, base) : base) * this.userZoom;
+    const room = Math.max(0, W / z / 2 - 170), x = t.x + clamp(dx / 2, -room, room), x0 = this.clampX(x, clamp(z, 0.01, base * 2.4)), at = (px: number) => (px - H / 2) / z;
+    let y = t.y + dy / 2 - at(H * 0.6);
+    for (const v of foe && Math.abs(dy) * z < low - top + 2 ? [foe, t] : [t]) y = clamp(y, v.y - at(low), v.y - at((v.x - x0) * z + W / 2 < side && low > mini ? mini : top));
     return [x, y, z];
   }
   /** Thumb controls: the last word on the height of the picture. The tank with its tracks, however it leans, stays above every button in its
@@ -515,10 +534,13 @@ export class BattleScene extends Phaser.Scene {
   }
   private toWorld(px: number, py: number) { return { x: this.cx + (px - this.scale.width / 2) / this.zoom, y: this.cy + (py - this.scale.height / 2) / this.zoom }; }
 
+  private toScreen(q: { x: number; y: number }) { return { x: (q.x - this.cx) * this.zoom + this.scale.width / 2, y: (q.y - this.cy) * this.zoom + this.scale.height / 2 }; }
+
   // ================================================================ aiming aids
   private drawGauge() {
-    const g = this.gauge, h = useHud.getState(), t = this.me; g.clear();
-    for (const v of this.tanks.values()) v.aiming = v === t && !t.motion;
+    const g = this.gauge, h = useHud.getState(), t = this.me; for (const v of this.tanks.values()) v.aiming = v === t && !t.motion;
+    if (this.desk()) { this.aids(g, t && !t.motion ? t : null); return; }
+    this.gaugeKey = ''; g.clear();
     if (!t || t.motion) { for (const l of [...this.gaugeText, ...this.rulerText]) l.setVisible(false); return; }
     const u = this.dpr() / this.zoom, r0 = this.dialR(u), m = t.muzzle(), pt = (a: number, r: number) => ({ x: m.px + t.dir * Math.cos(rad(a)) * r, y: m.py - Math.sin(rad(a)) * r });
     const clear = r0 + 52 * u - 45; // the first beads start outside the dial and its figure
@@ -541,6 +563,49 @@ export class BattleScene extends Phaser.Scene {
     }
     this.ruler(g, u, t, foe, land, marks);
     if (h.teleporting || h.placing) { const p = this.input.activePointer, q = this.toWorld(p.x, p.y), gy = this.terrain.scanDown(clamp(q.x, 0, this.terrain.width - 1), 0); if (gy < Infinity) { drawReticle(g, q.x, gy - 14, u * 1.4, 0xc9a0ff, this.fx.time); drawPath(g, [q.x, gy - 120 * u, q.x, gy - 36 * u], u, 0xc9a0ff); } }
+  }
+  private gaugeKey = ''; private shotKey = ''; private seen = { angle: -1, at: 0 }; private aimed_: ReturnType<typeof previewShot> | null = null;
+  /** The aids on a computer. The console has a dial of its own, so the field keeps what belongs to a place in it: a thin arc at the gun with the figure while it
+   *  changes, the flight, where it lands and how far that is. Nothing is worked out or drawn again while nothing moves. */
+  private aids(g: Phaser.GameObjects.Graphics, t: TankView | null) {
+    const h = useHud.getState(), now = performance.now(), zoom = this.zoom, d = this.dpr() * Math.max(1, deckScale()), u = d / zoom /* as large as the console on a large screen */, power = this.power, p = this.input.activePointer, place = h.teleporting || h.placing;
+    if (!t) { if (this.gaugeKey !== 'off') { this.gaugeKey = 'off'; g.clear(); for (const l of [...this.gaugeText, ...this.rulerText]) l.setVisible(false); } return; }
+    if (h.angle !== this.seen.angle) this.seen = { angle: h.angle, at: now };
+    const fade = Math.round(clamp((1500 - (now - this.seen.at)) / 250, 0, 1) * 10) / 10, foe = this.rival(t), ghost = h.charging ? undefined : this.ghosts.get(t.s.id), st = this.state.get(h.self!)!, eye = st.statuses.some((s) => s.kind === 'vision');
+    const shot = [h.angle, power, t.dir, this.pred.x, this.pred.y, this.pred.tilt, h.flying, h.weapon, h.wind, this.gravity, this.carves, foe?.x, foe?.y].join();
+    const key = [shot, t.x.toFixed(2), t.y.toFixed(2), t.tilt.toFixed(3), foe?.x.toFixed(2), foe?.y.toFixed(2), zoom.toFixed(4), d, fade, h.last?.angle, ghost?.length, eye, place && `${p.x},${p.y},${this.cx.toFixed(1)}`].join('|');
+    if (key === this.gaugeKey) return;
+    this.gaugeKey = key; g.clear();
+    const px = Math.round(d * 10) / 10; if (px !== this.gaugePx || this.gaugeText.length > 1) { this.gaugePx = px; for (const l of [...this.gaugeText, ...this.rulerText]) l.destroy(); this.gaugeText = []; this.rulerText = []; }
+    const r0 = this.dialR(u), m = t.muzzle(), pt = (a: number, r: number) => ({ x: m.px + t.dir * Math.cos(rad(a)) * r, y: m.py - Math.sin(rad(a)) * r }), hue = h.flying ? INKS.blue : INKS.gold, start = r0 + 22 * u;
+    const w = h.flying ? { projectile: FLY_SPEC } : WEAPONS[h.weapon], full = h.flying || this.easy() || eye;
+    if (shot !== this.shotKey || !this.aimed_) {
+      this.shotKey = shot; const foes = [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden).map((v) => tankCircle(v.x, v.y, TANK_HIT_RADIUS + w.projectile.radius));
+      this.aimed_ = previewShot(this.terrain, { x: this.pred.x, y: this.pred.y, tilt: this.pred.tilt, angle: h.angle, power, dir: t.dir, spec: w.projectile }, { gravity: this.gravity, wind: h.wind }, foes, 12, 6);
+    }
+    const q = this.aimed_, land = full && q.landed ? q : null, side = foe ? Math.sign(foe.x - t.x) || 1 : t.dir, far = (x: number) => ((x - t.x) * side) / DISTANCE_UNIT, say: { s: string; x: number; y: number; k: 'mark' | 'pill' }[] = [];
+    if (foe) {
+      const y = Math.max(t.y, foe.y) + 24 * u, len = far(foe.x), end = Math.min(Math.max(len, land ? far(land.x) : 0), len + 6);
+      for (const [n, x] of drawTape(g, t.x, side * DISTANCE_UNIT, end, y, u)) say.push({ s: `${n}`, x, y: y + 12 * u, k: 'mark' });
+    }
+    if (ghost) { drawBeads(g, ghost, u, INKS.dim, start, true); const e = ghost.length; drawSpot(g, ghost[e - 2], ghost[e - 1], u); }
+    drawBeads(g, full ? q.points : q.points.slice(0, Math.max(8, (q.points.length >> 2) * 2)), u, h.flying ? INKS.blue : INKS.text, start);
+    drawArc(g, pt, u, r0, h.angle, h.last?.angle ?? null, hue);
+    if (foe) { const s = far(foe.x).toFixed(1), y = foe.y - 6 - 58 * GROW - 50 * u; drawPill(g, foe.x, y, u, s.length, INKS.low); say.push({ s, x: foe.x, y, k: 'pill' }); }
+    if (land) {
+      drawReticle(g, land.x, land.y, u * 0.9, q.hit >= 0 ? INKS.low : hue, 0);
+      // on the rival, or right beside, one number is enough
+      if (far(land.x) > 0 && !(foe && Math.abs(land.x - foe.x) < 64 * u)) { const s = far(land.x).toFixed(1), y = land.y - 36 * u; drawPill(g, land.x, y, u, s.length, hue); say.push({ s, x: land.x, y, k: 'pill' }); }
+    }
+    if (place) { const a = this.toWorld(p.x, p.y), gy = this.terrain.scanDown(clamp(a.x, 0, this.terrain.width - 1), 0); if (gy < Infinity) { drawReticle(g, a.x, gy - 14, u * 1.2, INKS.gold, 0); drawBeads(g, [a.x, gy - 130 * u, a.x, gy - 36 * u], u, INKS.gold, 0); } }
+    const n = (this.gaugeText[0] ??= this.add.text(0, 0, '', { fontFamily: FONT, fontSize: `${Math.round(20 * px)}px`, fontStyle: '800', color: '#f4f7ff', stroke: '#0b1018', strokeThickness: Math.round(5 * px) }).setOrigin(0.5).setDepth(19)), s = `${h.angle.toFixed(1)}\u00b0`, a = pt(h.angle, r0 + 34 * u);
+    if (n.text !== s) n.setText(s); n.setVisible(fade > 0).setAlpha(fade).setPosition(a.x, a.y).setScale(1 / zoom);
+    say.forEach((q, i) => {
+      const l = (this.rulerText[i] ??= this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '800', color: '#f4f7ff' }).setOrigin(0.5).setDepth(19)), pill = q.k === 'pill';
+      if (l.name !== q.k) l.setName(q.k).setFontSize(Math.round((pill ? 16 : 13) * px)).setStroke('#0b1018', pill ? 0 : Math.round(4 * px));
+      if (l.text !== q.s) l.setText(q.s); l.setVisible(true).setPosition(q.x, q.y).setScale(1 / zoom);
+    });
+    for (let i = say.length; i < this.rulerText.length; i++) this.rulerText[i].setVisible(false);
   }
   private gaugeText: Phaser.GameObjects.Text[] = []; private gaugePx = 0;
   /** the flight of each player's last shot, to correct the next one from */
@@ -569,26 +634,31 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // ================================================================ control, shared by keyboard, touch and HUD buttons
-  private async send(i: IntentInput): Promise<IntentReply> { const r = await this.session.send(i, useHud.getState().turnId); if (!r.ok && !['DUPLICATE', 'TURN_OVER', 'NOT_YOUR_TURN', 'WRONG_TURN'].includes(r.error)) { useApp.getState().say(errText(r.error)); sound()?.sfx('error'); } return r; }
-  setMove = (d: 0 | 1 | -1) => { this.moveDir = d; if (d && this.mode !== 'shell') this.recenter(); };
-  setAngle = (a: number) => { if (!this.me) return; if (this.mode === 'point') this.recenter(); const v = Math.round(clamp(a, 0, 90) * 10) / 10; if (v !== useHud.getState().angle) { useHud.setState({ angle: v }); this.aimDirty = true; sound()?.sfx('servo'); } };
+  private async send(i: IntentInput): Promise<IntentReply> { const r = await this.session.send(i, useHud.getState().turnId); if (!r.ok && !['DUPLICATE', 'TURN_OVER', 'NOT_YOUR_TURN', 'WRONG_TURN'].includes(r.error)) { this.refuse(r.error, i.type === 'ITEM' || i.type === 'SKILL' || i.type === 'FLY' ? 'perks' : i.type === 'SELECT' ? 'shells' : 'middle'); sound()?.sfx('error'); } return r; }
+  /** Why something did not work: on a computer beside the part it belongs to, elsewhere in the middle of the screen. */
+  private refuse(code: string, place: Place) { if (this.desk()) complain(place, errText(code)); else useApp.getState().say(errText(code)); }
+  setMove = (d: 0 | 1 | -1) => { this.moveDir = d; if (d && this.mode !== 'shell') this.follow(); };
+  setAngle = (a: number) => { if (!this.me) return; if (this.mode === 'point') this.follow(); const v = Math.round(clamp(a, 0, 90) * 10) / 10; if (v !== useHud.getState().angle) { useHud.setState({ angle: v }); this.aimDirty = true; sound()?.sfx('servo'); } };
   nudge = (d: number) => this.setAngle(useHud.getState().angle + d);
-  holdAngle = (d: number) => { this.angleHold = d; this.angleHeld = 0; if (d) this.nudge(d); };
+  /** Shift is held: every step of angle and force is a tenth. */
+  private shift = false;
+  private fine(d: number) { return this.shift && Math.abs(d) === 1 ? d / 10 : d; }
+  holdAngle = (d: number) => { d = this.fine(d); this.angleHold = d; this.angleHeld = 0; if (d) this.nudge(d); };
   setDir = (d: 1 | -1) => { const t = this.me; if (!t || t.dir === d) return; t.dir = d; useHud.setState({ dir: d }); this.aimDirty = true; };
   flip = () => { const t = this.me; if (t) this.setDir(t.dir === 1 ? -1 : 1); };
   setPower = (p: number) => { const t = this.me; if (!t || useHud.getState().charging) return; const power = Math.round(clamp(p, 0, 100) * 10) / 10; this.forces.set(t.s.id, power); useHud.setState({ power }); };
   /** where each player left the force: the next turn starts from there */
   private forces = new Map<string, number>();
   /** The minus and plus keys: a step for each press, and on while held. */
-  holdPower = (d: number) => { clearTimeout(this.powerTimer); if (!d) return; let first = true; const go = () => { if (!this.me) return; this.setPower(useHud.getState().power + d); this.powerTimer = window.setTimeout(go, first ? 380 : 45); first = false; }; go(); };
-  private powerTimer = 0;
-  select = (w: WeaponId) => { const h = useHud.getState(); if (h.weapon === w) return; if (!h.myTurn) return; if (h.ammo[w] === 0) { useApp.getState().say(errText('NO_AMMO')); return; } if ((WEAPONS[w].unlockRound ?? 0) > h.round && h.config?.mode !== 'practice') { useApp.getState().say(errText('LOCKED')); return; } useHud.setState({ weapon: w }); sound()?.sfx('load'); void this.send({ type: 'SELECT', weaponId: w }); };
+  holdPower = (d: number) => { clearTimeout(this.powerTimer); this.powerHold = d; if (!d) return; let first = true; const go = () => { if (!this.me) return; this.setPower(useHud.getState().power + this.fine(this.powerHold)); this.powerTimer = window.setTimeout(go, first ? 380 : 45); first = false; }; go(); };
+  private powerTimer = 0; private powerHold = 0;
+  select = (w: WeaponId) => { const h = useHud.getState(); if (h.weapon === w) return; if (!h.myTurn) return; if (h.ammo[w] === 0) { this.refuse('NO_AMMO', 'shells'); return; } if ((WEAPONS[w].unlockRound ?? 0) > h.round && h.config?.mode !== 'practice') { this.refuse('LOCKED', 'shells'); return; } useHud.setState({ weapon: w }); sound()?.sfx('load'); void this.send({ type: 'SELECT', weaponId: w }); };
   /** The fire button or Space goes down. A short press fires with the force that is set; held, the force runs on from there, and letting go fires with what it shows. */
   press = () => {
     const h = useHud.getState(); if (!this.me || this.fired || this.pressAt || h.teleporting || h.placing || h.menu) return;
     // `chargeAt` lies in the past by the time the force needs to run from 0 to where it stands, so one formula and one animation serve both
     this.pressAt = performance.now(); this.chargeAt = this.pressAt + HOLD_MS - (h.power / 100) * CHARGE_SECONDS * 1000;
-    this.pressTimer = window.setTimeout(() => { if (this.me && !this.fired) { this.recenter(); useHud.setState({ charging: true }); } }, HOLD_MS);
+    this.pressTimer = window.setTimeout(() => { if (this.me && !this.fired) { this.follow(); useHud.setState({ charging: true }); } }, HOLD_MS);
   };
   /** `at`: when the finger really left the glass. A busy frame may deliver the event later, which must not add power. */
   release = (at?: number) => {
@@ -611,7 +681,7 @@ export class BattleScene extends Phaser.Scene {
   };
   item = (id: ItemId) => { const h = useHud.getState(); if (!h.myTurn) return; if (id === 'TELEPORT') { useHud.setState({ teleporting: !h.teleporting }); return; } void this.send({ type: 'ITEM', itemId: id }); };
   /** Arms or disarms the glider: the next shot carries the tank. */
-  fly = () => { const h = useHud.getState(), s = h.self ? this.state.get(h.self) : null; if (!this.me) return; if (s!.flyCd > 0) { useApp.getState().say(errText('FLY_COOLDOWN')); return; } useHud.setState({ flying: !h.flying, teleporting: false }); sound()?.sfx('item'); };
+  fly = () => { const h = useHud.getState(), s = h.self ? this.state.get(h.self) : null; if (!this.me) return; if (s!.flyCd > 0) { this.refuse('FLY_COOLDOWN', 'perks'); return; } useHud.setState({ flying: !h.flying, teleporting: false }); sound()?.sfx('item'); };
   /** The keys 1, 2, ...: what was brought along, in the order of the buttons. */
   /** An improved shell looks it: up to half as big again. Only the picture grows, never what the simulation counts with. */
   private heavier(owner: string) { const st = this.state.get(owner); return st?.level && this.session.kind === 'local' && this.session.mine.includes(owner) ? 1 + 0.05 * (usePrefs.getState().shells[st.weapon] ?? 0) : 1; }
@@ -623,14 +693,17 @@ export class BattleScene extends Phaser.Scene {
   leave() { this.session.leave(); }
 
   private control(dt: number) {
-    const h = useHud.getState(), t = this.me;
+    let h = useHud.getState(); const t = this.me;
     if (h.charging) { this.humming = true; const p = this.power; if (t) t.charge = p / 100; sound()?.loop('charge', 'charge').set(p / 100, 0.35 + p / 260); }
     if (!t || t.motion) return;
     if (this.angleHold) { this.angleHeld += dt; if (this.angleHeld > 0.32) { this.angleAcc += dt * Math.abs(this.angleHold) * (this.angleHeld > 1.1 ? 42 : 17); const s = Math.abs(this.angleHold); if (this.angleAcc >= s) { const n = Math.floor(this.angleAcc / s); this.angleAcc -= n * s; this.nudge(Math.sign(this.angleHold) * n * s); } } }
+    if (this.pull && (h.charging || this.fired)) { this.pull = null; this.aiming = false; } if (this.angleHold || h.charging) this.settle = null;
+    const aim = this.pull ? (this.pull.on && !this.pull.low ? this.input.activePointer : null) : this.settle && this.toScreen(this.settle);
+    if (aim) { const was = h.angle, dir = t.dir; this.pullTo(aim, t, 1 - Math.exp(-dt * 22)); if (this.settle && useHud.getState().angle === was && t.dir === dir) this.settle = null; h = useHud.getState(); }
     const now = performance.now();
     if (this.moveDir && !h.charging && !this.fired) {
       const st = this.state.get(h.self!)!, def = TANKS[st.type], boost = st.statuses.some((s) => s.kind === 'boost');
-      if (st.statuses.some((s) => s.kind === 'frozen')) { useApp.getState().say(errText('FROZEN')); this.moveDir = 0; return; }
+      if (st.statuses.some((s) => s.kind === 'frozen')) { this.refuse('FROZEN', 'middle'); this.moveDir = 0; return; }
       if (t.dir !== this.moveDir) { this.flushMove(); t.dir = this.moveDir; useHud.setState({ dir: this.moveDir }); }
       this.acc += dt * def.speed * (boost ? 1.6 : 1);
       let moved = false;
@@ -639,7 +712,7 @@ export class BattleScene extends Phaser.Scene {
       if (now - this.sendAt > 95) this.flushMove();
     } else if (this.unsent) this.flushMove();
     // the barrel follows the dial
-    t.angle += (h.angle - t.angle) * (1 - Math.exp(-dt * 26));
+    t.angle = Math.abs(h.angle - t.angle) < 0.02 ? h.angle : t.angle + (h.angle - t.angle) * (1 - Math.exp(-dt * 26));
     if (this.aimDirty && now - this.aimAt > 110) { this.aimDirty = false; this.aimAt = now; const st = this.state.get(h.self!)!; st.angle = h.angle; st.dir = t.dir; void this.session.send({ type: 'AIM', angle: h.angle, direction: t.dir }, h.turnId); }
   }
   private angleAcc = 0;
@@ -647,7 +720,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.unsent) return;
     const n = Math.min(60, this.unsent), dir = this.me?.dir ?? 1; this.unsent = 0; this.sendAt = performance.now();
     const entry = { dir, n }; this.pend.push(entry);
-    void this.session.send({ type: 'MOVE', direction: dir, steps: n }, useHud.getState().turnId).then((r) => { if (r.ok) return; const i = this.pend.indexOf(entry); if (i >= 0) { this.pend.splice(i, 1); this.replayMoves(); } if (r.error === 'BLOCKED' || r.error === 'FROZEN') useApp.getState().say(errText(r.error)); });
+    void this.session.send({ type: 'MOVE', direction: dir, steps: n }, useHud.getState().turnId).then((r) => { if (r.ok) return; const i = this.pend.indexOf(entry); if (i >= 0) { this.pend.splice(i, 1); this.replayMoves(); } if (r.error === 'BLOCKED' || r.error === 'FROZEN') this.refuse(r.error, 'middle'); });
   }
   /** The server confirmed one batch: start from its answer and re-apply what it has not seen yet. */
   private reconcile(e: { x: number; y: number; tilt: number; fuel: number }) { this.auth = { x: e.x, y: e.y, tilt: e.tilt, fuel: e.fuel }; this.pend.shift(); this.replayMoves(); }
@@ -659,7 +732,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // ================================================================ input devices
+  /** Shift pressed or let go in the middle of a held key counts at once. */
+  private setShift(on: boolean) { if (this.shift === on) return; this.shift = on; if (this.angleHold) { this.angleHold = Math.sign(this.angleHold) * (on ? 0.1 : 1); this.angleAcc = 0; } }
   private kd = (e: KeyboardEvent) => {
+    this.setShift(e.shiftKey);
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
     const h = useHud.getState(); if (h.result) return;
     if (e.code === 'Escape') { if (this.pressAt) this.stopCharge(); else if (h.guide) this.guide(false); else if (h.teleporting || h.placing) useHud.setState({ teleporting: false, placing: false }); else if (h.flying) useHud.setState({ flying: false }); else useHud.setState({ menu: !h.menu }); return; }
@@ -667,18 +743,17 @@ export class BattleScene extends Phaser.Scene {
     if (h.menu) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat || this.keys.has(e.code)) return; this.keys.add(e.code);
-    const step = e.shiftKey ? 0.1 : 1;
     switch (e.code) {
       case 'KeyA': case 'ArrowLeft': this.setMove(-1); break; case 'KeyD': case 'ArrowRight': this.setMove(1); break;
-      case 'KeyW': case 'ArrowUp': this.holdAngle(step); break; case 'KeyS': case 'ArrowDown': this.holdAngle(-step); break;
+      case 'KeyW': case 'ArrowUp': this.holdAngle(1); break; case 'KeyS': case 'ArrowDown': this.holdAngle(-1); break;
       case 'KeyQ': this.cycle(-1); break; case 'KeyE': this.cycle(1); break; case 'KeyX': this.flip(); break;
-      case 'Minus': case 'NumpadSubtract': case 'PageDown': this.holdPower(-step); break; case 'Equal': case 'NumpadAdd': case 'PageUp': this.holdPower(step); break;
+      case 'Minus': case 'NumpadSubtract': case 'PageDown': this.holdPower(-1); break; case 'Equal': case 'NumpadAdd': case 'PageUp': this.holdPower(1); break;
       case 'Space': this.press(); break; case 'KeyR': this.showLast(); break; case 'KeyF': this.fly(); break; case 'KeyG': this.skill(); break; case 'KeyC': this.recenter(); break; case 'KeyH': this.guide(!h.guide); break;
       default: { const n = /^Digit([1-9])$/.exec(e.code); if (n) this.perk(+n[1] - 1); }
     }
   };
   private ku = (e: KeyboardEvent) => {
-    this.keys.delete(e.code);
+    this.setShift(e.shiftKey); this.keys.delete(e.code);
     if (e.code === 'Space') this.release(e.timeStamp);
     if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)) this.setMove(this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? -1 : this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0);
     if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(e.code)) this.holdAngle(0);
@@ -686,7 +761,17 @@ export class BattleScene extends Phaser.Scene {
   };
   guide = (on: boolean) => useHud.setState({ guide: on });
   private aimAt_(p: Phaser.Input.Pointer, t: TankView) { const m = t.muzzle(), q = this.toWorld(p.x, p.y), vx = q.x - m.px, vy = m.py - q.y; if (Math.hypot(vx, vy) < 16) return; this.setDir(vx >= 0 ? 1 : -1); this.setAngle(clamp((Math.atan2(vy, Math.abs(vx)) * 180) / Math.PI, 0, 90)); }
-  private blur = () => { this.keys.clear(); this.moveDir = 0; this.angleHold = 0; this.aiming = false; this.stopCharge(); this.holdPower(0); };
+  /** The mouse points the gun: `x`, `y` where the button went down, `on` once it has moved, `low` while it has not yet been above the tracks. */
+  private pull: { x: number; y: number; on: boolean; low: boolean } | null = null;
+  /** Turns the gun towards the mouse, quickly but without a jump. `k` = how much of the way; 1 goes all the way. */
+  private pullTo(p: { x: number; y: number }, t: TankView, k: number) {
+    const m = t.muzzle(), q = this.toWorld(p.x, p.y), u = this.dpr() / this.zoom, vx = q.x - m.px, vy = m.py - q.y; if (Math.hypot(vx, vy) < 40 * u) return; // too near the turret to mean a direction
+    if (vx * t.dir < 0 && Math.abs(vx) > Math.max(6 * u, Math.abs(vy) * 0.07)) this.setDir(t.dir === 1 ? -1 : 1); // a little past upright does not turn the tank yet
+    const goal = vx * t.dir < 0 ? 90 : clamp((Math.atan2(vy, Math.abs(vx)) * 180) / Math.PI, 0, 90), a = useHud.getState().angle, gap = goal - a;
+    this.setAngle(k >= 1 || Math.abs(gap) < 0.4 ? goal : a + Math.sign(gap) * Math.max(0.1, Math.abs(gap) * k));
+  }
+  private settle: { x: number; y: number } | null = null;
+  private blur = () => { this.keys.clear(); this.moveDir = 0; this.angleHold = 0; this.aiming = false; this.pull = null; this.shift = false; this.stopCharge(); this.holdPower(0); };
   private bindInput() {
     window.addEventListener('keydown', this.kd); window.addEventListener('keyup', this.ku); window.addEventListener('blur', this.blur);
     this.input.addPointer(2);
@@ -694,7 +779,7 @@ export class BattleScene extends Phaser.Scene {
       const h = useHud.getState(), q = this.toWorld(p.x, p.y);
       if (!p.wasTouch && p.button && this.pressAt) { this.stopCharge(); this.drag = null; return; } // the right button takes the shot back
       // the left button points the gun, by a click or a drag; the right one moves the view
-      if (!p.wasTouch && p.button === 0 && !h.teleporting && !h.placing) { this.drag = null; this.aiming = !!this.me && !this.me.motion && !h.menu; if (this.aiming) this.aimAt_(p, this.me!); return; }
+      if (!p.wasTouch && p.button === 0 && !h.teleporting && !h.placing) { this.drag = null; this.aiming = !!this.me && !this.me.motion && !h.menu; this.settle = null; if (this.aiming && this.desk()) this.pull = { x: p.x, y: p.y, on: false, low: q.y > this.me!.y }; else if (this.aiming) this.aimAt_(p, this.me!); return; }
       const t = h.teleporting || h.placing ? null : this.me, r = (this.tall() ? 84 : 120) * (this.dpr() / this.zoom);
       this.drag = { x: p.x, y: p.y, moved: 0, aim: !!t && p.button === 0 && Math.hypot(q.x - t.x, q.y - (t.y - 24)) < r };
     });
@@ -702,6 +787,7 @@ export class BattleScene extends Phaser.Scene {
       const a = this.input.pointer1, b = this.input.pointer2;
       if (a.isDown && b.isDown) { const d = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y); if (this.pinch) this.userZoom = clamp(this.userZoom * (d / this.pinch), 0.45, 2.2); this.pinch = d; this.drag = null; return; }
       this.pinch = 0;
+      if (this.pull) { const s = this.pull; if (!s.on && Math.hypot(p.x - s.x, p.y - s.y) > 4 * this.dpr()) s.on = true; if (s.low && this.me && this.toWorld(p.x, p.y).y < this.me.y) s.low = false; return; }
       if (this.aiming) { if (p.isDown && this.me && !this.me.motion) this.aimAt_(p, this.me); return; }
       if (!p.isDown || !this.drag) return;
       const dx = p.x - this.drag.x, dy = p.y - this.drag.y; this.drag.moved += Math.abs(dx) + Math.abs(dy);
@@ -710,6 +796,8 @@ export class BattleScene extends Phaser.Scene {
       this.drag.x = p.x; this.drag.y = p.y;
     });
     const up = (p: Phaser.Input.Pointer) => {
+      // a click points the gun there; below the tracks it was meant for the console and does nothing
+      if (this.pull) { const s = this.pull; this.pull = null; this.aiming = false; if (!s.low) this.settle = this.toWorld(p.x, p.y); return; }
       if (this.aiming) { this.aiming = false; return; }
       // a tap picks the spot, a drag only moves the view: upright, the place is often outside the picture
       const h = useHud.getState(), x = this.toWorld(p.x, p.y).x;

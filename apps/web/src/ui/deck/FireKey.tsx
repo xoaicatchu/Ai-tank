@@ -1,0 +1,66 @@
+import './FireKey.css';
+import { memo, useEffect, useRef, useState, type PointerEvent as PE } from 'react';
+import { battle, CHARGE_SECONDS } from '../../game/BattleScene';
+import { useT } from '../../i18n';
+import { cap, css, useLive, usePick } from './shared';
+import { useTip } from './Tip';
+
+/** how far beside the button the mouse may let go and still fire, in CSS px */
+const SLIP = 40;
+/** the gauge runs clockwise over this many degrees; the rest, at the bottom, belongs to the key */
+const HALF = 152, turn = (d: number) => `rotate(${d}deg)`;
+/** Outlines of the letters, 40 high on a stem of 11: [width, path]. Drawn for this button, so the word has the same weight and corners as the tiles. */
+const GLYPHS: Record<string, [number, string]> = {
+  B: [29, 'M0 0H21L28 6V15L24.5 19.5L29 24V34L22 40H0ZM11 9.5H17.5V15.5H11ZM11 24H18V30.5H11Z'],
+  A: [32, 'M10.5 0H21.5L32 40H20.7L18.9 32.5H13.1L11.3 40H0ZM16 11L18.6 24H13.4Z'],
+  Ắ: [32, 'M10.5 0H21.5L32 40H20.7L18.9 32.5H13.1L11.3 40H0ZM16 11L18.6 24H13.4ZM3.5 -14.5H11.5L14 -10.5H18L20.5 -14.5H28.5L23.5 -5H8.5ZM13.5 -18.5L17.5 -27H27.5L21.5 -18.5Z'],
+  N: [29, 'M0 0H9.5L18.5 20V0H29V40H19.5L10.5 20V40H0Z'],
+  F: [24, 'M0 0H24V9.5H11V16H22V25.5H11V40H0Z'],
+  I: [11, 'M0 0H11V40H0Z'],
+  R: [30, 'M0 0H21L28 6V18.5L23.5 23.5L30 40H18.5L13.5 26.5H11V40H0ZM11 9.5H17.5V17H11Z'],
+  E: [24, 'M0 0H24V9.5H11V15.5H22V24.5H11V30.5H24V40H0Z'],
+  Y: [32, 'M0 0H11.8L16 12L20.2 0H32L21.5 24V40H10.5V24Z'],
+  L: [23, 'M0 0H11V30.5H23V40H0Z'],
+};
+const GAP = 4.5;
+/** The word in capitals: solid ink behind, two flat tones in front. */
+const Word = ({ text }: { text: string }) => {
+  let x = 0; const parts = [...text.normalize('NFC').toUpperCase()].map((c) => { const g = GLYPHS[c] ?? [0, '']; const at = x; x += g[0] + GAP; return { at, d: g[1] }; }), w = x - GAP, all = parts.map((p, i) => <path key={i} transform={`translate(${p.at})`} d={p.d} />);
+  return <svg className="dk-fire-word" viewBox="0 0 110 110" fillRule="evenodd" aria-hidden><defs><clipPath id="dk-fire-low"><path d="M-20 21H140V60H-20Z" /></clipPath></defs>
+    <g transform={`translate(55 ${/[^A-Z]/i.test(text) ? 60 : 53}) skewX(-7) scale(.82) translate(${-w / 2} -17)`}><g className="ink low" transform="translate(0 4)">{all}</g><g className="ink">{all}</g><g className="face">{all}</g><g className="shade" clipPath="url(#dk-fire-low)">{all}</g></g></svg>;
+};
+/** point on the gauge at `d` degrees from the top */
+const on = (d: number, r: number) => `${(75 + r * Math.sin((d * Math.PI) / 180)).toFixed(2)} ${(75 - r * Math.cos((d * Math.PI) / 180)).toFixed(2)}`;
+const TICKS = Array.from({ length: 9 }, (_, i) => (i + 1) * 0.2 * HALF - HALF);
+
+/** The one thing to press. A tap fires with the force on the ruler; held, the force runs until it is let go. Let go well outside, nothing is fired.
+ *  The rim shows the force: two half rings turn into their windows, so the compositor can run them by itself on the clock of the shot (`chargeAt`). */
+export const FireKey = memo(function FireKey() {
+  const { myTurn, flying, charging, hurry } = usePick((s) => ({ myTurn: s.myTurn, flying: s.flying, charging: s.charging, hurry: s.myTurn && !!s.endsAt && s.left <= 5 })), { t } = useT();
+  const pid = useRef<number | null>(null), [down, set] = useState(false), [out, setOut] = useState(false), box = useRef<DOMRect | null>(null), one = useRef<SVGSVGElement>(null), two = useRef<SVGSVGElement>(null), needle = useRef<HTMLElement>(null);
+  const free = () => { pid.current = null; set(false); setOut(false); }, near = (e: PE) => { const r = box.current!; return e.clientX > r.left - SLIP && e.clientX < r.right + SLIP && e.clientY > r.top - SLIP && e.clientY < r.bottom + SLIP; };
+  useLive((s) => s.power, (p) => { const d = (p / 100) * 2 * HALF; one.current!.style.transform = turn(Math.min(d, HALF) - HALF); two.current!.style.transform = turn(Math.max(d - HALF, 0) - HALF); needle.current!.style.transform = turn(d - HALF); });
+  useEffect(() => {
+    const scene = battle(); if (!charging || !scene) return;
+    const run = (e: Element, ...at: number[]) => { const a = e.animate(at.map((d) => ({ transform: turn(d) })), { duration: CHARGE_SECONDS * 1000, iterations: Infinity, direction: 'alternate' }); a.startTime = scene.chargeAt; return a; };
+    const runs = [run(one.current!, -HALF, 0, 0), run(two.current!, -HALF, -HALF, 0), run(needle.current!, -HALF, 0, HALF)];
+    return () => runs.forEach((a) => a.cancel());
+  }, [charging]);
+  // the turn can end under a held button, which then never hears of the release
+  useEffect(() => { if (!myTurn) free(); }, [myTurn]);
+  const tip = useTip()({ title: t(flying ? 'fly' : 'fire'), text: t(flying ? 'flyHint' : 'dkFire'), k: t('space') });
+  return <section className="dk-fire">
+    <button type="button" aria-label={t('fire')} disabled={!myTurn} {...tip} data-down={down && !out} data-out={out} className={`dk-fire-key fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''} ${hurry ? 'hurry' : ''}`} onContextMenu={(e) => e.preventDefault()} onClick={(e) => { if (!e.detail && pid.current === null) { battle()?.press(); battle()?.release(); } }}
+      onPointerDown={(e) => { tip.onPointerDown(); if (!myTurn || e.button || pid.current !== null) return; pid.current = e.pointerId; box.current = e.currentTarget.getBoundingClientRect(); cap(e); set(true); battle()?.press(); }} onPointerMove={(e) => { if (pid.current === e.pointerId) setOut(!near(e)); }}
+      onPointerCancel={() => { free(); battle()?.stopCharge(); }} onPointerUp={(e) => { if (pid.current !== e.pointerId) return; const ok = near(e); free(); if (ok) battle()?.release(e.timeStamp); else battle()?.stopCharge(); }}>
+      <i className="dk-fire-wave" />
+      <svg className="dk-fire-rim" viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="74" className="ink" /><path d={`M${on(-HALF, 66)}A66 66 0 1 1 ${on(HALF, 66)}`} className="track" /></svg>
+      <span className="dk-fire-half left"><svg ref={one} viewBox="0 0 150 150" aria-hidden><path d={`M${on(-HALF, 66)}A66 66 0 0 1 ${on(0, 66)}`} /></svg></span>
+      <span className="dk-fire-half right"><svg ref={two} viewBox="0 0 150 150" aria-hidden><path d={`M${on(0, 66)}A66 66 0 0 1 ${on(HALF, 66)}`} /></svg></span>
+      <svg className="dk-fire-ticks" viewBox="0 0 150 150" aria-hidden>{TICKS.map((d) => <path key={d} d={`M${on(d, 60)}L${on(d, 72)}`} />)}</svg>
+      <i ref={needle} className="dk-fire-needle" />
+      <svg className="dk-fire-side" viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="78" r="55" /></svg>
+      <span className="dk-fire-cap"><svg viewBox="0 0 110 110" aria-hidden><circle cx="55" cy="55" r="54" className="body" /><path d="M2 55A53 53 0 0 1 108 55Q55 65 2 55Z" className="top" /><circle cx="55" cy="55" r="51.5" className="edge" /></svg><i /><Word text={t(flying ? 'fly' : 'fire')} /></span>
+      <kbd className="dk-kbd">{t('space')}</kbd></button>
+  </section>;
+});

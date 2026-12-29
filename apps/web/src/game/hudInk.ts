@@ -33,6 +33,52 @@ export function drawPath(g: G, p: ArrayLike<number>, u: number, color: number, s
     walked += l;
   }
 }
+/** The colours of the console (ui/deck/tokens.css) for what is drawn into the field on a computer. */
+export const INKS = { ink: 0x0b1018, body: 0x1e2a3b, top: 0x26354a, text: 0xf4f7ff, gold: 0xffb52e, blue: 0x3fb8ff, low: 0xf7303c, dim: 0xb4c3d9 };
+const poly = (g: G, c: number, al: number, p: P[]) => g.fillStyle(c, al).fillPoints(p as Phaser.Math.Vector2[], true);
+/** a dot of ten corners: as round as a circle at this size and a tenth of the work */
+const TEN = Array.from({ length: 10 }, (_, i) => [Math.cos((i + 0.5) * 0.62832), Math.sin((i + 0.5) * 0.62832)] as const);
+const dot = (g: G, x: number, y: number, r: number, c: number, al = 1) => poly(g, c, al, TEN.map(([a, b]) => ({ x: x + a * r, y: y + b * r })));
+/** A thin arc at the gun: the part up to the angle and its pointer in colour, a hollow mark at the angle of the last shot. */
+export function drawArc(g: G, pt: (a: number, r: number) => P, u: number, r: number, angle: number, last: number | null, hue: number) {
+  const ring = (a0: number, a1: number, r0: number, r1: number, c: number, al = 1) => { const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / 4)), p: P[] = []; for (let i = 0; i <= n; i++) p.push(pt(a0 + ((a1 - a0) * i) / n, r1)); for (let i = n; i >= 0; i--) p.push(pt(a0 + ((a1 - a0) * i) / n, r0)); poly(g, c, al, p); };
+  const deg = (w: number) => ((w * u) / r) * 57.3, tri = (a: number, w: number, r0: number, r1: number, c: number) => poly(g, c, 1, [pt(a, r0), pt(a - deg(w), r1), pt(a + deg(w), r1)]);
+  ring(-deg(1.5), 90 + deg(1.5), r - 3 * u, r + 3 * u, INKS.ink, 0.85); ring(0, 90, r - 1.4 * u, r + 1.4 * u, INKS.text, 0.55);
+  if (angle > 0.3) ring(0, angle, r - 1.4 * u, r + 1.4 * u, hue);
+  for (const a of [0, 30, 60, 90]) { ring(a - deg(1.9), a + deg(1.9), r - 8.4 * u, r - 2.6 * u, INKS.ink, 0.85); ring(a - deg(0.8), a + deg(0.8), r - 7 * u, r - 1.4 * u, INKS.text); }
+  if (last !== null) { tri(last, 6.6, r + 3.2 * u, r + 14.6 * u, INKS.ink); tri(last, 4.6, r + 5.6 * u, r + 13 * u, INKS.text); tri(last, 2, r + 8.4 * u, r + 11.6 * u, INKS.ink); }
+  tri(angle, 7.2, r - 4 * u, r + 15.4 * u, INKS.ink); tri(angle, 5, r - 0.2 * u, r + 13.4 * u, hue);
+}
+/** The flight as flat dots at an even distance; the last shot (`old`) as small dim ones further apart. */
+export function drawBeads(g: G, p: ArrayLike<number>, u: number, color: number, skip: number, old = false) {
+  const gap = (old ? 11 : 14) * u; let total = 0, walked = 0, next = skip + gap; for (let i = 2; i < p.length; i += 2) total += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+  const at: [number, number, number][] = [];
+  for (let i = 2; i < p.length && next < total; i += 2) {
+    const dx = p[i] - p[i - 2], dy = p[i + 1] - p[i - 1], l = Math.hypot(dx, dy); if (!l) continue;
+    while (walked + l >= next && next < total - (old ? 0 : 8 * u)) { const k = (next - walked) / l; at.push([p[i - 2] + dx * k, p[i - 1] + dy * k, old ? 1.3 : 2.7 - (next / total) * 0.9]); next += gap; }
+    walked += l;
+  }
+  for (const [x, y, r] of at) dot(g, x, y, (r + (old ? 0.9 : 1.3)) * u, INKS.ink, old ? 0.45 : 0.8);
+  for (const [x, y, r] of at) dot(g, x, y, r * u, color, old ? 0.85 : 1);
+}
+/** Where the last shot came down: a small hollow diamond. */
+export function drawSpot(g: G, x: number, y: number, u: number) { for (const [r, c] of [[8, INKS.ink], [5.8, INKS.text], [2.8, INKS.ink]] as const) poly(g, c, 1, [{ x: x - r * u, y }, { x, y: y - r * u }, { x: x + r * u, y }, { x, y: y + r * u }]); }
+/** The tape on the ground: a mark each `step` world px, every fifth longer. Gives back where the figures belong. */
+export function drawTape(g: G, x0: number, step: number, end: number, y: number, u: number) {
+  const box = (x: number, y0: number, w: number, h: number, c: number, al: number) => g.fillStyle(c, al).fillRect(x, y0, w, h), a = Math.min(x0, x0 + step * end), w = Math.abs(step * end), figures: [number, number][] = [];
+  box(a - 2 * u, y - 1.7 * u, w + 4 * u, 3.4 * u, INKS.ink, 0.6);
+  for (let n = 0; n <= end; n++) { const h = (n % 5 ? 4 : 8) * u, x = x0 + n * step; box(x - 1.8 * u, y - h - 1.2 * u, 3.6 * u, h - 0.5 * u, INKS.ink, 0.6); if (n && n % 5 === 0) figures.push([n, x]); }
+  box(a - 0.7 * u, y - 0.6 * u, w + 1.4 * u, 1.2 * u, INKS.text, 0.8);
+  for (let n = 0; n <= end; n++) { const h = (n % 5 ? 4 : 8) * u; box(x0 + n * step - 0.7 * u, y - h, 1.4 * u, h, INKS.text, 0.95); }
+  return figures;
+}
+/** The plate behind a distance: an inked tile like those of the console, with a pointer down to what it measures. */
+export function drawPill(g: G, x: number, y: number, u: number, letters: number, hue: number) {
+  const w = (letters * 4.1 + 8) * u, h = 11 * u, cut = 6 * u;
+  const tile = (e: number, c: number, y1 = h) => poly(g, c, 1, [{ x: x - w + cut + e * 0.4, y: y - h + e }, { x: x + w - e, y: y - h + e }, { x: x + w - e, y: y + Math.min(y1, h - cut - e * 0.4) }, ...(y1 < h ? [] : [{ x: x + w - cut - e * 0.4, y: y + h - e }]), { x: x - w + e, y: y + (y1 < h ? y1 : h - e) }, { x: x - w + e, y: y - h + cut + e * 0.4 }]);
+  poly(g, INKS.ink, 1, [{ x: x - 8 * u, y: y + h - u }, { x: x + 8 * u, y: y + h - u }, { x, y: y + h + 9 * u }]); tile(0, INKS.ink); tile(2.2 * u, INKS.body); tile(2.2 * u, INKS.top, 0);
+  poly(g, hue, 1, [{ x: x - 4.6 * u, y: y + h + 0.8 * u }, { x: x + 4.6 * u, y: y + h + 0.8 * u }, { x, y: y + h + 6 * u }]);
+}
 /** Where the shot lands: a ring with four inward ticks, turning slowly. */
 export function drawReticle(g: G, x: number, y: number, u: number, color: number, spin: number) {
   for (const [w, c, a] of [[4.6, 0x050a12, 0.55], [2.1, color, 1]] as const) {

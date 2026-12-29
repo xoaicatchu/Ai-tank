@@ -1,0 +1,11 @@
+/* one flat tone, since words run over the whole of it; edge and corners are those of --dk-tile */
+.hud > .dk-tip { --dk-tip: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><path d='M12 1.5H40Q46.5 1.5 46.5 8V36L36 46.5H8Q1.5 46.5 1.5 40V12Z' fill='%231E2A3B' stroke='%230B1018' stroke-width='2.5' stroke-linejoin='round'/><path d='M12.8 3.6H39.6Q44.4 3.6 44.4 8.4V35.1L35.1 44.4H8.4Q3.6 44.4 3.6 39.6V12.8Z' fill='none' stroke='%23fff' stroke-opacity='.18' stroke-width='1.5' stroke-linejoin='round'/></svg>");
+  position: absolute; z-index: 6; width: max-content; min-width: 132px; max-width: 240px; padding: 10px 14px 12px; pointer-events: none; color: var(--dk-text); border: 1px solid transparent; border-image: var(--dk-tip) 16 fill / 16px / 1.5px; animation: dk-tip .12s ease-out; }
+@keyframes dk-tip { from { opacity: 0; transform: translateY(4px); } }
+.dk-tip p { display: flex; align-items: center; justify-content: space-between; gap: 14px; } .dk-tip strong { font: 800 16px/20px var(--font-stencil); color: var(--dk-text); } .dk-tip .dk-kbd { flex: none; }
+.dk-tip > span { display: block; margin-top: 4px; font: 500 13px/18px var(--font-sans); color: var(--dk-dim); text-wrap: pretty; }
+.dk-tip em { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 7px; border-top: 1.5px solid #0b1018; font: 700 14px/18px var(--font-stencil); color: var(--dk-text); } .dk-tip em + em { margin-top: 4px; padding-top: 0; border-top: 0; }
+.dk-tip em > svg { flex: none; width: 14px; height: 14px; } .dk-tip em > svg circle { fill: var(--dk-low); } .dk-tip em > svg path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+/* the beak points at the tile; it opens the lower edge of the box */
+.dk-tip-beak { position: absolute; left: calc(var(--x, 50%) - 15px); bottom: -15.4px; width: 28px; height: 18px; } .dk-tip-beak .f { fill: var(--dk-body); } .dk-tip-beak .o { fill: none; stroke: var(--dk-ink); stroke-width: 2.5; stroke-linejoin: round; } .dk-tip-beak .i { fill: none; stroke: #4b5564; stroke-width: 1.5; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { .hud > .dk-tip { animation: none; } }

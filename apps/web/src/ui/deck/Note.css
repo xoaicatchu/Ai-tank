@@ -1,0 +1,6 @@
+.dk-note { display: grid; place-items: center; pointer-events: none; }
+.dk-note p { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 14px; white-space: nowrap; font: 700 15px/28px var(--font-stencil); color: var(--dk-text); border: 1px solid transparent; border-image: var(--dk-tile) 16 fill / 11px / 1.5px; animation: dk-note .12s ease-out; }
+.dk-note .icon { flex: none; width: 16px; height: 16px; } .dk-note .fly .icon { color: var(--dk-blue); } .dk-note .jump .icon, .dk-note .place .icon { color: var(--dk-gold); }
+.dk-note .bad { animation: dk-note-no .16s linear; } .dk-note .bad svg { flex: none; width: 16px; height: 16px; } .dk-note .bad circle { fill: var(--dk-low); } .dk-note .bad path { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+@keyframes dk-note { from { opacity: 0; transform: translateY(4px); } } @keyframes dk-note-no { 25%, 75% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .dk-note p, .dk-note .bad { animation: none; } }

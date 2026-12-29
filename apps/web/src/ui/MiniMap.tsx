@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent as PE } from 'react';
+import { memo, useEffect, useRef, type PointerEvent as PE } from 'react';
 import { DISTANCE_UNIT } from '@tl/shared';
 import { rgb, THEMES } from '@tl/assets';
 import { battle } from '../game/BattleScene';
@@ -9,7 +9,7 @@ import { useHud } from '../store';
 const TOP = 130; // the sky above this height is not worth the space
 const mix = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k);
 /** A small tactical map: lit ground line, liquid, units with their heading, last impact, distance scale and what the camera sees. Tap to look there. */
-export function MiniMap() {
+export const MiniMap = memo(function MiniMap() {
   const ref = useRef<HTMLCanvasElement>(null), far = useRef<HTMLElement>(null), { t } = useT();
   useEffect(() => {
     const cv = ref.current!, c = cv.getContext('2d')!, ground = document.createElement('canvas'), th = THEMES[useHud.getState().config?.map ?? 'GREEN_VALLEY'], soil = rgb(th.terrain.soil); let seen = -1;
@@ -56,4 +56,4 @@ export function MiniMap() {
   }, []);
   const look = (e: PE<HTMLCanvasElement>) => { const m = battle()?.overview(), r = e.currentTarget.getBoundingClientRect(); if (m) battle()!.lookAt(((e.clientX - r.left) / r.width) * m.width, ((e.clientY - r.top) / r.height) * (m.height - TOP) + TOP); };
   return <div className="minimap" data-hit><canvas ref={ref} role="img" aria-label={t('minimap')} title={t('minimap')} onPointerDown={(e) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* synthetic events */ } look(e); }} onPointerMove={(e) => { if (e.buttons) look(e); }} /><p><span>{t('distance')}</span><b ref={far} className="num" /></p></div>;
-}
+});
