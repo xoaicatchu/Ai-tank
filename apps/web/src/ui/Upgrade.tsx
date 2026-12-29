@@ -8,7 +8,7 @@ import { Icon, Page, WeaponPic } from './bits';
 import { grownDamage } from './deck/shared';
 
 export const Coin = () => <svg viewBox="0 0 24 24" className="coin" aria-hidden><circle cx="12" cy="12" r="11" fill="#7a3d04" /><circle cx="12" cy="12" r="9.600" fill="#ffc53d" /><circle cx="12" cy="12" r="7" fill="#f09a1a" /><path d="m12 7 1.500 3.300 3.600.4-2.700 2.400.8 3.500-3.200-1.800-3.200 1.800.8-3.500-2.700-2.400 3.600-.4Z" fill="#fff3c4" /></svg>;
-export const Coins = () => { const n = usePrefs((s) => s.coins), { t } = useT(); return <span className="coins num" aria-label={`${n} ${t('coins')}`}><Coin />{n.toLocaleString('de-DE')}</span>; };
+export const Coins = () => { const n = usePrefs((s) => s.coins), { t, lang } = useT(); return <span className="coins num" aria-label={`${n} ${t('coins')}`}><Coin />{n.toLocaleString(lang === 'vi' ? 'de-DE' : 'en-US')}</span>; };
 export const useWaiting = () => { const d = usePrefs((s) => s.daily), g = usePrefs((s) => s.gift); return waiting(daily(d), gift(g).open); };
 
 /** One thing to improve: its level, what the next step brings, and the price on the button. */
@@ -34,7 +34,7 @@ export function Pay({ e, tank }: { e: Earned; tank: TankTypeId }) {
   const { t } = useT(), { pay } = e, d = daily(usePrefs((s) => s.daily)), list: [Key, number][] = [['payBase', pay.base], ['damage', pay.damage], ['payBoss', pay.boss], ['payStreak', pay.streak]];
   return <div className="pay"><div className="pay-sum panel cut"><b className="num"><Coin />+{pay.total}</b><ul>{list.filter(([, n]) => n > 0).map(([k, n]) => <li key={k}>{t(k)}{k === 'payStreak' ? ` x${e.streak}` : ''}<span className="num">+{n}</span></li>)}</ul>
     <ul className="pay-jobs">{missionsOf(d.day).map((m) => { const n = Math.min(m.goal, d.done[m.kind] ?? 0), ok = n >= m.goal, got = d.claimed.includes(m.kind); return <li key={m.kind} className={ok ? 'ok' : ''}><span>{t(`m_${m.kind}`)} {n}/{m.goal}</span>{got ? <Icon n="check" /> : ok ? <button type="button" onClick={() => { click(); takeMission(m.kind); }}><Coin />+{m.coins}</button> : <span className="num"><Coin />{m.coins}</span>}</li>; })}</ul></div>
-    <div className="pay-ups panel cut"><h3>{t('stronger')}<Coins /></h3><TankUps tank={tank} /><ShellUp id={e.shell} tank={tank} /></div></div>;
+    <div className="pay-ups panel cut"><h3>{t('stronger')}<Coins /></h3><div className="pay-cards"><TankUps tank={tank} /><ShellUp id={e.shell} tank={tank} /></div></div></div>;
 }
 
 /** Gift of the day and the three jobs of the day. */

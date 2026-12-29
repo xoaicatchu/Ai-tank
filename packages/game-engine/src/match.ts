@@ -219,6 +219,7 @@ export class Match implements World {
     });
     if (wrapped && this.config.crates && this.round % SUPPLY_EVERY === 0) this.supply(now);
 
+    if (this.config.mode === 'practice') this.burnTargets(now);
     const burning = this.zones.filter((z) => this.inZone(z, t));
     if (burning.length) {
       const r = new Resolver(this);
@@ -229,6 +230,12 @@ export class Match implements World {
     }
   }
 
+  /** Practice targets never have a turn of their own: they burn when the player's turn starts. */
+  private burnTargets(now: number) {
+    const r = new Resolver(this);
+    for (const t of this.tanks) if (t.bot === 'dummy' && t.alive) for (const z of this.zones) if (t.alive && this.inZone(z, t)) r.damage(t, z.damage, flatDamage, { tag: z.kind === 'fire' ? 'burn' : 'gas', by: this.tank(z.owner) ?? null });
+    r.run(); this.flush(r, now + 350);
+  }
   private inZone(z: ZoneState, t: TankState) {
     return z.points.some((p) => Math.abs(p.x - t.x) < z.r && Math.abs(p.y - t.y) < (z.kind === 'fire' ? 34 : z.r));
   }
@@ -378,7 +385,7 @@ export class Match implements World {
     if (r.enemyHit) t.stats.hits++;
     this.checksum = this.terrain.checksum();
     r.events.push({ t: duration, body: { type: 'terrain:checksum', value: this.checksum, carves: this.carves.length } });
-    this.brains.get(t.id)?.observe(r.firstImpact, this);
+    this.brains.get(t.id)?.observe(r.firstImpact, this, r.enemyHit);
     this.flush(r, now);
     this.resolveEndsAt = now + duration + TURN_GAP_MS + (r.kills ? 900 : 0);
     return { ok: true };
@@ -533,6 +540,23 @@ export class Match implements World {
     return { ok: true };
   }
 
+  // ---------------------------------------------------------------- a battle in one browser survives a reload
+  /** Everything that changes during a battle, as plain data. */
+  save() {
+    return structuredClone({
+      tanks: this.tanks, zones: this.zones, crates: this.crates, carves: this.carves, env: this.env, round: this.round, turnId: this.turnId, phase: this.phase, turnEndsAt: this.turnEndsAt, resolveEndsAt: this.resolveEndsAt, itemUsed: this.itemUsed, seq: this.seq,
+      order: this.order, cursor: this.cursor, ids: this.ids, fired: this.fired, turnStartedAt: this.turnStartedAt, steps: this.steps, breeze: this.breeze, rng: this.rng.state, brains: [...this.brains].map(([id, b]) => [id, b.save()] as const),
+    });
+  }
+  /** Goes on from `save()`; this match must be new and have the same config and players. A bot in the middle of its turn plans it again. */
+  load(s: ReturnType<Match['save']>) {
+    const { rng, brains, carves, ...rest } = structuredClone(s);
+    Object.assign(this, rest); this.rng.state = rng;
+    for (const op of carves) this.terrain.carve(op);
+    this.carves = carves; this.checksum = this.terrain.checksum();
+    for (const [id, b] of brains) this.brains.get(id)?.load(b);
+  }
+
   // ---------------------------------------------------------------- bots
   private runBot(t: TankState, now: number) {
     if (now < this.botNextAt) return;
@@ -583,7 +607,8 @@ export class Match implements World {
   private finish(now: number, winner: number | null, reason: MatchResult['reason']) {
     this.phase = 'ended';
     const score = (t: TankState) => t.stats.damage + t.stats.kills * 150;
-    const mvp = [...this.tanks].sort((a, b) => score(b) - score(a))[0];
+    // against bots the best of the winners, not a beaten tank that did more damage
+    const best = this.tanks.filter((t) => winner === null || !this.setups.some((p) => p.bot) || t.team === winner), mvp = best.sort((a, b) => score(b) - score(a))[0];
     const players: PlayerResult[] = this.tanks.map((t) => {
       const fav = (Object.entries(t.stats.weapons) as [WeaponId, number][]).sort((a, b) => b[1] - a[1])[0];
       const won = t.team === winner;

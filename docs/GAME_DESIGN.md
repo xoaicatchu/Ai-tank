@@ -6,7 +6,7 @@
 
 ## Skill và bàn
 
-- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 6 loại: skill riêng của xe và 5 skill chung (Sửa xe, Lá chắn, Dịch xe, Bắn đúp, Hộp đạn). Skill chung dùng 2 lần mỗi trận. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có, không tính vào 2 skill. Luyện tập có đủ mọi skill.
+- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 6 loại: skill riêng của xe và 5 skill chung (Sửa xe, Lá chắn, Dịch xe, Bắn đúp, Thêm đạn). Skill chung dùng 2 lần mỗi trận. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có, không tính vào 2 skill. Luyện tập có đủ mọi skill.
 - Thắng thì sang bàn kế tiếp ở bản đồ khác, gặp đối thủ khác. Thua thì đánh trận khác ở cùng số bàn, cũng đổi bản đồ và đối thủ. Số bàn được lưu.
 - Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 4,5%, bắn đau hơn 2%. Từ bàn 9 chỉ hiện nửa đầu đường đạn. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
 

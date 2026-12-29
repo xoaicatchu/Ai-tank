@@ -21,7 +21,7 @@ const fake = {
   stopCharge() { clearTimeout(pressTimer); pressAt = 0; if (get().charging) set({ charging: false }); },
   select(weapon: WeaponId) { set({ weapon }); }, fly() { if (get().myTurn) set({ flying: !get().flying }); }, skill() { change((t) => ({ ...t, skillCd: 3 })); },
   item(id: string) { if (id === 'TELEPORT') { set({ teleporting: !get().teleporting }); return; } const items = { ...get().items } as Record<string, number>; items[id]--; set({ items, itemUsed: true }); },
-  guide(on: boolean) { set({ guide: on }); }, recenter() { set({ free: false }); }, skip() {}, practice() {}, lookAt() {}, edge: () => null, overview: () => null,
+  showReach() {}, guide(on: boolean) { set({ guide: on }); }, recenter() { set({ free: false }); }, skip() {}, practice() {}, lookAt() {}, edge: () => null, overview: () => null,
 };
 const loop = (now: number) => {
   const dt = Math.min(0.1, (now - was) / 1000); was = now;

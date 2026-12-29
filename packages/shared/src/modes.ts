@@ -21,3 +21,8 @@ export const BOT_NAMES = [
   'Sắt Đen', 'Cú Đêm', 'Bão Cát', 'Lửa Rừng', 'Đại Bàng', 'Sóng Ngầm', 'Thép Lạnh', 'Hổ Xám', 'Mưa Đá', 'Sói Trắng', 'Gió Bấc', 'Núi Lửa',
   'Rắn Lục', 'Trâu Điên', 'Sấm Rền', 'Cá Mập', 'Diều Hâu', 'Bọ Cạp', 'Khói Lam', 'Vuốt Đồng', 'Gấu Nâu', 'Tia Chớp', 'Đá Tảng', 'Ong Vàng',
 ];
+/** The same names in the same order for an English screen. */
+export const BOT_NAMES_EN = [
+  'Black Iron', 'Night Owl', 'Sandstorm', 'Wildfire', 'Eagle', 'Undertow', 'Cold Steel', 'Grey Tiger', 'Hailstorm', 'White Wolf', 'North Wind', 'Volcano',
+  'Green Viper', 'Mad Buffalo', 'Thunder', 'Shark', 'Hawk', 'Scorpion', 'Blue Smoke', 'Bronze Claw', 'Brown Bear', 'Lightning', 'Boulder', 'Hornet',
+];

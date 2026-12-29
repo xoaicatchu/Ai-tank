@@ -48,7 +48,7 @@ export class Terrain {
     const y0 = clamp(Math.floor(Math.min(op.y, y2) - pad), 0, this.height);
     const y1 = clamp(Math.ceil(Math.max(op.y, y2) + pad), 0, this.height);
     const dx = x2 - op.x, dy = y2 - op.y, len2 = dx * dx + dy * dy;
-    let removed = 0;
+    const near = (op.r * 0.899) ** 2, far = (op.r * 1.121) ** 2; let removed = 0;
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         const i = y * this.width + x;
@@ -56,8 +56,9 @@ export class Terrain {
         const t = len2 ? clamp(((x - op.x) * dx + (y - op.y) * dy) / len2, 0, 1) : 0;
         const ex = x - op.x - dx * t, ey = y - op.y - dy * t;
         // ragged, natural looking rim
-        const rr = op.r * (0.9 + 0.22 * noise2(x / 9, y / 9, op.seed));
-        if (ex * ex + ey * ey <= rr * rr) { this.mask[i] = AIR; removed++; }
+        const d2 = ex * ex + ey * ey; if (d2 > far) continue; // the noise is slow and decides only on the rim
+        const rr = d2 < near ? Infinity : op.r * (0.9 + 0.22 * noise2(x / 9, y / 9, op.seed));
+        if (d2 <= rr * rr) { this.mask[i] = AIR; removed++; }
       }
     }
     return { rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, removed };

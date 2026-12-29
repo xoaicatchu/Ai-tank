@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { hexNum } from '@tl/assets';
 import { TEAM_COLORS } from '@tl/shared';
 
@@ -11,11 +11,18 @@ export const teamColor = (team: number) => ['#38a7ff', '#ff4d55'][seat(team)] ??
 
 type G = Phaser.GameObjects.Graphics;
 type P = { x: number; y: number };
+/** Fills a shape as triangles. Phaser would cut a path into triangles anew in every picture; this is done once, when the shape is drawn, with the same edges. */
+const poly = (g: G, c: number, al: number, p: P[]) => {
+  g.fillStyle(c, al); const n = p.length; let turn = 0, plain = true;
+  for (let i = 0; i < n && plain; i++) { const a = p[i], b = p[(i + 1) % n], d = p[(i + 2) % n], q = (b.x - a.x) * (d.y - b.y) - (b.y - a.y) * (d.x - b.x); if (q * turn < 0) plain = false; else if (q) turn = q; }
+  if (plain) { for (let i = 2; i < n; i++) g.fillTriangle(p[0].x, p[0].y, p[i - 1].x, p[i - 1].y, p[i].x, p[i].y); return; }
+  const t = Phaser.Geom.Polygon.Earcut(p.flatMap((q) => [q.x, q.y])) as number[]; for (let i = 0; i < t.length; i += 3) { const a = p[t[i]], b = p[t[i + 1]], d = p[t[i + 2]]; g.fillTriangle(a.x, a.y, b.x, b.y, d.x, d.y); }
+};
 /** The dial around the turret. `pt(angle, radius)` gives world points, `u` is one screen pixel. */
 export function drawDial(g: G, pt: (a: number, r: number) => P, u: number, r: number, angle: number, last: number | null, blue: boolean) {
   const hot = blue ? 0x4cc6ff : 0xffb52e;
   // filled ring pieces instead of thick strokes: translucent strokes show their joints
-  const ring = (a0: number, a1: number, r0: number, r1: number, c: number, al: number) => { const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / 3)), p: P[] = []; for (let i = 0; i <= n; i++) p.push(pt(a0 + ((a1 - a0) * i) / n, r1)); for (let i = n; i >= 0; i--) p.push(pt(a0 + ((a1 - a0) * i) / n, r0)); g.fillStyle(c, al).fillPoints(p as Phaser.Math.Vector2[], true); };
+  const ring = (a0: number, a1: number, r0: number, r1: number, c: number, al: number) => { const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / 3)), p: P[] = []; for (let i = 0; i <= n; i++) p.push(pt(a0 + ((a1 - a0) * i) / n, r1)); for (let i = n; i >= 0; i--) p.push(pt(a0 + ((a1 - a0) * i) / n, r0)); poly(g, c, al, p); };
   // a thin line with ticks, no plate behind it: the battlefield stays in sight. Dark seams keep it readable on snow and sky
   ring(-1, 91, r + 7.2 * u, r + 11.8 * u, 0x05080d, 0.8); ring(-0.5, 90.5, r + 8.6 * u, r + 10.4 * u, 0xffffff, 0.95);
   if (angle > 0.3) { ring(0, angle, r + 5.8 * u, r + 11.8 * u, 0x05080d, 0.9); ring(0, angle, r + 7.2 * u, r + 10.6 * u, hot, 1); }
@@ -29,7 +36,6 @@ export function drawDial(g: G, pt: (a: number, r: number) => P, u: number, r: nu
 }
 /** The colours of the console (ui/deck/tokens.css) for what is drawn into the field on a computer. */
 export const INKS = { ink: 0x0b1018, body: 0x1e2a3b, top: 0x26354a, text: 0xf4f7ff, gold: 0xffb52e, blue: 0x3fb8ff, low: 0xf7303c, dim: 0xb4c3d9 };
-const poly = (g: G, c: number, al: number, p: P[]) => g.fillStyle(c, al).fillPoints(p as Phaser.Math.Vector2[], true);
 /** a dot of twelve corners: as round as a circle at this size and a tenth of the work */
 const TWELVE = Array.from({ length: 12 }, (_, i) => [Math.cos((i + 0.5) * 0.5236), Math.sin((i + 0.5) * 0.5236)] as const);
 const dot = (g: G, x: number, y: number, r: number, c: number, al = 1) => poly(g, c, al, TWELVE.map(([a, b]) => ({ x: x + a * r, y: y + b * r })));
@@ -123,7 +129,7 @@ export function drawPlateName(g: G, x: number, y: number, w: number, u: number, 
 export function drawPlate(g: G, x: number, y: number, u: number, o: { hp: number; shown: number; step: number; shield: number; team: number; bob: number | null }) {
   const w = 76 * u, h = 8 * u, x0 = x - w / 2, s = 0.45, hp = Math.max(0, Math.min(1, o.hp)), shown = Math.max(hp, Math.min(1, o.shown)), tc = hexNum(teamColor(o.team));
   // a slice of the bar between two parts of its length and of its height; the slant leans the same way at every height
-  const cut = (a: number, b: number, t: number, e: number, c: number, al = 1) => { const L = x0 + w * a, R = x0 + w * b; g.fillStyle(c, al).fillPoints([{ x: L + (1 - t) * h * s, y: y + h * t }, { x: R + (1 - t) * h * s, y: y + h * t }, { x: R + (1 - e) * h * s, y: y + h * e }, { x: L + (1 - e) * h * s, y: y + h * e }] as Phaser.Math.Vector2[], true); };
+  const cut = (a: number, b: number, t: number, e: number, c: number, al = 1) => { const L = x0 + w * a, R = x0 + w * b; poly(g, c, al, [{ x: L + (1 - t) * h * s, y: y + h * t }, { x: R + (1 - t) * h * s, y: y + h * t }, { x: R + (1 - e) * h * s, y: y + h * e }, { x: L + (1 - e) * h * s, y: y + h * e }]); };
   const m = 1 / (w / u), v = 1 / (h / u);
   cut(-2.4 * m, 1 + 2.4 * m, -2.4 * v, 1 + 2.4 * v, INKS.ink); cut(0, 1, 0, 1, 0x20131a);
   if (shown > hp) cut(hp, shown, 0, 1, 0xffd9a0);
@@ -131,10 +137,10 @@ export function drawPlate(g: G, x: number, y: number, u: number, o: { hp: number
   if (hp > 0) { cut(0, hp, 0, 0.5, a); cut(0, hp, 0.5, 1, b); }
   for (let k = o.step; k < 0.99; k += o.step) cut(k - 0.6 * m, k + 0.6 * m, 0, 1, INKS.ink, 0.55);
   if (o.shield > 0) cut(0, Math.min(1, o.shield), -0.05, 0.3, 0x58cfff);
-  const px = x0 - 10 * u, py = y + h / 2, badge = (r: number, col: number) => { g.fillStyle(col); if (seat(o.team) % 2) g.fillTriangle(px - r, py + r * 0.85, px + r, py + r * 0.85, px, py - r * 1.1); else g.fillPoints([{ x: px - r, y: py }, { x: px, y: py - r }, { x: px + r, y: py }, { x: px, y: py + r }] as Phaser.Math.Vector2[], true); };
+  const px = x0 - 10 * u, py = y + h / 2, badge = (r: number, col: number) => { if (seat(o.team) % 2) g.fillStyle(col).fillTriangle(px - r, py + r * 0.85, px + r, py + r * 0.85, px, py - r * 1.1); else poly(g, col, 1, [{ x: px - r, y: py }, { x: px, y: py - r }, { x: px + r, y: py }, { x: px, y: py + r }]); };
   badge(8.4 * u, 0x05080d); badge(6 * u, tc);
   // whose turn it is: a chevron above the name
-  if (o.bob !== null) { const ay = y - (30 + o.bob * 3) * u; for (const [r, col] of [[12, 0x05080d], [8.6, 0xffb52e]] as const) g.fillStyle(col).fillPoints([{ x: x - r * u, y: ay - r * 0.62 * u }, { x: x, y: ay - r * 0.2 * u }, { x: x + r * u, y: ay - r * 0.62 * u }, { x: x, y: ay + r * 0.62 * u }] as Phaser.Math.Vector2[], true); }
+  if (o.bob !== null) { const ay = y - (30 + o.bob * 3) * u; for (const [r, col] of [[12, 0x05080d], [8.6, 0xffb52e]] as const) poly(g, col, 1, [{ x: x - r * u, y: ay - r * 0.62 * u }, { x: x, y: ay - r * 0.2 * u }, { x: x + r * u, y: ay - r * 0.62 * u }, { x: x, y: ay + r * 0.62 * u }]); }
 }
 
 export type Pop = 'hit' | 'critical' | 'burn' | 'gas' | 'shield' | 'heal' | 'word' | 'gold';

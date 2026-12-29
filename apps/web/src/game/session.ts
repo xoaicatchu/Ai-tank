@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { armorMul, bossTank, BOT_NAMES, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
+import { armorMul, bossTank, BOT_NAMES, BOT_NAMES_EN, ENGINE_VERSION, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -23,9 +23,18 @@ export interface Session {
   send(i: IntentInput, turnId: number): Promise<IntentReply>;
   requestTerrain?(): void;
   leave(): void;
+  /** keeps a battle that would be lost with the page */
+  save?(): void;
 }
 let counter = 0;
 export const actionId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+
+/** The battle that is being played in this tab, for the case that the page is loaded again. */
+const SAVE = 'tl-battle';
+/** How the battle after this one is made. */
+type Run = { mode: Exclude<GameMode, 'practice'>; first?: MapId } | { first: MapId; second: TankTypeId };
+interface Saved { version: string; id: string; config: MatchConfig; players: PlayerSetup[]; mine: string[]; clock: number; state: ReturnType<Match['save']>; first: MatchSnapshot; log: GameEvent[]; saved: boolean; run: Run }
+export const dropSave = () => { try { sessionStorage.removeItem(SAVE); } catch { /* storage can be blocked */ } };
 
 /** Runs the authoritative Match class in this browser: practice, AI and shared-device games. */
 export class LocalSession implements Session {
@@ -39,22 +48,38 @@ export class LocalSession implements Session {
   readonly match: Match;
   /** belongs to the saved run of stages */
   saved = false;
-  private first: MatchSnapshot;
-  constructor(readonly config: MatchConfig, readonly players: PlayerSetup[], readonly mine: string[]) {
-    this.matchId = `local-${actionId()}`;
-    this.match = new Match(this.matchId, config, players, (e) => { this.queue.push(...e); this.log.push(...e); });
+  /** set: the battle can go on after a reload */
+  run: Run | null = null;
+  private first: MatchSnapshot; private again: MatchSnapshot | null = null; private changed = false;
+  constructor(readonly config: MatchConfig, readonly players: PlayerSetup[], readonly mine: string[], old?: Saved) {
+    this.matchId = old?.id ?? `local-${actionId()}`;
+    this.match = new Match(this.matchId, config, players, (e) => { this.queue.push(...e); this.log.push(...e); this.changed ||= e.some((x) => ['turn:start', 'weapon:fire', 'tank:fly', 'item:use', 'skill:use'].includes(x.type)); });
     this.team = mine.length === 1 ? players.find((p) => p.id === mine[0])!.team : null;
+    if (old) {
+      this.match.load(old.state); this.clock = old.clock; this.first = old.first; this.log.push(...old.log); this.saved = old.saved; this.run = old.run;
+      // the flight was cut off by the reload, its result stands
+      if (this.match.phase === 'resolving') this.match.resolveEndsAt = Math.min(this.match.resolveEndsAt, this.clock + 900);
+      this.again = this.match.snapshot(this.clock); for (const t of this.again.tanks) if (this.team !== null && t.team !== this.team && t.statuses.some((s) => s.kind === 'cloak')) t.hidden = true;
+      return;
+    }
     this.first = this.match.snapshot(this.clock);
     this.match.start(this.clock + 1200);
   }
   now() { return this.clock; }
-  update(dt: number) { this.clock += Math.min(dt, 250); this.match.tick(this.clock); }
+  update(dt: number) { this.clock += Math.min(dt, 250); this.match.tick(this.clock); if (this.changed) this.save(); }
   /** A copy: the battle screen keeps changing what it gets, and the replay needs the untouched start. */
-  snapshot() { return structuredClone(this.first); }
+  snapshot() { return structuredClone(this.again ?? this.first); }
+  get resumed() { return !!this.again; }
   drain() { const q = this.queue; this.queue = []; return structuredClone(q); }
   takeResync() { return null; }
   async send(i: IntentInput, turnId: number) { return this.match.handle(this.match.current?.id ?? '', { ...i, turnId, actionId: actionId() } as Intent, this.clock); }
-  leave() {}
+  /** After the end the last state before it stays, until the reward is booked (growth.ts). */
+  save() {
+    this.changed = false; if (!this.run || this.match.result) return;
+    const s: Saved = { version: ENGINE_VERSION, id: this.matchId, config: this.config, players: this.players, mine: this.mine, clock: this.clock, state: this.match.save(), first: this.first, log: this.log, saved: this.saved, run: this.run };
+    try { sessionStorage.setItem(SAVE, JSON.stringify(s)); } catch { dropSave(); }
+  }
+  leave() { if (this.run) dropSave(); }
   replay(): ReplayData { return { version: this.first.engine, start: this.first, events: this.log }; }
 }
 
@@ -95,7 +120,7 @@ const grown = (): PlayerSetup => { const p = usePrefs.getState(), u = p.ups[p.ta
 export const botSetup = (i: number, team: number, level: BotLevel): PlayerSetup => {
   const old = met(), type = pick(TANK_IDS.filter((t) => t !== usePrefs.getState().tank && !old.slice(0, 4).includes(t))), name = pick(BOT_NAMES.filter((n) => !old.includes(n)));
   try { localStorage.setItem(MET, JSON.stringify([name, type, ...old].slice(0, 24))); } catch { /* private mode: only the memory of the last opponents is lost */ }
-  return { id: `bot${i}`, name, team, type, paint: TANKS[type].color, loadout: botPerks(type), bot: level };
+  return { id: `bot${i}`, name: usePrefs.getState().lang === 'vi' ? name : BOT_NAMES_EN[BOT_NAMES.indexOf(name)], team, type, paint: TANKS[type].color, loadout: botPerks(type), bot: level };
 };
 
 export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, stage: number, turnSeconds = 25) {
@@ -111,16 +136,24 @@ const otherMap = (m: MapId) => pick(MAP_IDS.filter((x) => x !== m));
 export const stageMap = (n: number) => MAP_IDS[(n - 1) % MAP_IDS.length];
 /** Makes one battle after the other. It is told how the last one ended: a win leads to the next, harder stage, anything else to another battle of the same stage.
  *  Without `from` it is the saved run, which goes on after a reload; the result screen saves it. */
-export function stageRun(mode: Exclude<GameMode, 'practice'>, first?: MapId, from?: number) {
-  let n = from ?? 0, map: MapId | null = null;
+export function stageRun(mode: Exclude<GameMode, 'practice'>, first?: MapId, from?: number, /** the battlefield of the battle before */ last: MapId | null = null) {
+  let n = from ?? 0, map = last;
   return (won?: boolean) => {
     if (from === undefined) n = usePrefs.getState().stage; else if (won) n++;
     map = map === null ? first ?? stageMap(n) : won && !first && stageMap(n) !== map ? stageMap(n) : otherMap(map);
-    const s = vsAi(mode, map, n); s.saved = from === undefined; return s;
+    const s = vsAi(mode, map, n); s.saved = from === undefined; s.run = { mode, first }; return s;
   };
 }
 /** Two players: the next battle is somewhere else. */
-export function duels(first: MapId, second: TankTypeId) { let map: MapId | null = null; return () => hotseat((map = map === null ? first : otherMap(map)), second); }
+export function duels(first: MapId, second: TankTypeId, last: MapId | null = null) { let map = last; return () => { const s = hotseat((map = map === null ? first : otherMap(map)), second); s.run = { first, second }; return s; }; }
+/** The battle that a reload cut off, and how to go on after it. */
+export function resume(): { session: LocalSession; make: (won?: boolean) => LocalSession } | null {
+  try {
+    const raw = sessionStorage.getItem(SAVE); if (!raw) return null;
+    const o = JSON.parse(raw) as Saved, { run, config: { map, stage } } = o; if (o.version !== ENGINE_VERSION) throw new Error('other version');
+    return { session: new LocalSession(o.config, o.players, o.mine, o), make: 'second' in run ? duels(run.first, run.second, map) : stageRun(run.mode, run.first, o.saved ? undefined : stage, map) };
+  } catch { dropSave(); return null; }
+}
 /** The second player's tank when nothing else was chosen: another one than the first player's. */
 export const otherTank = (): TankTypeId => (usePrefs.getState().tank === 'FALCON' ? 'RANGER' : 'FALCON');
 export function hotseat(map: MapId, second = otherTank()) {

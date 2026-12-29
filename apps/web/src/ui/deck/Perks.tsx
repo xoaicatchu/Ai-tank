@@ -11,8 +11,8 @@ import { Pic, usePick } from './shared';
 import { useTip } from './Tip';
 
 /** Why a tile cannot be used now. `word` is the short one in the foot of the tile, `why` the whole sentence. */
-interface Block { state: 'cool' | 'jam' | 'spent' | 'full' | 'used' | 'wait'; why: string; word?: string; /** turns left */ turns?: number; /** of how many */ of?: number }
-interface Perk { kind?: string; name: string; text: string; k: string; /** 52 x 56 without a name */ small?: boolean; /** armed, waiting for its target */ on?: boolean; block?: Block | null; count?: number; use: () => void; children: ReactNode }
+interface Block { state: 'cool' | 'jam' | 'spent' | 'full' | 'used' | 'far' | 'wait'; why: string; word?: string; /** turns left */ turns?: number; /** of how many */ of?: number }
+interface Perk { kind?: string; name: string; text: string; k: string; /** 52 x 56 without a name */ small?: boolean; /** armed, waiting for its target */ on?: boolean; block?: Block | null; count?: number; /** the mouse is on it, or has left */ over?: (on: boolean) => void; use: () => void; children: ReactNode }
 
 /** The body of a tile, drawn at its real size: ink edge, two flat tones, a foot from `foot` down, a thin light inside. Top left and bottom right are cut, as on every tile of the console. */
 const Plate = memo(function Plate({ w, h, foot }: { w: number; h: number; foot: number }) {
@@ -33,7 +33,7 @@ const Ring = ({ n, of }: { n: number; of: number }) => {
 const clear = () => { if (useNote.getState().place === 'perks') useNote.setState({ place: null }); };
 
 /** A tile. A blocked one is aria-disabled and not disabled, so that a press still answers: it shakes and says why. */
-function Sup({ kind = '', name, text, k, small, on, block, count = 0, use, children }: Perk) {
+function Sup({ kind = '', name, text, k, small, on, block, count = 0, over, use, children }: Perk) {
   const tip = useTip(), ref = useRef<HTMLButtonElement>(null), word = block?.word;
   const press = () => {
     if (!block) { clear(); click(); use(); return; }
@@ -41,7 +41,7 @@ function Sup({ kind = '', name, text, k, small, on, block, count = 0, use, child
     complain('perks', block.why); sound()?.sfx('error');
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) ref.current?.animate([0, -4, 4, -3, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })), 180);
   };
-  return <button ref={ref} type="button" data-k={k} data-state={block?.state ?? 'ready'} className={`dk-sup sup ${kind} ${on ? 'on' : ''}`} aria-pressed={on} aria-disabled={!!block} aria-label={name} {...tip({ title: name, text, k, why: block?.why })} onMouseDown={(e) => e.preventDefault()} onClick={press}>
+  return <button ref={ref} type="button" data-k={k} data-state={block?.state ?? 'ready'} className={`dk-sup sup ${kind} ${on ? 'on' : ''}`} aria-pressed={on} aria-disabled={!!block} aria-label={name} {...tip({ title: name, text, k, why: block?.why })} onMouseEnter={() => over?.(true)} onMouseLeave={() => over?.(false)} onMouseDown={(e) => e.preventDefault()} onClick={press}>
     <Plate w={small ? 52 : 72} h={small ? 56 : 120} foot={small ? (word && !block?.turns ? 37 : 56) : word ? 74 : 90} />
     <span className="dk-perks-art">{block?.turns ? <Ring n={block.turns} of={block.of ?? block.turns} /> : block?.state === 'jam' ? <Icon n="lock" className="dk-perks-lock" /> : children}</span>
     <kbd className="dk-kbd">{k}</kbd>{count > 0 && <i className="dk-perks-n"><small>×</small>{count}</i>}
@@ -56,7 +56,7 @@ const Line = memo(function Line({ armed }: { armed: string }) {
 
 /** Fly, the tank's own skill and every carried item, always in sight: one press uses it. */
 export const Perks = memo(function Perks({ self }: { self: HudTank }) {
-  const { items, itemUsed, myTurn, mode, bag, flying, teleporting } = usePick((s) => ({ items: s.items, itemUsed: s.itemUsed, myTurn: s.myTurn, mode: s.config?.mode, bag: s.config?.items, flying: s.flying, teleporting: s.teleporting })), { l, t } = useT(), skill = TANKS[self.type].skill;
+  const { items, itemUsed, myTurn, mode, bag, flying, teleporting, far } = usePick((s) => ({ far: s.far, items: s.items, itemUsed: s.itemUsed, myTurn: s.myTurn, mode: s.config?.mode, bag: s.config?.items, flying: s.flying, teleporting: s.teleporting })), { l, t } = useT(), skill = TANKS[self.type].skill;
   const row = useRef<HTMLDivElement>(null), jam = self.statuses.some((s) => s.kind === 'emp'), own = bag ? (Object.keys(items) as ItemId[]) : [], first = self.hasSkill ? 2 : 1, many = own.length + first > 3;
   // A key for a blocked tile gets the same answer as the mouse, and the battle does not see it: it would put its own message on top.
   useEffect(() => {
@@ -80,7 +80,7 @@ export const Perks = memo(function Perks({ self }: { self: HudTank }) {
     <Line armed={flying ? 'F' : tele >= 0 ? `${tele + first}` : ''} />
     <div ref={row} className={`dk-perks-row ${many ? 'many' : ''}`} data-hit>
       <Sup small={many} kind="dk-sup-fly" name={t('fly')} text={t('flyHint')} k="F" on={flying} block={cool(self.flyCd, FLY_COOLDOWN) ?? wait} use={() => battle()?.fly()}><Pic name="icon-fly"><Icon n="fly" className="ico" /></Pic></Sup>
-      {self.hasSkill && <Sup small={many} name={l(skill.name)} text={l(skill.desc)} k="1" block={jammed ?? cool(self.skillCd, skill.cooldown) ?? wait} use={() => battle()?.skill()}><i data-skill hidden /><Pic name={`icon-s-${skill.id}`}><SkillIcon id={skill.id} className="ico" /></Pic></Sup>}
+      {self.hasSkill && <Sup small={many} name={l(skill.name)} text={l(skill.desc)} k="1" block={jammed ?? cool(self.skillCd, skill.cooldown) ?? wait ?? (far ? { state: 'far', word: l({ vi: 'Ngoài tầm', en: 'Too far' }), why: l({ vi: 'Địch ngoài tầm', en: 'Enemy out of range' }) } : null)} over={(on) => battle()?.showReach(on)} use={() => battle()?.skill()}><i data-skill hidden /><Pic name={`icon-s-${skill.id}`}><SkillIcon id={skill.id} className="ico" /></Pic></Sup>}
       {own.map((i, n) => <Sup key={i} small={many} name={l(ITEMS[i].name)} text={l(ITEMS[i].desc)} k={`${n + first}`} on={i === 'TELEPORT' ? teleporting : undefined} block={item(i) ?? wait} count={items[i]! < 90 ? items[i] : 0} use={() => battle()?.item(i)}><Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic></Sup>)}
     </div>
   </section>;

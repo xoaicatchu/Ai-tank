@@ -173,11 +173,28 @@ export class Resolver {
     let x = hit.x, y = hit.y;
     for (let i = 0; i < 60 && !free(x, y); i++) { x -= (hit.vx / l) * 2; y -= (hit.vy / l) * 2 + 1; }
     if (!free(x, y)) return;
-    const from = t.x;
-    t.x = clamp(Math.round(x), 20, this.w.terrain.width - 20); t.y = Math.round(y); t.tilt = tiltAt(this.w.terrain, t.x, t.y);
+    const from = t.x, side = this.beside(t, x, y, free);
+    t.x = side ? side.x : clamp(Math.round(x), 20, this.w.terrain.width - 20); t.y = side ? side.y : Math.round(y); t.tilt = tiltAt(this.w.terrain, t.x, t.y);
     this.emit({ type: 'tank:land', tankId: t.id, x: t.x, y: t.y, tilt: t.tilt });
     const b = this.wake(t);
-    b.vx = Math.sign(t.x - from) * 40;
+    b.vx = side ? 0 : Math.sign(t.x - from) * 40;
+  }
+  /** Nobody lands inside another tank: the nearest dry, not too steep place a hull width away from everyone, first on the side the glider came from. Null: the place is free, or there is no better one. */
+  private beside(t: TankState, x: number, y: number, free: (x: number, y: number) => boolean): { x: number; y: number } | null {
+    const { terrain, tanks, hazardY, mapId } = this.w, others = tanks.filter((k) => k !== t && k.alive), hits = (px: number, py: number) => others.find((k) => Math.abs(k.x - px) < TANK_HIT_RADIUS * 2 && Math.abs(k.y - py) < 60);
+    const foe = hits(x, y); if (!foe) return null;
+    const back = Math.sign(t.x - foe.x) || 1, steep = Math.min(0.6, rad(MAPS[mapId].slideAngle));
+    for (let d = TANK_HIT_RADIUS * 2 + 2; d <= 170; d += 6) for (const s of [back, -back]) {
+      const px = Math.round(foe.x + s * d); if (px < 20 || px > terrain.width - 20) continue;
+      // from a little above the other tank down to the ground beside it
+      for (let up = 60; up >= -40; up -= 10) {
+        if (!free(px, foe.y - up)) continue;
+        const sy = supportY(terrain, px, terrain.scanDown(px, foe.y - up));
+        if (sy - foe.y < 90 && sy < hazardY - 12 && free(px, sy) && Math.abs(tiltAt(terrain, px, sy)) <= steep && !hits(px, sy)) return { x: px, y: Math.round(sy) };
+        break;
+      }
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------- damage

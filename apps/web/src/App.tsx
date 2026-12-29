@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { MAPS, type MapId } from '@tl/shared';
 import { loadBattle } from './game/art';
 import { battle, startBattle, stopBattle } from './game/BattleScene';
-import type { Session } from './game/session';
+import { resume, type Session } from './game/session';
 import { music } from './game/sound';
 import { useT } from './i18n';
-import { connect, OFFLINE_BUILD, rooms, setOnMatch } from './net/client';
+import { connect, OFFLINE_BUILD, rooms, serverNow, setOnMatch } from './net/client';
 import { useApp, useHud } from './store';
 import { Garage } from './ui/Garage';
 import { Hud } from './ui/Hud';
@@ -27,7 +27,8 @@ export function App() {
     // read-only numbers for the end-to-end tests and for profiling
     try { if (localStorage.getItem('tl-debug')) (window as unknown as { __tl: unknown }).__tl = () => battle()?.probe(); } catch { /* storage can be blocked in an embedded page */ }
     void connect(); music('menu');
-    const code = new URLSearchParams(location.search).get('room');
+    const code = new URLSearchParams(location.search).get('room'), old = code ? null : resume();
+    if (old) { enter(old.session, old.make); useApp.getState().go('battle'); }
     if (code) { useApp.getState().patch({ joinCode: code.toUpperCase().slice(0, 5) }); history.replaceState(null, '', '/'); useApp.getState().go('join'); }
   }, []);
   // Esc leaves a page of the menu, as in every game on a computer
@@ -41,6 +42,7 @@ export function App() {
     if (!again) return; const { userId, patch } = useApp.getState(), me = room?.players.find((p) => p.id === userId);
     if (!room || !me || room.inMatch || room.ranked) { patch({ again: 0 }); return; }
     if (room.hostId !== userId) { patch({ again: 0 }); if (!me.ready) void rooms.ready(true); return; }
+    if (online && !me.ready) void rooms.ready(true); // nobody waits for the host's own mark, but it tells the others
     if (online && room.players.length >= again && room.players.every((p) => p === me || p.bot || (p.ready && p.connected))) { patch({ again: 0 }); void rooms.start(); }
   }, [again, room, online]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
@@ -50,8 +52,15 @@ export function App() {
       : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'quests' ? <Quests /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home play={play} />}
     {room && !['room', 'battle'].includes(screen) && <button type="button" className="btn btn-fire to-room" onClick={() => go('room')}>{t('toRoom')} {room.code}</button>}
     {!online && !OFFLINE_BUILD && (room || queued) && <div role="status" className="notice net-lost cut panel">{t('reconnecting')}</div>}
+    {screen === 'battle' && online && <Away />}
     {notice && <div role="status" className="notice cut panel">{notice}</div>}
   </>;
+}
+/** Who dropped out of the running match, with the seconds the server still waits. */
+function Away() {
+  const away = useApp((s) => s.away), tanks = useHud((s) => s.tanks), kind = useHud((s) => s.kind), me = useApp((s) => s.userId), [, tick] = useState(0), { t } = useT(), list = Object.entries(away).filter(([id]) => id !== me);
+  useEffect(() => { if (!list.length) return; const i = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(i); }, [list.length]);
+  return kind === 'online' && list.length ? <div role="status" className="notice net-lost cut panel num">{list.map(([id, until]) => <div key={id}>{tanks.find((k) => k.id === id)?.name} {t('awayWait').replace('{n}', `${Math.max(0, Math.ceil((until - serverNow()) / 1000))}`)}</div>)}</div> : null;
 }
 function Battle({ session, play, again }: { session: Session; play: (s: Session) => void; again?: (won: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null), ready = useHud((s) => s.ready), result = useHud((s) => s.result), [failed, setFailed] = useState(false), { t } = useT();

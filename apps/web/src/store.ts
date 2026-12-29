@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_LOADOUT, PERK_IDS, TANKS, type MissionKind, type Shells, type TankUps, type ItemId, type Lang, type PerkId, type TankTypeId, type WeaponId } from '@tl/shared';
+import { DEFAULT_LOADOUT, LOADOUT_SIZE, PERK_IDS, TANK_IDS, TANKS, UP_MAX, WEAPON_IDS, type MissionKind, type Shells, type TankUps, type ItemId, type Lang, type PerkId, type TankTypeId, type WeaponId } from '@tl/shared';
 import type { ChatMessage, Loadout, MatchConfig, MatchResult, Phase, RoomState, TankState } from '@tl/protocol';
 
 
@@ -12,24 +12,40 @@ interface Prefs {
   set: (p: Partial<Omit<Prefs, 'set'>>) => void;
 }
 const randomName = () => `Pháo thủ ${Math.floor(1000 + Math.random() * 9000)}`;
+/** The name everybody starts with follows the language; a name of one's own stays. */
+const named = <T extends { name: string; lang: Lang }>(p: T): T => { const n = /^(?:Pháo thủ|Gunner) (\d{4})$/.exec(p.name)?.[1]; return n ? { ...p, name: `${p.lang === 'vi' ? 'Pháo thủ' : 'Gunner'} ${n}` } : p; };
+/** What was stored may be damaged or edited by hand: every field that makes no sense goes back to its default, the others stay. */
+export function clean(saved: unknown, d: Prefs): Prefs {
+  const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>, s = obj(saved);
+  const num = (v: unknown, lo: number, hi: number, or: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or), int = (v: unknown, lo: number, hi: number, or: number) => Math.floor(num(v, lo, hi, or)), yes = (v: unknown, or: boolean) => (typeof v === 'boolean' ? v : or);
+  const some = <K extends string>(keys: readonly K[], from: unknown, f: (v: unknown) => number) => { const o = obj(from); return Object.fromEntries(keys.filter((k) => f(o[k]) > 0).map((k) => [k, f(o[k])])) as Partial<Record<K, number>>; };
+  const paints = obj(s.paints), ups = obj(s.ups), daily = obj(s.daily), gift = obj(s.gift), jobs: MissionKind[] = ['win', 'hits', 'damage', 'kills', 'special'], name = typeof s.name === 'string' ? s.name.trim().slice(0, 18) : '';
+  return named({
+    ...d, lang: s.lang === 'en' || s.lang === 'vi' ? s.lang : d.lang, music: num(s.music, 0, 1, d.music), sfx: num(s.sfx, 0, 1, d.sfx), ambient: num(s.ambient, 0, 1, d.ambient), muted: yes(s.muted, d.muted), reduceShake: yes(s.reduceShake, d.reduceShake), reduceFlash: yes(s.reduceFlash, d.reduceFlash), stickSeen: yes(s.stickSeen, d.stickSeen), deskShots: int(s.deskShots, 0, 99, d.deskShots),
+    name: name || d.name, tank: TANK_IDS.includes(s.tank as TankTypeId) ? (s.tank as TankTypeId) : d.tank, paints: Object.fromEntries(TANK_IDS.map((t) => [t, /^#[\da-f]{6}$/i.test(String(paints[t])) ? paints[t] : d.paints[t]])) as Prefs['paints'],
+    loadout: Array.isArray(s.loadout) ? [...new Set(s.loadout as PerkId[])].filter((x) => PERK_IDS.includes(x)).slice(0, LOADOUT_SIZE) : d.loadout, stage: int(s.stage, 1, 9999, d.stage), coins: int(s.coins, 0, 1e9, d.coins),
+    ups: Object.fromEntries(TANK_IDS.filter((t) => ups[t]).map((t) => { const u = obj(ups[t]); return [t, { armor: int(u.armor, 0, UP_MAX, 0), gun: int(u.gun, 0, UP_MAX, 0) }]; })), shells: some(WEAPON_IDS, s.shells, (v) => int(v, 0, UP_MAX, 0)), streak: int(s.streak, 0, 1e6, d.streak),
+    daily: { day: int(daily.day, 0, 1e6, 0), done: some(jobs, daily.done, (v) => int(v, 0, 1e9, 0)), claimed: Array.isArray(daily.claimed) ? jobs.filter((k) => (daily.claimed as unknown[]).includes(k)) : [] }, gift: { day: int(gift.day, 0, 1e6, 0), row: int(gift.row, 0, 1e6, 0) },
+  });
+}
 export const usePrefs = create<Prefs>()(persist((set) => ({
   lang: 'vi', music: 0.5, sfx: 0.8, ambient: 0.5, muted: false, reduceShake: false,
   reduceFlash: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, stickSeen: false, deskShots: 0,
   name: randomName(), tank: 'RANGER', paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'], loadout: [...DEFAULT_LOADOUT], stage: 1,
   coins: 150, ups: {}, shells: {}, streak: 0, daily: { day: 0, done: {}, claimed: [] }, gift: { day: 0, row: 0 },
-  set: (p) => set(p),
-}), { name: 'tl-prefs', version: 5, migrate: (old, from) => { const p = old as Prefs, kept = (p.loadout ?? []).filter((x) => PERK_IDS.includes(x)); return { ...p, loadout: [...kept, ...DEFAULT_LOADOUT.filter((x) => !kept.includes(x))].slice(0, 2), ...(from < 3 ? { paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'] } : {}) }; } }));
+  set: (p) => set((s) => (p.name !== undefined || p.lang ? named({ ...s, ...p }) : p)),
+}), { name: 'tl-prefs', version: 5, merge: (saved, now) => clean(saved, now), migrate: (old, from) => { const p = (old ?? {}) as Prefs, kept = (Array.isArray(p.loadout) ? p.loadout : []).filter((x) => PERK_IDS.includes(x)); return { ...p, loadout: [...kept, ...DEFAULT_LOADOUT.filter((x) => !kept.includes(x))].slice(0, 2), ...(from < 3 ? { paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'] } : {}) }; } }));
 export const myLoadout = (): Loadout => { const p = usePrefs.getState(); return { type: p.tank, paint: p.paints[p.tank], loadout: p.loadout }; };
 
 export type Screen = 'home' | 'garage' | 'arsenal' | 'quests' | 'solo' | 'room' | 'join' | 'create' | 'queue' | 'leaderboard' | 'history' | 'settings' | 'battle';
 interface AppState {
   screen: Screen; room: RoomState | null; chat: ChatMessage[]; online: boolean; ping: number; queue: { since: number; mode: string; ranked: boolean; size: number } | null;
-  userId: string | null; elo: number; notice: string | null; joinCode: string; /** another round is wanted as soon as this many players sit in the room */ again: number;
+  userId: string | null; elo: number; notice: string | null; joinCode: string; /** another round is wanted as soon as this many players sit in the room */ again: number; /** players whose connection is lost, and until when (server clock) their place is kept */ away: Record<string, number>;
   go: (s: Screen) => void; patch: (p: Partial<AppState>) => void; say: (msg: string) => void;
 }
 let noticeTimer = 0;
 export const useApp = create<AppState>((set) => ({
-  screen: 'home', room: null, chat: [], online: false, ping: 0, queue: null, userId: null, elo: 1200, notice: null, joinCode: '', again: 0,
+  screen: 'home', room: null, chat: [], online: false, ping: 0, queue: null, userId: null, elo: 1200, notice: null, joinCode: '', again: 0, away: {},
   go: (screen) => set({ screen }), patch: (p) => set(p),
   say: (notice) => { set({ notice }); clearTimeout(noticeTimer); noticeTimer = window.setTimeout(() => set({ notice: null }), 2800); },
 }));
@@ -41,11 +57,11 @@ export interface Hud {
   /** the tank the panel shows: mine, or whichever local player has the turn */
   self: string | null; myTurn: boolean; fuel: number; angle: number; power: number; dir: 1 | -1; /** the fire button is held and the force runs */ charging: boolean; last: { angle: number; power: number } | null;
   weapon: WeaponId; ammo: Partial<Record<WeaponId, number>>; items: Partial<Record<ItemId, number>>; itemUsed: boolean; flying: boolean; teleporting: boolean; placing: boolean;
-  free: boolean; result: MatchResult | null; /** who ended in the water, the lava, the chasm */ fallen: string[]; eloDelta: Record<string, { before: number; delta: number }>; menu: boolean; /** the page that explains mouse and keyboard */ guide: boolean; chatOpen: boolean; banner: { text: string; sub?: string; key: number } | null; gravity: number;
+  free: boolean; result: MatchResult | null; /** who ended in the water, the lava, the chasm */ fallen: string[]; eloDelta: Record<string, { before: number; delta: number }>; menu: boolean; /** the page that explains mouse and keyboard */ guide: boolean; /** the tank's own skill would reach nobody */ far: boolean; chatOpen: boolean; banner: { text: string; sub?: string; key: number } | null; gravity: number;
 }
 export const emptyHud: Hud = {
   ready: false, config: null, mine: [], team: null, kind: 'local', tanks: [], current: null, round: 1, turnId: 0, wind: 0, phase: 'aiming', endsAt: 0, left: 0, self: null, myTurn: false,
   fuel: 100, angle: 45, power: 50, dir: 1, charging: false, last: null, weapon: 'STANDARD', ammo: {}, items: {}, itemUsed: false, flying: false, teleporting: false, placing: false, free: false,
-  result: null, fallen: [], eloDelta: {}, menu: false, guide: false, chatOpen: false, banner: null, gravity: 1,
+  result: null, fallen: [], eloDelta: {}, menu: false, guide: false, far: false, chatOpen: false, banner: null, gravity: 1,
 };
 export const useHud = create<Hud>(() => ({ ...emptyHud }));

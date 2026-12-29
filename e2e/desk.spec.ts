@@ -7,7 +7,7 @@ test('mouse and keyboard', async ({ browser }) => {
   const W = 1366, H = 768, c = await Client.open(await browser.newContext({ viewport: { width: W, height: H } }), 'Chuột'), p = c.page, mine = p.locator('.fire.live:enabled');
   const perks = p.getByRole('group', { name: 'Chọn 2 skill' }), chosen = perks.locator('[aria-pressed=true]');
   await p.getByRole('radio', { name: 'Phantom' }).click(); await expect(chosen).toHaveCount(2);
-  for (const n of ['Bắn đúp', 'Ngụy trang']) await perks.getByRole('button', { name: n }).click(); await expect(chosen).toHaveText(['Ngụy trang', 'Bắn đúp']); // never more than two
+  for (const n of ['Bắn đúp', 'Tàng hình']) await perks.getByRole('button', { name: n }).click(); await expect(chosen).toHaveText(['Tàng hình', 'Bắn đúp']); // never more than two
   await c.button('Chơi với máy').click(); await p.keyboard.press('Escape'); await expect(perks).toBeVisible(); // Esc goes back
   await c.button('Chơi với máy').click(); await c.button('Bắt đầu').click(); await expect(mine).toBeVisible({ timeout: 40_000 }); await p.waitForTimeout(1500);
   await expect(p.locator('.sup')).toHaveCount(3); await expect(p.locator('.whose')).toContainText('Bàn 1');
@@ -21,7 +21,8 @@ test('mouse and keyboard', async ({ browser }) => {
   await p.mouse.down(); await p.waitForTimeout(500); await p.mouse.move(mid[0], mid[1] - 300); await p.mouse.up(); await expect(mine).toBeVisible(); await expect(force).toHaveText('42');
   await p.keyboard.press('2'); await expect(p.locator('.sup').nth(2)).toBeDisabled();
   await fire.click(); await expect(mine).toHaveCount(0); await expect(mine).toBeVisible({ timeout: 45_000 }); await expect(force).toHaveText('42'); // a tap fires, and the force is still there on the next turn
-  await p.goto('/'); await c.button('Chơi với máy').click(); await c.button('Luyện tập').click(); await expect(mine).toBeVisible({ timeout: 40_000 }); await p.waitForTimeout(1500); // nobody shoots back here
+  await p.goto('/'); await expect(mine).toBeVisible({ timeout: 40_000 }); await expect(p.locator('.sup').nth(2)).toContainText('×1'); await p.locator('.hud-tr').getByRole('button', { name: 'Cài đặt' }).click(); await c.leaveBattle(); // a reload picks the battle up where it was
+  await c.button('Chơi với máy').click(); await c.button('Luyện tập').click(); await expect(mine).toBeVisible({ timeout: 40_000 }); await p.waitForTimeout(1500); // nobody shoots back here
   await p.mouse.move(...mid); await p.mouse.down(); await p.waitForTimeout(900); await p.mouse.up(); await expect(mine).toHaveCount(0); const held = parseFloat(await force.innerText()); expect(held).toBeGreaterThan(66); // let go, it fires with what it shows
   await expect(mine).toBeVisible({ timeout: 45_000 }); expect(parseFloat(await force.innerText())).toBe(held); await p.keyboard.press('Space'); await expect(mine).toHaveCount(0); expect(c.errors).toEqual([]);
 });

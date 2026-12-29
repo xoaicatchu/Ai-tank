@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, useSyncExternalStore, type PointerEv
 import { useShallow } from 'zustand/react/shallow';
 import { ITEM_PATHS } from '@tl/assets';
 import { FLY_COOLDOWN, HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, WEAPONS, type ItemId } from '@tl/shared';
-import { battle, CHARGE_SECONDS } from '../game/BattleScene';
+import { along, battle, CHARGE_SECONDS } from '../game/BattleScene';
 import { teamColor } from '../game/hudInk';
 import { click } from '../game/sound';
 import { useT } from '../i18n';
@@ -14,12 +14,6 @@ import { Deck } from './deck/Deck';
 import { Cap, cap, css, Hold, Key, Pic, salvo, useDamage, usePick, type Vars } from './deck/shared';
 import { SettingsBody } from './Menus';
 import { MiniMap } from './MiniMap';
-
-/** What fits under an icon on a phone; the full name stays the accessible one. */
-const SHORT: Record<string, { vi: string; en: string }> = {
-  REPAIR: { vi: 'Sửa xe', en: 'Repair' }, SHIELD: { vi: 'Lá chắn', en: 'Shield' }, TELEPORT: { vi: 'Dịch xe', en: 'Teleport' }, DOUBLE: { vi: 'Bắn đúp', en: 'Double' }, AMMO: { vi: 'Thêm đạn', en: 'Ammo' },
-  BALLISTIC_EYE: { vi: 'Ngắm', en: 'Aim' }, SHIELD_WALL: { vi: 'Khiên', en: 'Wall' }, OVERDRIVE: { vi: 'Tăng tốc', en: 'Boost' }, CLOAK: { vi: 'Tàng hình', en: 'Cloak' }, PULSE: { vi: 'Xung', en: 'Pulse' }, FLAME_LINE: { vi: 'Lửa', en: 'Flame' },
-};
 
 /** Upright phone or tablet, phone held sideways, or a roomy screen. Follows the device when it is turned in the middle of a battle. */
 const shape = () => { const w = window.innerWidth, h = window.innerHeight; return h >= w ? (w < 600 ? 'tall-s' : 'tall') : h <= 520 ? 'low' : 'wide'; };
@@ -117,16 +111,16 @@ function Shells({ self, picked, named }: { self: HudTank; picked?: () => void; n
 /** iOS shows :active late or not at all; the finger sets the pressed look itself. */
 const press = { onPointerDown: (e: PE) => { (e.currentTarget as HTMLElement).dataset.down = ''; }, onPointerUp: (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; }, onPointerLeave: (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; }, onPointerCancel: (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; } };
 /** A support button. While it recharges, a dark sweep uncovers it turn by turn. */
-const Sup = ({ kind = '', color, name, short = name, tip, k, on, off, wait = 0, of = 1, jam, count = 0, spent, use, children }: { kind?: string; color: string; name: string; short?: string; tip: string; k: string; on?: boolean; off: boolean; wait?: number; of?: number; jam?: boolean; count?: number; spent?: boolean; use: () => void; children: ReactNode }) => <button type="button" {...press} data-state={spent ? 'spent' : wait > 0 || jam ? 'cool' : off ? 'wait' : 'ready'} className={`sup ${kind} ${on ? 'on' : ''}`} style={css({ '--k': color })} aria-pressed={on} aria-label={name} title={tip} disabled={off} onClick={() => { click(); use(); }}>
-  {children}<b>{short}</b><i className="k">{k}</i>{count > 1 && <i className="n num">{count}</i>}{(wait > 0 || jam) && <span className="cd num" style={css({ '--cd': `${Math.min(1, jam ? 1 : wait / of) * 360}deg` })}>{jam ? <Icon n="lock" /> : wait}</span>}</button>;
+const Sup = ({ kind = '', color, name, tip, k, on, off, dim, wait = 0, of = 1, jam, count = 0, spent, use, children }: { kind?: string; color: string; name: string; tip: string; k: string; on?: boolean; off: boolean; /** looks blocked, but a press says why */ dim?: boolean; wait?: number; of?: number; jam?: boolean; count?: number; spent?: boolean; use: () => void; children: ReactNode }) => <button type="button" {...press} data-state={spent ? 'spent' : wait > 0 || jam ? 'cool' : off || dim ? 'wait' : 'ready'} className={`sup ${kind} ${on ? 'on' : ''}`} style={css({ '--k': color })} aria-pressed={on} aria-label={name} title={tip} disabled={off} onClick={() => { click(); use(); }}>
+  {children}<b>{name}</b><i className="k">{k}</i>{count > 1 && <i className="n num">{count}</i>}{(wait > 0 || jam) && <span className="cd num" style={css({ '--cd': `${Math.min(1, jam ? 1 : wait / of) * 360}deg` })}>{jam ? <Icon n="lock" /> : wait}</span>}</button>;
 /** Fly, the tank's own skill and every carried item, always in sight: one press uses it. */
 function Support({ self }: { self: HudTank }) {
-  const { items, itemUsed, myTurn, config, flying, teleporting } = usePick((s) => ({ items: s.items, itemUsed: s.itemUsed, myTurn: s.myTurn, config: s.config, flying: s.flying, teleporting: s.teleporting })), { l, t } = useT(), scene = battle(), skill = TANKS[self.type].skill, phone = ['low', 'tall-s'].includes(useShape()), brief = (id: string) => (phone ? l(SHORT[id]) : undefined);
+  const { items, itemUsed, myTurn, config, flying, teleporting, far } = usePick((s) => ({ far: s.far, items: s.items, itemUsed: s.itemUsed, myTurn: s.myTurn, config: s.config, flying: s.flying, teleporting: s.teleporting })), { l, t } = useT(), scene = battle(), skill = TANKS[self.type].skill;
   const jam = self.statuses.some((s) => s.kind === 'emp'), free = config?.mode === 'practice', own = config?.items ? (Object.keys(items) as ItemId[]) : [], first = self.hasSkill ? 2 : 1;
   return <div className={`support ${own.length > 4 ? 'many' : 'two'}`} data-hit>
     <Sup kind="sup-fly" color="#4cc6ff" name={t('fly')} tip={t('flyHint')} k="F" on={flying} off={!myTurn || self.flyCd > 0} wait={self.flyCd} of={FLY_COOLDOWN} use={() => scene?.fly()}><Pic name="icon-fly"><Icon n="fly" className="ico" /></Pic></Sup>
-    {self.hasSkill && <Sup kind="sup-skill" color="#b79bff" name={l(skill.name)} short={brief(skill.id)} tip={`${l(skill.name)}: ${l(skill.desc)}`} k="1" off={!myTurn || self.skillCd > 0 || jam} wait={self.skillCd} of={skill.cooldown} jam={jam} use={() => scene?.skill()}><Pic name={`icon-s-${skill.id}`}><SkillIcon id={skill.id} className="ico" /></Pic></Sup>}
-    {own.map((i, n) => <Sup key={i} color={ITEMS[i].color} name={l(ITEMS[i].name)} short={brief(i)} tip={`${l(ITEMS[i].name)}: ${l(ITEMS[i].desc)}`} k={`${n + first}`} on={i === 'TELEPORT' ? teleporting : undefined} spent={!items[i]} off={!myTurn || !items[i] || (itemUsed && !free)} count={items[i]! < 90 ? items[i] : 0} use={() => scene?.item(i)}><Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic></Sup>)}
+    {self.hasSkill && <Sup kind="sup-skill" color="#b79bff" name={l(skill.name)} tip={`${l(skill.name)}: ${l(skill.desc)}`} k="1" dim={far} off={!myTurn || self.skillCd > 0 || jam} wait={self.skillCd} of={skill.cooldown} jam={jam} use={() => scene?.skill()}><Pic name={`icon-s-${skill.id}`}><SkillIcon id={skill.id} className="ico" /></Pic></Sup>}
+    {own.map((i, n) => <Sup key={i} color={ITEMS[i].color} name={l(ITEMS[i].name)} tip={`${l(ITEMS[i].name)}: ${l(ITEMS[i].desc)}`} k={`${n + first}`} on={i === 'TELEPORT' ? teleporting : undefined} spent={!items[i]} off={!myTurn || !items[i] || (itemUsed && !free)} count={items[i]! < 90 ? items[i] : 0} use={() => scene?.item(i)}><Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic></Sup>)}
   </div>;
 }
 /** Between the two big buttons: angle, force and the shell in the barrel. */
@@ -195,7 +189,10 @@ const Thumbs = memo(function Thumbs({ self, dock }: { self: HudTank; dock: strin
 /** On an upright screen the rival is often outside the picture: an arrow at the edge says where and how far. A tap goes there. */
 function Edge() {
   const [e, set] = useState<ReturnType<NonNullable<ReturnType<typeof battle>>['edge']>>(null), { t } = useT();
-  useEffect(() => { const i = setInterval(() => set(battle()?.edge() ?? null), 120); return () => clearInterval(i); }, []);
+  useEffect(() => {
+    let at = 0; const f = () => { const now = performance.now(); if (now - at < 120) return; at = now; const n = battle()?.edge() ?? null; set((o) => (JSON.stringify(o) === JSON.stringify(n) ? o : n)); };
+    along.add(f); return () => { along.delete(f); };
+  }, []);
   return e && <button type="button" className={`edge ${e.right ? 'edge-r' : ''}`} aria-label={`${t('distance')} ${e.far.toFixed(1)}`} style={css({ '--t': teamColor(e.team), top: `${e.y}px` })} onClick={() => { click(); battle()?.lookAt(e.at.x, e.at.y - 30); }}><span><svg viewBox="0 0 24 24" aria-hidden><path d="M8 2 21 12 8 22l3-10L8 2Z" /></svg><b className="num">{e.far.toFixed(1)}</b></span></button>;
 }
 

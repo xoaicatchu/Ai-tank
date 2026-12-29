@@ -399,6 +399,22 @@ describe('fly', () => {
     fly(g, { angle: 45, power: 100, direction: -1 }); g.settle();
     expect(t.x).toBe(x); expect(t.alive).toBe(true);
   });
+  it('comes down beside a tank it hits, never inside it, and always at the same place', () => {
+    let hit = 0;
+    for (const map of MAP_IDS) for (const angle of [45, 65]) for (const off of [-30, -12, 0, 12, 30]) {
+      const run = () => {
+        const free = game(undefined, { map, seed: 7 }); free.until('a'); fly(free, { angle }); const at = free.of('tank:land').at(-1); if (!at) return null;
+        const g = game(undefined, { map, seed: 7 }); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!, spot = g.m.findSpot(at.x + off, a); if (!spot || Math.abs(spot.x - at.x) > 45) return null;
+        Object.assign(b, spot); const was = { x: b.x, hp: b.hp }; fly(g, { angle }); g.settle(); const land = g.of('tank:land').at(-1); if (!land) return null;
+        return { a: [a.x, a.y], alive: a.alive, b: [b.x, b.y], moved: b.x - was.x, hurt: was.hp - b.hp, land: [land.x, land.y], solid: g.m.terrain.solid(a.x, a.y - 20) };
+      };
+      const r = run(); if (!r) continue; hit++;
+      expect(run()).toEqual(r);
+      expect(Math.abs(r.a[0] - r.b[0]) >= TANK_HIT_RADIUS * 2 || Math.abs(r.a[1] - r.b[1]) >= 60, `${map} ${angle} ${off} ${JSON.stringify(r)}`).toBe(true);
+      expect(r).toMatchObject({ alive: true, moved: 0, hurt: 0, solid: false });
+    }
+    expect(hit).toBeGreaterThan(20);
+  });
   it('never leaves a tank inside the ground, on any map', () => {
     for (const map of MAP_IDS) for (const power of [25, 50, 75]) for (const angle of [30, 65]) {
       const g = game(undefined, { map, seed: 7 }); g.until('a'); const t = g.m.tank('a')!; fly(g, { power, angle }); g.settle();

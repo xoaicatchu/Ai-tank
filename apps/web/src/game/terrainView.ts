@@ -90,7 +90,13 @@ const LOOK: Record<MapId, { deep: [number, number, number]; stone: [number, numb
   SAKURA_HILL: { deep: [0.76, 0.7, 0.82], stone: [1, 1, 1], edge: 1 },
   NEON_CITY: { deep: [0.76, 0.74, 0.88], stone: [1, 1, 1], edge: 1.5 },
 };
-const loc = new Uint8Array((C + 2 * B + 2) ** 2), sa = new Uint16Array(loc.length), sb = new Uint16Array(loc.length), sc = new Uint16Array(loc.length), field = new Float32Array(loc.length);
+/** One scratch picture, as large as a chunk, and what is worked out for it. A repaint that is spread over frames keeps its own, so a chunk that is needed at once does not disturb it. */
+const EDGE = (C + PAD * 2) * D;
+const bench = () => { const n = (C + 2 * B + 2) ** 2; return { loc: new Uint8Array(n), sa: new Uint16Array(n), sb: new Uint16Array(n), sc: new Uint16Array(n), field: new Float32Array(n), data: new ImageData(EDGE, EDGE) }; };
+let atOnce: ReturnType<typeof bench> | null = null, bitByBit: ReturnType<typeof bench> | null = null, sheet: CanvasRenderingContext2D | null = null;
+/** ms per frame for the ground that a blast has changed, and rows painted between two looks at the clock */
+const SPARE = 4, ROWS = 8;
+interface Round { x: number; y: number; x2: number; y2: number; r: number }
 const col = new Uint16Array(C + 2 * B + 2);
 /** Sum of 2R+1 cells in a row, for every row. The outer cells keep a rough value: they are only margin. */
 function across(src: Uint8Array | Uint16Array, dst: Uint16Array, R: number, w: number, h: number) {
@@ -109,8 +115,6 @@ function down(src: Uint16Array, dst: Uint16Array, R: number, w: number, h: numbe
     for (let x = 0, a = o + (R + 1) * w, b = o - R * w; x < w; x++) { const v = col[x]; dst[o++] = v; col[x] = v + src[a++] - src[b++]; }
   }
 }
-/** One scratch picture for all repaints, as large as a chunk. */
-const EDGE = (C + PAD * 2) * D; let scratch: ImageData | null = null, sheet: CanvasRenderingContext2D | null = null;
 
 /**
  * Draws the destructible mask. The world is split into 256 px chunks and only
@@ -184,7 +188,7 @@ export class TerrainView {
     this.pal = { cap: cc.getImageData(0, 0, N * D, CAP * D).data, soil: tile(names[0]), rock: tile(names[1]), stone: extra('brick'), house: extra('_house'), span: extra('_span'), ice: extra('-ice'), burn: rgb(THEMES[map].terrain.burn), lava: GROUND[map] === 'VOLCANO', shade, look };
     this.all();
   }
-  destroy() { for (const c of this.chunks) if (c) { c.img.destroy(); this.scene.textures.remove(c.tex); } for (const g of [...this.glows]) this.cool(g); this.chunks = []; }
+  destroy() { this.jobs = []; for (const c of this.chunks) if (c) { c.img.destroy(); this.scene.textures.remove(c.tex); } for (const g of [...this.glows]) this.cool(g); this.chunks = []; }
 
   /** Only the chunks in the picture are drawn. */
   cull(x0: number, y0: number, x1: number, y1: number) { for (const c of this.chunks) if (c) { const { x, y } = c.img; c.img.visible = x < x1 && y < y1 && x + C + 2 > x0 && y + C + 2 > y0; } }
@@ -192,8 +196,10 @@ export class TerrainView {
   /** Chunks that still wait for their first picture. What the camera sees is painted at once, the rest one by one in the following frames. */
   private wait = new Set<number>(); private rest = 0;
   private all() { for (let i = 0; i < this.cols * this.rows; i++) this.wait.add(i); }
-  private whole(i: number) { this.wait.delete(i); const cx = i % this.cols, cy = Math.floor(i / this.cols), { width: w, height: h } = this.t, ax = cx * C - PAD, ay = cy * C - PAD; this.paint(cx, cy, ax, ay, Math.min(w, (cx + 1) * C) + PAD - ax, Math.min(h, (cy + 1) * C) + PAD - ay); }
+  private whole(i: number) { this.wait.delete(i); const cx = i % this.cols, cy = Math.floor(i / this.cols), { width: w, height: h } = this.t, ax = cx * C - PAD, ay = cy * C - PAD; for (const _ of this.paint(cx, cy, ax, ay, Math.min(w, (cx + 1) * C) + PAD - ax, Math.min(h, (cy + 1) * C) + PAD - ay)); }
   show(cam: Phaser.Cameras.Scene2D.Camera) {
+    if (this.struck) this.struck = false; // the frame of the blast itself has enough to do
+    else if (this.jobs.length) this.work(Phaser.Math.Clamp(this.scene.game.loop.delta * 0.3, SPARE, 9));
     if (!this.wait.size) return;
     const W = cam.width / cam.zoom / 2 + 60, H = cam.height / cam.zoom / 2 + 60, mx = cam.scrollX + cam.width / 2, my = cam.scrollY + cam.height / 2; let next = -1, best = Infinity, seen = false;
     for (const i of [...this.wait]) {
@@ -213,38 +219,58 @@ export class TerrainView {
     return true;
   }
 
-  replace(t: Terrain) { this.t = t; this.all(); }
+  replace(t: Terrain) { this.settle(); this.jobs = []; this.t = t; this.all(); }
+
+  /** What is left to do after blasts, in their order: first the burn marks, then the pictures. Collisions never wait for it, they read the mask. */
+  private jobs: { burn: Generator<void> | null; paint: Generator<void> }[] = [];
+  private struck = false;
+  /** Goes on with it for some ms. A slow device gives more of its longer frames, so the crater is there while the blast still covers it. */
+  private work(ms: number) {
+    for (const end = performance.now() + ms; this.jobs.length && performance.now() < end;) { const j = this.jobs[0]; if (j.burn) { if (j.burn.next().done) j.burn = null; } else if (j.paint.next().done) this.jobs.shift(); }
+  }
+  /** Call before the ground changes: burn marks are worked out on the ground that their own blast left. */
+  settle() { for (const j of this.jobs) if (j.burn) { while (!j.burn.next().done); j.burn = null; } }
+  finish() { this.work(Infinity); }
 
   scorch(op: CarveOp) {
-    const { width: w, height: h, mask } = this.t, x2 = op.x2 ?? op.x, y2 = op.y2 ?? op.y, n = noise();
-    const band = op.k === 'dig' ? 7 : 13 + op.r * 0.24, reach = op.r * 1.1 + Math.max(band, 24), heat = op.k === 'dig' ? 100 : op.k === 'ice' ? 1 : 240;
+    const { width: w, height: h } = this.t, x2 = op.x2 ?? op.x, y2 = op.y2 ?? op.y, first = this.scene.game.loop.frame === this.born;
+    const band = op.k === 'dig' ? 7 : 13 + op.r * 0.24, reach = op.r * 1.1 + Math.max(band, 24);
     const x0 = Math.max(0, Math.floor(Math.min(op.x, x2) - reach)), x1 = Math.min(w, Math.ceil(Math.max(op.x, x2) + reach));
     const y0 = Math.max(0, Math.floor(Math.min(op.y, y2) - reach)), y1 = Math.min(h, Math.ceil(Math.max(op.y, y2) + reach));
+    const glow = (!op.k || op.k === 'burn') && op.r > 14 && !first, self = this;
+    this.jobs.push({
+      burn: (function* () { for (let y = y0; y < y1; y += ROWS) { self.char(op, x0, x1, y, Math.min(y1, y + ROWS), band); yield; } })(),
+      paint: (function* () { yield* self.repaint({ x: x0 - B, y: y0 - B - AIR, w: x1 - x0 + 2 * B, h: y1 - y0 + 2 * B + AIR }, { x: op.x, y: op.y, x2, y2, r: reach + B + AIR }); if (glow) yield* self.glow(x0, y0, x1 - x0, y1 - y0); })(),
+    });
+    this.struck = !first; if (first) this.finish();
+  }
+  /** Burn marks, daylight and the walls of caves in the rows `y0` to `y1` around a blast. */
+  private char(op: CarveOp, x0: number, x1: number, y0: number, y1: number, band: number) {
+    const { width: w, mask } = this.t, { wall, edge, burn } = this, x2 = op.x2 ?? op.x, y2 = op.y2 ?? op.y, n = noise(), heat = op.k === 'dig' ? 100 : op.k === 'ice' ? 1 : 240;
     const dx = x2 - op.x, dy = y2 - op.y, l2 = dx * dx + dy * dy;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-      const i = y * w + x; if (!mask[i] && !this.wall[i]) continue;
+      const i = y * w + x; if (!mask[i] && !wall[i]) continue;
       const k = l2 ? Math.min(1, Math.max(0, ((x - op.x) * dx + (y - op.y) * dy) / l2)) : 0, ex = x - op.x - dx * k, ey = y - op.y - dy * k, d = Math.sqrt(ex * ex + ey * ey) - op.r * 0.95; if (d > band * 1.35 && d > 26 && mask[i]) continue;
-      if (!mask[i]) { this.wall[i] = Math.min(this.wall[i], WALL - 20 + Math.max(0, d) * 7); continue; }
+      if (!mask[i]) { wall[i] = Math.min(wall[i], WALL - 20 + Math.max(0, d) * 7); continue; }
       // daylight reaches into the new wall
-      if (d < 26) this.edge[i] = Math.min(this.edge[i], Math.max(0, d) * 6 + 40);
+      if (d < 26) edge[i] = Math.min(edge[i], Math.max(0, d) * 6 + 40);
       const v = 1.35 - d / band - n[((y * 2) & 511) * N + ((x * 2) & 511)] / 420;
-      if (v > 0) this.burn[i] = Math.max(this.burn[i], op.k === 'ice' ? 1 : 2 + Math.min(1, v) * heat);
+      if (v > 0) burn[i] = Math.max(burn[i], op.k === 'ice' ? 1 : 2 + Math.min(1, v) * heat);
     }
-    this.repaint({ x: x0 - B, y: y0 - B - AIR, w: x1 - x0 + 2 * B, h: y1 - y0 + 2 * B + AIR }, { x: op.x, y: op.y, x2, y2, r: reach + B + AIR });
-    if ((!op.k || op.k === 'burn') && op.r > 14 && this.scene.game.loop.frame !== this.born) this.glow(x0, y0, x1 - x0, y1 - y0);
   }
   /** The fresh rim glows for a moment. One small picture that fades out; the ground itself is painted only once. */
-  private glow(x0: number, y0: number, w: number, h: number) {
+  private *glow(x0: number, y0: number, w: number, h: number) {
     for (const g of [...this.glows]) if (g.x < x0 + w && g.x + g.displayWidth > x0 && g.y < y0 + h && g.y + g.displayHeight > y0) this.cool(g);
     const W = w >> 1, H = h >> 1, { mask, width } = this.t; if (W < 4 || H < 4) return;
     const key = `ember-${this.serial++}`, tex = this.scene.textures.createCanvas(key, W, H)!, c = tex.getContext(), data = c.createImageData(W, H), o = data.data, n = noise();
     const air = (x: number, y: number) => x >= 0 && x < width && y >= 0 && y < this.t.height && !mask[y * width + x];
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    for (let j = 0; j < H; j++) { if (j % ROWS === 0) yield; for (let i = 0; i < W; i++) {
       const x = x0 + i * 2, y = y0 + j * 2, k = y * width + x; if (!mask[k] || this.burn[k] < 120) continue;
       const a = air(x - 3, y) || air(x + 3, y) || air(x, y - 3) || air(x, y + 3), b = a || air(x - 7, y) || air(x + 7, y) || air(x, y - 7) || air(x, y + 7); if (!b) continue;
       const q = n[((y * 3) & 511) * N + ((x * 3) & 511)] / 255, v = Math.max(0, (q - 0.34) * 2.6) * (a ? 1 : 0.15), e = (j * W + i) * 4;
       o[e] = 255; o[e + 1] = 70 + 130 * Math.min(1, v * v); o[e + 2] = 20 + 40 * v; o[e + 3] = 255 * Math.min(1, v);
-    }
+    } }
+    yield;
     c.putImageData(data, 0, 0); tex.refresh();
     const g = this.scene.add.image(x0, y0, key).setOrigin(0).setScale(2).setDepth(0.5).setBlendMode(Phaser.BlendModes.ADD); this.glows.push(g);
     this.scene.tweens.add({ targets: g, alpha: 0, duration: 2600, ease: 'Quad.In', onComplete: () => this.cool(g) });
@@ -264,22 +290,23 @@ export class TerrainView {
     }
   }
 
-  private repaint(r: Rect, round: { x: number; y: number; x2: number; y2: number; r: number }) {
-    const { width: w, height: h } = this.t;
+  private *repaint(r: Rect, round: Round) {
+    const { width: w, height: h } = this.t, todo: [number, number, number, number, number, number, number][] = [];
     const x0 = Math.max(0, r.x), y0 = Math.max(0, r.y), x1 = Math.min(w, r.x + r.w), y1 = Math.min(h, r.y + r.h);
     for (let cy = Math.floor(y0 / C); cy * C < y1; cy++) for (let cx = Math.floor(x0 / C); cx * C < x1; cx++) {
-      if (this.wait.has(cy * this.cols + cx)) continue; // comes with its first picture
       // one extra pixel around each chunk hides filtering seams
       const ax = Math.max(x0 - PAD, cx * C - PAD), ay = Math.max(y0 - PAD, cy * C - PAD), bx = Math.min(x1 + PAD, (cx + 1) * C + PAD), by = Math.min(y1 + PAD, (cy + 1) * C + PAD);
-      if (bx > ax && by > ay) this.paint(cx, cy, ax, ay, bx - ax, by - ay, round); // a crater past the border leaves nothing to paint
+      if (bx > ax && by > ay) todo.push([Math.hypot((ax + bx) / 2 - round.x, (ay + by) / 2 - round.y), cx, cy, ax, ay, bx - ax, by - ay]); // a crater past the border leaves nothing to paint
     }
+    todo.sort((a, b) => a[0] - b[0]); // from the middle of the blast outwards
+    for (const [, cx, cy, ax, ay, bw, bh] of todo) if (!this.wait.has(cy * this.cols + cx)) yield* this.paint(cx, cy, ax, ay, bw, bh, round); // one that waits comes with its first picture
   }
 
   /** `round` leaves out the corners of the rectangle around a crater, where nothing has changed. */
-  private paint(cx: number, cy: number, x0: number, y0: number, w: number, h: number, round?: { x: number; y: number; x2: number; y2: number; r: number }) {
+  private *paint(cx: number, cy: number, x0: number, y0: number, w: number, h: number, round?: Round) {
     const idx = cy * this.cols + cx;
     const ch = this.chunks[idx]; let fresh: HTMLCanvasElement | null = null;
-    const { mask, width: W, height: H } = this.t, { cap, edge, rise: bed, burn, along, wall: rear } = this;
+    const { mask, width: W, height: H } = this.t, { cap, wall: rear } = this;
     if (!ch) {
       let any = false;
       for (let y = Math.max(0, y0); y < Math.min(H, y0 + h) && !any; y += 1) for (let x = Math.max(0, x0); x < Math.min(W, x0 + w); x++) if (mask[y * W + x] || cap[y * W + x] || rear[y * W + x]) { any = true; break; }
@@ -289,26 +316,25 @@ export class TerrainView {
       fresh = document.createElement('canvas'); fresh.width = fresh.height = EDGE;
     }
     // the outline, smoothed twice: its slope says which way a cut face looks, its value how close the edge is
-    const S = w + 2 * B, T = h + 2 * B;
+    const desk = round ? (bitByBit ??= bench()) : (atOnce ??= bench()), { loc, sa, sb, sc, field, data } = desk, S = w + 2 * B, T = h + 2 * B;
     for (let j = 0; j < T; j++) { const y = y0 - B + j, o = j * S; if (y < 0) { loc.fill(0, o, o + S); continue; } const yy = Math.min(y, H - 1) * W; for (let i = 0; i < S; i++) { const x = x0 - B + i; loc[o + i] = x < 0 || x >= W ? 0 : mask[yy + x] ? 1 : 0; } }
-    across(loc, sa, 4, S, T); down(sa, sb, 4, S, T); across(sb, sa, 4, S, T); down(sa, sb, 4, S, T);
-    across(loc, sa, 2, S, T); down(sa, sc, 2, S, T); across(sc, sa, 2, S, T); down(sa, sc, 2, S, T);
+    yield; across(loc, sa, 4, S, T); down(sa, sb, 4, S, T); yield; across(sb, sa, 4, S, T); down(sa, sb, 4, S, T); yield;
+    across(loc, sa, 2, S, T); down(sa, sc, 2, S, T); yield; across(sc, sa, 2, S, T); down(sa, sc, 2, S, T); yield;
     // the painted outline: strongly smoothed along straight runs, where the mask has steps, and hardly at corners, so it stays within a pixel of the mask
     for (let j = 3; j < T - 3; j++) for (let p = j * S + 3, end = p + S - 6; p < end; p++) {
       const v = sb[p]; if (v === 0 || v === FULL) { field[p] = v ? 1 : 0; continue; }
       const gx = sb[p + 2] - sb[p - 2], gy = sb[p + 2 * S] - sb[p - 2 * S], k = (Math.sqrt(gx * gx + gy * gy) / FULL - 0.24) * 8, f = sc[p] / FINE;
       field[p] = k <= 0 ? f : k >= 1 ? v / FULL : f + (v / FULL - f) * k;
     }
-    const c = ch ? ch.tex.getContext() : fresh!.getContext('2d')!, data = (scratch ??= c.createImageData(EDGE, EDGE)), out = data.data, row = EDGE * 4, pal = this.pal, { soil, rock, look } = pal, [sr, sg, sbl] = pal.shade, n = noise(), burnC = pal.burn, capPx = pal.cap, lava = pal.lava;
+    yield;
     const blocks = this.blocks.filter((b) => b.kind !== 'cave' && b.x < x0 + w && b.x + b.w > x0 && b.y < y0 + h && b.y + b.h > y0);
-    out.fill(0, 0, h * D * row);
+    data.data.fill(0, 0, h * D * EDGE * 4);
     // the marks of this rectangle, drawn as vectors over nothing and then laid on the tile below
     const here = this.marks.filter((k) => k.x0 < x0 + w && k.x1 > x0 && k.y0 < y0 + h && k.y1 > y0); let over: Uint8ClampedArray | null = null;
     if (here.length) {
       if (!sheet) { const s = document.createElement('canvas'); s.width = s.height = EDGE; sheet = s.getContext('2d', { willReadFrequently: true })!; }
-      sheet.setTransform(1, 0, 0, 1, 0, 0); sheet.clearRect(0, 0, w * D, h * D); sheet.setTransform(D, 0, 0, D, -x0 * D, -y0 * D); for (const k of here) k.draw(sheet); over = sheet.getImageData(0, 0, w * D, h * D).data;
+      sheet.setTransform(1, 0, 0, 1, 0, 0); sheet.clearRect(0, 0, w * D, h * D); sheet.setTransform(D, 0, 0, D, -x0 * D, -y0 * D); for (const k of here) k.draw(sheet); over = sheet.getImageData(0, 0, w * D, h * D).data; yield;
     }
-    const mixed = new Uint8ClampedArray(16), wide = w * D * 4;
     const band = 16, from = Math.max(0, -x0), to = Math.min(w, W - x0), spans: [number, number][] = [];
     for (let j = 0; j < h; j += band) {
       let a = from, b = to;
@@ -318,7 +344,19 @@ export class TerrainView {
       }
       spans.push([a, b]);
     }
-    for (let j = 0; j < h; j++) for (let i = spans[(j / band) | 0][0], stop = spans[(j / band) | 0][1]; i < stop; i++) {
+    for (let j = 0; j < h; j += ROWS) { this.lines(desk, x0, y0, w, j, Math.min(h, j + ROWS), spans, band, blocks, over); yield; }
+    if (ch && this.chunks[idx] !== ch) return; // given back in the meantime: it is painted anew when it is seen again
+    const c = ch ? ch.tex.getContext() : fresh!.getContext('2d')!, px = (x0 - (cx * C - PAD)) * D, py = (y0 - (cy * C - PAD)) * D;
+    if (!round) c.putImageData(data, px, py, 0, 0, w * D, h * D); else spans.forEach(([a, b], k) => { if (b > a) c.putImageData(data, px, py, a * D, k * band * D, (b - a) * D, Math.min(band, h - k * band) * D); });
+    if (ch) { ch.tex.refresh(); return; }
+    // a new chunk becomes a texture after it is painted, so it is uploaded once
+    const key = `chunk-${idx}`, tex = this.scene.textures.addCanvas(key, fresh!)!, img = this.scene.add.image(cx * C - PAD, cy * C - PAD, key).setOrigin(0).setScale(1 / D).setDepth(0);
+    this.chunks[idx] = { tex, img }; img.setCrop(PAD * D, PAD * D, C * D, C * D);
+  }
+  private lines({ loc, sb, field, data }: ReturnType<typeof bench>, x0: number, y0: number, w: number, from: number, to: number, spans: [number, number][], band: number, blocks: Block[], over: Uint8ClampedArray | null) {
+    const { mask, width: W, height: H } = this.t, { cap, edge, rise: bed, burn, along, wall: rear, pal } = this, S = w + 2 * B, mixed = new Uint8ClampedArray(16), wide = w * D * 4;
+    const out = data.data, row = EDGE * 4, { soil, rock, look } = pal, [sr, sg, sbl] = pal.shade, n = noise(), burnC = pal.burn, capPx = pal.cap, lava = pal.lava;
+    for (let j = from; j < to; j++) for (let i = spans[(j / band) | 0][0], stop = spans[(j / band) | 0][1]; i < stop; i++) {
       const x = x0 + i, y = y0 + j; if (y < 0 || y >= H) continue;
       const mi = y * W + x, m = mask[mi], p = (j + B) * S + i + B, o = j * D * row + i * D * 4, line = cap[mi], sum = sb[p];
       if (!m && !line && !sum && !rear[mi]) continue;
@@ -396,11 +434,5 @@ export class TerrainView {
         if (al > 0) { out[q] = r; out[q + 1] = gr; out[q + 2] = bl; out[q + 3] = al * 255; }
       }
     }
-    const px = (x0 - (cx * C - PAD)) * D, py = (y0 - (cy * C - PAD)) * D;
-    if (!round) c.putImageData(data, px, py, 0, 0, w * D, h * D); else spans.forEach(([a, b], k) => { if (b > a) c.putImageData(data, px, py, a * D, k * band * D, (b - a) * D, Math.min(band, h - k * band) * D); });
-    if (ch) { ch.tex.refresh(); return; }
-    // a new chunk becomes a texture after it is painted, so it is uploaded once
-    const key = `chunk-${idx}`, tex = this.scene.textures.addCanvas(key, fresh!)!, img = this.scene.add.image(cx * C - PAD, cy * C - PAD, key).setOrigin(0).setScale(1 / D).setDepth(0);
-    this.chunks[idx] = { tex, img }; img.setCrop(PAD * D, PAD * D, C * D, C * D);
   }
 }

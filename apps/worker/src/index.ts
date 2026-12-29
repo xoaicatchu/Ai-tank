@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 // @ts-expect-error provided by the Workers runtime
 import { DurableObject } from 'cloudflare:workers';
 import { AuthService } from '../../server/src/auth/auth.service';
@@ -54,8 +55,9 @@ export class Game extends DurableObject {
       case 'GET /health': return json({ ok: true, ...this.hub.stats() });
     }
     if (q.method === 'GET' && path.startsWith('/api/replay/')) {
+      // Unpacked here. The runtime unpacks a body labelled gzip on its way out of this object but leaves the label on, and no browser can read that. Cloudflare packs the answer again by itself.
       let out = json({ error: 'NOT_FOUND' }, 404); const h = new Headers();
-      await a.replay(path.slice(12), req, { status: () => ({ json() {} }), setHeader: (k: string, v: string) => h.set(k, v), end: (z: Uint8Array) => { out = new Response(z as never, { headers: h, encodeBody: 'manual' } as ResponseInit); } } as never); return out;
+      await a.replay(path.slice(12), req, { status: () => ({ json() {} }), setHeader: (k: string, v: string) => { if (k !== 'content-encoding') h.set(k, v); }, end: (z: Uint8Array) => { out = new Response(gunzipSync(z) as never, { headers: h }); } } as never); return out;
     }
     return json({ error: 'NOT_FOUND' }, 404);
   }
@@ -69,6 +71,6 @@ export default {
     if (q.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...cors, 'access-control-allow-methods': 'GET, POST, PATCH', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '86400' } });
     const r = await env.GAME.getByName('world', { locationHint: 'apac' }).fetch(q); if (r.status === 101) return r;
     const h = new Headers(r.headers); for (const [k, v] of Object.entries(cors)) h.set(k, v); h.set('x-content-type-options', 'nosniff');
-    return new Response(r.body, { status: r.status, headers: h, encodeBody: r.headers.has('content-encoding') ? 'manual' : 'automatic' } as ResponseInit);
+    return new Response(r.body, { status: r.status, headers: h });
   },
 };

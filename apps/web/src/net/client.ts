@@ -83,11 +83,19 @@ export async function connect() {
   s.on(S2C.rating, (r: Record<string, { before: number; delta: number }>) => { useHud.setState({ eloDelta: r }); const id = app().userId; if (id && r[id]) app().patch({ elo: r[id].before + r[id].delta }); });
   s.on(S2C.snapshot, (m: { snapshot: MatchSnapshot; you: string | null; team: number | null }) => {
     if (leaving) return;
+    const back = new Set(m.snapshot.tanks.filter((k) => k.connected).map((k) => k.id)), same = session?.matchId === m.snapshot.matchId;
+    app().patch({ away: same ? Object.fromEntries(Object.entries(app().away).filter(([id]) => !back.has(id))) : {} });
     if (session?.matchId === m.snapshot.matchId && !session.closed) { session.resync(m.snapshot); return; }
     session = new OnlineSession(m.snapshot, m.you, m.team);
     onMatch(session);
   });
-  s.onAny((_n: string, e: GameEvent) => { asked = 0; if (e && typeof e === 'object' && 'seq' in e && 'at' in e) session?.push(e); });
+  s.onAny((_n: string, e: GameEvent) => { asked = 0; if (e && typeof e === 'object' && 'seq' in e && 'at' in e) { session?.push(e); presence(e); } });
+}
+/** Who lost the connection in the running match, and until when the server keeps the place. */
+function presence(e: GameEvent) {
+  const { away, patch } = useApp.getState();
+  if (e.type === 'match:end') patch({ away: {} });
+  else if (e.type === 'player:connection' || e.type === 'tank:destroyed') { const { [e.tankId]: _, ...rest } = away; patch({ away: e.type === 'player:connection' && !e.connected && e.graceUntil ? { ...rest, [e.tankId]: e.graceUntil } : rest }); }
 }
 /** When the oldest question without an answer went out. A line that died without a word is known only by its silence. */
 let asked = 0, ticked = 0, sent = 0;
@@ -135,21 +143,32 @@ export const queue = {
   join: async (mode: Exclude<GameMode, 'practice'>, ranked: boolean) => { const a = useApp.getState(); a.patch({ queue: { since: Date.now(), mode, ranked, size: 1 } }); a.go('queue'); if (!(await tell(ask(C2S.queueJoin, { mode, ranked, loadout: myLoadout() })))) { a.patch({ queue: null }); a.go('home'); } },
   leave: async () => { await ask(C2S.queueLeave); useApp.getState().patch({ queue: null }); },
 };
-export const fetchReplay = (id: string) => api<ReplayData>(`/replay/${id}`);
+/** The last battles as this browser saw them. A server from before the repair sends replays no browser can unpack; then these are shown. */
+const seen = new Map<string, OnlineSession>();
+/** `v` keeps an unreadable answer of an old server, stored by the browser for a day, from coming back. */
+export async function fetchReplay(id: string): Promise<ReplayData> {
+  let why = 'NO_REPLAY';
+  try { const d = await api<ReplayData>(`/replay/${id}?v=2`); if (d?.start?.matchId && Array.isArray(d.events)) return d; } catch (e) { if ((e as Error).message === 'RATE_LIMITED') why = 'RATE_LIMITED'; }
+  const own = seen.get(id)?.replay(); if (own) return own;
+  throw new Error(why);
+}
 const EVENT: Partial<Record<Intent['type'], string>> = { FIRE: C2S.fire, MOVE: C2S.move, AIM: C2S.aim, SELECT: C2S.select, ITEM: C2S.item, SKILL: C2S.skill, FLY: C2S.fly, SKIP: C2S.skip };
 
 /** Thin mirror of a match that lives on the server. */
 export class OnlineSession implements Session {
   kind = 'online' as const;
   matchId: string; mine: string[]; delay = 110; closed = false;
-  private buf: GameEvent[] = []; private fresh: MatchSnapshot | null = null;
-  constructor(private snap: MatchSnapshot, you: string | null, public team: number | null) { this.matchId = snap.matchId; this.mine = you ? [you] : []; }
+  private buf: GameEvent[] = []; private fresh: MatchSnapshot | null = null; private first: MatchSnapshot; private log: GameEvent[] = [];
+  constructor(private snap: MatchSnapshot, you: string | null, public team: number | null) { this.matchId = snap.matchId; this.mine = you ? [you] : []; this.first = structuredClone(snap); seen.delete(this.matchId); seen.set(this.matchId, this); if (seen.size > 3) seen.delete(seen.keys().next().value!); }
   now() { return serverNow(); }
   update() {}
   snapshot() { return this.snap; }
-  push(e: GameEvent) { this.buf.push(e); }
+  push(e: GameEvent) { this.buf.push(e); this.log.push(structuredClone(e)); }
   drain() { const b = this.buf; this.buf = []; return b; }
-  resync(s: MatchSnapshot) { this.fresh = s; }
+  /** What happened in between is unknown, so the own recording starts over from here. */
+  resync(s: MatchSnapshot) { this.fresh = s; if (!this.done()) { this.first = structuredClone(s); this.log = []; } }
+  private done() { return this.log.some((e) => e.type === 'match:end'); }
+  replay(): ReplayData | null { return this.done() ? structuredClone({ version: this.first.engine, start: this.first, events: this.log.filter((e) => e.seq > this.first.seq) }) : null; }
   takeResync() { const f = this.fresh; this.fresh = null; return f; }
   requestTerrain() { socket?.emit(C2S.reconnect, { matchId: this.matchId }, () => {}); }
   async send(i: IntentInput, turnId: number): Promise<IntentReply> {

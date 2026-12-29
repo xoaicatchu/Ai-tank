@@ -39,7 +39,7 @@ export const TANKS: Record<TankTypeId, TankDefinition> = {
   TITAN: {
     id: 'TITAN', name: 'Titan', shells: ['STANDARD', 'HEAVY', 'DRILL', 'CLUSTER_BOMB', 'BLACK_HOLE', 'NUKE'], hp: 1300, armor: 0.18, fuelPerPx: 0.95, speed: 52, knockbackResist: 0.55, electricBonus: 0, burnResist: 0, color: '#7c858f',
     role: { vi: 'Hạng nặng', en: 'Heavy' }, desc: { vi: 'Giáp dày, chậm, khó bị hất văng.', en: 'Thick armour, slow, hard to push.' },
-    skill: { id: 'SHIELD_WALL', cooldown: 4, name: { vi: 'Lá chắn thép', en: 'Steel shield' }, desc: { vi: 'Lá chắn bằng 35% máu tối đa.', en: 'A shield worth 35% of full health.' } },
+    skill: { id: 'SHIELD_WALL', cooldown: 4, name: { vi: 'Khiên thép', en: 'Steel shield' }, desc: { vi: 'Lá chắn bằng 35% máu tối đa.', en: 'A shield worth 35% of full health.' } },
     engine: { freq: 38, rough: 0.8 },
   },
   FALCON: {
@@ -51,13 +51,13 @@ export const TANKS: Record<TankTypeId, TankDefinition> = {
   PHANTOM: {
     id: 'PHANTOM', name: 'Phantom', shells: ['STANDARD', 'TRIPLE', 'DRILL', 'ICE', 'POISON', 'BLACK_HOLE'], hp: 900, armor: 0.05, fuelPerPx: 0.48, speed: 100, knockbackResist: 0.05, electricBonus: 0, burnResist: 0, color: '#5f4b94',
     role: { vi: 'Tàng hình', en: 'Stealth' }, desc: { vi: 'Ngụy trang quang học, xóa dấu vị trí.', en: 'Optical camouflage hides its position.' },
-    skill: { id: 'CLOAK', cooldown: 4, name: { vi: 'Ngụy trang', en: 'Cloak' }, desc: { vi: 'Đối thủ không thấy bạn đến lượt kế tiếp.', en: 'Enemies lose sight of you until your next turn.' } },
+    skill: { id: 'CLOAK', cooldown: 4, name: { vi: 'Tàng hình', en: 'Cloak' }, desc: { vi: 'Đối thủ không thấy bạn đến lượt kế tiếp.', en: 'Enemies lose sight of you until your next turn.' } },
     engine: { freq: 78, rough: 0.1 },
   },
   THUNDER: {
     id: 'THUNDER', name: 'Thunder', shells: ['STANDARD', 'HEAVY', 'BOUNCE', 'EMP', 'LIGHTNING', 'METEOR'], hp: 1000, armor: 0.07, fuelPerPx: 0.58, speed: 82, knockbackResist: 0.1, electricBonus: 0.25, burnResist: 0, color: '#3a74b8',
     role: { vi: 'Điện', en: 'Electric' }, desc: { vi: 'Đạn điện mạnh hơn 25%.', en: 'Electric weapons hit 25% harder.' },
-    skill: { id: 'PULSE', cooldown: 4, name: { vi: 'Xung điện', en: 'Pulse' }, desc: { vi: 'Phóng xung quanh xe: 200 sát thương và khóa kỹ năng.', en: 'Shockwave: 200 damage and skill lock nearby.' } },
+    skill: { id: 'PULSE', cooldown: 4, name: { vi: 'Xung điện', en: 'Pulse' }, desc: { vi: '200 sát thương và khóa skill mọi xe trong vòng quanh xe.', en: '200 damage and a skill lock for every tank inside the ring.' } },
     engine: { freq: 120, rough: 0.15 },
   },
   INFERNO: {

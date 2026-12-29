@@ -1,5 +1,5 @@
 import { GIFTS, missionsOf, payFor, TANKS, UP_MAX, upCost, type MissionKind, type TankTypeId, type TankUp, type WeaponId } from '@tl/shared';
-import type { LocalSession, Session } from './game/session';
+import { dropSave, type LocalSession, type Session } from './game/session';
 import type { MatchResult } from '@tl/protocol';
 import { usePrefs } from './store';
 
@@ -30,6 +30,7 @@ export function settle(session: Session, r: MatchResult): Earned | null {
   const local = session.kind === 'local' ? (session as LocalSession) : null;
   // the screen may still hold the result of the battle before: nothing is booked for a battle that is not over
   if (local && !local.match.result) return null;
+  if (local) dropSave(); // paid once: a reload must not bring the last shot back
   const stage = local?.config.stage, me = r.players.find((p) => p.id === 'me');
   if (!local || !stage || !me) { settled.set(session.matchId, null); return null; }
   const p = usePrefs.getState(), won = r.winner === local.team, streak = won ? p.streak + 1 : 0, sum = payFor({ stage, won, damage: me.damage, streak }), used = new Map<WeaponId, number>();

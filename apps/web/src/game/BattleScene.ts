@@ -2,14 +2,15 @@ import Phaser from 'phaser';
 import { hexNum, THEMES } from '@tl/assets';
 import { DISTANCE_UNIT, FLY_SPEC, ITEMS, MAPS, MAX_WIND, TANK_HIT_RADIUS, TANKS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
 import { clamp, generateMap, moveStep, previewShot, rad, tankCircle, Terrain } from '@tl/physics';
+import { firePoints } from '@tl/game-engine';
 import type { GameEvent, IntentReply, MatchSnapshot, TankState, ZoneState } from '@tl/protocol';
-import { errText, FALL, lt, tr } from '../i18n';
+import { EFFECT, errText, FALL, lt, tr } from '../i18n';
 import { emptyHud, useApp, useHud, usePrefs } from '../store';
 import { complain, type Place } from '../ui/deck/Note';
 import { Backdrop } from './backdrop';
 import { Fx } from './fx';
 import { drawArc, drawBeads, drawDial, drawGhost, drawPegs, drawSight, drawSpot, drawTag, FONT, INKS, inkText, setOwn, type Pop, type TAGS, type Way } from './hudInk';
-import type { IntentInput, ReplaySession, Session } from './session';
+import type { IntentInput, LocalSession, ReplaySession, Session } from './session';
 import { music, sound } from './sound';
 import { GROW, TankView } from './tankView';
 import { TerrainView } from './terrainView';
@@ -30,12 +31,17 @@ interface Solid { l: number; t: number; r: number; b: number; up: boolean }
 /** height of the console on a computer with the gap under it, in px of a 1366 x 768 screen (ui/deck/Deck.css), and how it grows (ui/deck/Deck.tsx) */
 const DECK = 160, deckScale = () => clamp(Math.min(window.innerWidth / 1366, window.innerHeight / 768), 0.72, 1.38);
 const coarse = matchMedia('(pointer: coarse)');
+const NO_WIN: { t: number; b: number; solid: Solid[]; side: number } = { t: 110, b: 500, solid: [], side: 0 };
 type CamMode = 'tank' | 'shell' | 'point' | 'free';
 
+/** how far the pulse goes (match.ts, useSkill) */
+const PULSE_RANGE = 270;
 const NUKE_ROUND = WEAPONS.NUKE.unlockRound ?? 0;
 
 let active: BattleScene | null = null;
 export const battle = () => active;
+/** Parts of the interface that are drawn along with the battlefield, after it, so they never fall between two pictures. */
+export const along = new Set<() => void>();
 
 export class BattleScene extends Phaser.Scene {
   private session!: Session;
@@ -61,7 +67,7 @@ export class BattleScene extends Phaser.Scene {
   init(d: { session: Session; forces?: Map<string, number> }) {
     this.session = d.session;
     this.tanks.clear(); this.state.clear(); this.crates.clear(); this.keys.clear(); this.engines.clear();
-    this.shells = []; this.zones = []; this.planes = []; this.queue = []; this.popups = []; this.pend = []; this.gaugeText = []; this.rulerText = []; this.ghosts.clear(); this.turned.clear(); this.shot = null; this.word = null;
+    this.shells = []; this.zones = []; this.planes = []; this.queue = []; this.popups = []; this.pend = []; this.gaugeText = []; this.words.clear(); this.ghosts.clear(); this.turned.clear(); this.shot = null; this.word = null;
     this.aiming = false; this.pull = null; this.shift = false; this.powerHold = 0; this.gaugeKey = ''; this.shotKey = ''; this.forces = d.forces ?? new Map(); this.calm = 0; this.drag = null; this.moveDir = 0; this.unsent = 0; this.acc = 0; this.slow = 0; this.shakeP = 0; this.fired = false; this.mode = 'tank'; this.point = { x: 0, y: 0, until: 0 };
   }
 
@@ -71,8 +77,9 @@ export class BattleScene extends Phaser.Scene {
     buildAtlas(this);
     this.fx = new Fx(this, this.session.snapshot().config.map, { density: 1, max: 900, flash: p.reduceFlash ? 0.3 : 1 }, (x, y) => this.terrain.solid(x, y));
     this.fx.shake = (k) => this.shake(k);
-    this.gauge = this.add.graphics().setDepth(22);
+    this.gauge = this.add.graphics().setDepth(22); this.ring = this.add.graphics().setDepth(21); this.ringOn = false; this.ringUntil = 0;
     this.load_(this.session.snapshot());
+    if (this.session.kind === 'local' && (this.session as LocalSession).resumed) useApp.getState().say(tr('resumed'));
     this.bindInput();
     music('battle');
     sound()?.loop('wind', 'wind');
@@ -81,10 +88,14 @@ export class BattleScene extends Phaser.Scene {
     this.events.once('destroy', () => this.cleanup());
     // without a line nothing can be played: a shot would be lost on the way
     this.offNet = useApp.subscribe((a, was) => { if (a.online === was.online || this.session.kind !== 'online') return; if (!a.online) this.stopCharge(); this.syncHud(); });
+    // behind the menu or the list of keys nothing stays held down, least of all a shot
+    this.offMenu = useHud.subscribe((h, was) => { if ((h.menu && !was.menu) || (h.guide && !was.guide)) this.blur(); });
+    window.addEventListener('pagehide', this.bye);
     this.events.once('shutdown', () => { this.scale.off('resize', this.fit, this); this.view.destroy(); });
   }
-  private offNet = () => {};
-  private cleanup() { this.offNet(); if (active === this) active = null; sound()?.stopLoops(); window.removeEventListener('keydown', this.kd); window.removeEventListener('keyup', this.ku); window.removeEventListener('blur', this.blur); }
+  private offNet = () => {}; private offMenu = () => {};
+  private bye = () => this.session.save?.();
+  private cleanup() { this.offNet(); this.watch?.disconnect(); this.watch = null; this.offMenu(); window.removeEventListener('pagehide', this.bye); if (active === this) active = null; sound()?.stopLoops(); window.removeEventListener('keydown', this.kd); window.removeEventListener('keyup', this.ku); window.removeEventListener('blur', this.blur); }
 
   // ================================================================ state
   private load_(s: MatchSnapshot) {
@@ -133,7 +144,9 @@ export class BattleScene extends Phaser.Scene {
     // Phaser smooths its delta, which would let playback drift behind the server on a slow device
     const wall = performance.now(), real = Math.min(1500, this.wallAt ? wall - this.wallAt : ms) / 1000; this.wallAt = wall;
     const dt = Math.min(real, 0.1), s = this.session;
-    s.update(real * 1000);
+    // without a server the battle waits: clock, bots and whatever flies
+    const open = useHud.getState(), still = s.kind === 'local' && (open.menu || open.guide || document.hidden);
+    if (!still) s.update(real * 1000);
     const fresh = s.takeResync();
     if (fresh) { s.snapshot = () => fresh; this.cleanup(); this.scene.restart({ session: s, forces: this.forces }); return; }
     const inc = s.drain();
@@ -146,7 +159,7 @@ export class BattleScene extends Phaser.Scene {
     this.clock += step * 1000;
     while (this.queue.length && this.queue[0].at <= this.clock) { const e = this.queue.shift()!; this.seq = Math.max(this.seq, e.seq); this.stats.events++; try { this.apply(e, (this.clock - e.at) / 1000); } catch (err) { console.error('event failed', e.type, err); } }
 
-    this.control(dt);
+    if (!still) this.control(dt);
     const time = this.clock / 1000, h = useHud.getState(), dpr = this.dpr(), desk = this.desk();
     this.updateShells(step);
     this.updateCrates(step);
@@ -170,14 +183,16 @@ export class BattleScene extends Phaser.Scene {
     const c = this.cameras.main, W = c.width / c.zoom, H = c.height / c.zoom;
     this.view.cull(this.cx - W / 2 - 40, this.cy - H / 2 - 40, this.cx + W / 2 + 40, this.cy + H / 2 + 40);
     this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), dt, h.wind * 2.5);
-    this.drawGauge();
+    this.drawGauge(); this.drawReach();
     if ((this.hudAt += dt) > 0.15) { this.hudAt = 0; if (sized !== `${window.innerWidth}x${window.innerHeight}`) resizeBattle(); /* some phones report the new size only after the turn */ this.clockHud(); }
+    for (const f of along) f();
     this.autoTune(dt);
   }
   private wallAt = 0;
   private engines = new Set<string>();
   private clockHud() {
-    const h = useHud.getState(); if (!h.endsAt || h.phase !== 'aiming') { if (h.left) useHud.setState({ left: 0 }); return; }
+    const h = useHud.getState(), far = !!this.reach()?.far; if (far !== h.far) useHud.setState({ far });
+    if (!h.endsAt || h.phase !== 'aiming') { if (h.left) useHud.setState({ left: 0 }); return; }
     const left = Math.max(0, (h.endsAt - this.session.now()) / 1000); useHud.setState({ left });
     const s = Math.ceil(left); if (s <= 5 && s > 0 && s !== this.tickSec && h.myTurn) sound()?.sfx('tick'); this.tickSec = s;
   }
@@ -204,8 +219,8 @@ export class BattleScene extends Phaser.Scene {
         const me = h.mine.includes(e.tankId);
         useHud.setState({ current: e.tankId, round: e.round, turnId: e.turnId, wind: e.wind, endsAt: e.endsAt, phase: 'aiming', itemUsed: false, teleporting: false, placing: false, flying: false, power: h.power });
         if (me) { useHud.setState({ self: e.tankId }); if (this.session.kind !== 'replay') this.face(T!, st!); this.adopt(); S?.sfx('turn'); S?.sfx('load', { gain: 0.6 }); }
-        if (h.config?.mode !== 'practice' || e.turnId === 1) this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round >= NUKE_ROUND && h.round < NUKE_ROUND ? tr('nukeOpen') : undefined);
-        this.mode = 'tank';
+        if (h.config?.mode !== 'practice' || e.turnId === 1) this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round >= NUKE_ROUND && h.round < NUKE_ROUND && h.mine.some((id) => { const q = this.state.get(id)!; return q.alive && q.ammo.NUKE !== 0; }) ? tr('nukeOpen') : undefined);
+        this.mode = 'tank'; this.strike = null;
         // upright, a rival outside the picture is shown for a moment before the first aiming; later the arrow and the mini map do that; any control ends the look
         if (this.tall() && me && (h.config?.mode === 'practice' ? e.turnId === 1 : e.round === 1)) { const foe = this.rival(T!); if (foe && !this.both(T!, foe)) { this.mode = 'point'; this.point = { x: foe.x, y: foe.y, until: this.clock + 1400 }; } }
         const w = Math.abs(e.wind) / MAX_WIND; S?.loop('wind', 'wind').set(w, MAPS[h.config!.map].maxWind ? 0.08 + w * 0.5 : 0.02);
@@ -256,10 +271,10 @@ export class BattleScene extends Phaser.Scene {
       case 'projectile:impact':
         this.lastImpact = { x: e.x, y: e.y };
         if (e.kind === 'split') { this.fx.split(e.x, e.y); S?.sfx('split', this.place(e.x)); }
-        else if (e.kind === 'mark') { this.fx.mark(e.x, e.y, hexNum(WEAPONS[e.weaponId].colors[0])); this.focus(e.x, e.y - 90, 1.6); }
+        else if (e.kind === 'mark') { this.fx.mark(e.x, e.y, hexNum(WEAPONS[e.weaponId].colors[0])); if (WEAPONS[e.weaponId].impact.some((i) => i.type === 'airstrike')) this.strike = { x: e.x, y: e.y - 90 }; this.focus(e.x, e.y - 90, 1.6); }
         else { this.fx.explode(e.weaponId, e.x, e.y, e.radius); S?.impact(e.weaponId, this.place(e.x, e.y)); this.shake(e.weaponId === 'NUKE' ? 30 : (e.radius / 62) * 6 * this.place(e.x).gain); this.focus(e.x, e.y - (e.weaponId === 'NUKE' ? 230 : 40), e.weaponId === 'NUKE' ? 4 : 1.1); }
         break;
-      case 'terrain:destroy': this.terrain.carve(e.op); this.carves++; this.view.scorch(e.op); this.back.carved(); break;
+      case 'terrain:destroy': this.view.settle(); this.terrain.carve(e.op); this.carves++; this.view.scorch(e.op); this.back.carved(); break;
       case 'terrain:checksum': if (this.session.kind === 'online' && this.terrain.checksum() !== e.value) { console.warn('terrain mismatch, resyncing'); this.session.requestTerrain?.(); } break;
       case 'tank:damage': {
         if (this.shot && e.tag !== 'burn' && e.tag !== 'gas' && st!.team !== this.state.get(this.shot.id)!.team) this.shot.hit = true;
@@ -293,7 +308,7 @@ export class BattleScene extends Phaser.Scene {
       case 'zone:add': this.zones.push(e.zone); S?.sfx('burn', this.place(e.zone.points[0].x)); break;
       case 'fx:arcs': this.fx.arcs(e.x, e.y, e.targets); break;
       case 'fx:blackhole': this.fx.hole(e.x, e.y - 30, e.radius, e.duration); this.focus(e.x, e.y - 60, e.duration + 0.5); S?.loop('hole', 'hole').set(1, 0.8); this.time.delayedCall(e.duration * 1000, () => S?.loop('hole', 'hole').stop()); break;
-      case 'fx:plane': this.planes.push({ img: this.add.image(e.x0, e.y, 'fx', 'plane').setScale(e.kind === 'cargo' ? 0.28 : 0.333).setFlipX(e.x1 < e.x0).setDepth(9), x0: e.x0, x1: e.x1, dur: e.duration, t: late, kind: e.kind }); S?.sfx('plane', { gain: 0.8 }); if (e.kind === 'cargo') useApp.getState().say(tr('supply')); break;
+      case 'fx:plane': this.planes.push({ img: this.add.image(e.x0, e.y, 'fx', 'plane').setScale(e.kind === 'cargo' ? 0.28 : 0.333).setFlipX(e.x1 < e.x0).setDepth(9), x0: e.x0, x1: e.x1, dur: e.duration, t: late, kind: e.kind }); S?.sfx('plane', { gain: 0.8 }); if (e.kind === 'cargo') this.time.delayedCall(1750, () => useApp.getState().say(tr('supply'))); /* after the banner of the turn */ break;
       case 'fx:storm': this.fx.storm(e.x, e.y, e.duration); this.focus(e.x, e.y + 190, e.duration); break;
       case 'fx:strike': this.fx.strike(e.x, e.y0, e.y); S?.sfx('thunder', this.place(e.x)); break;
       case 'fx:portal': this.fx.portal(e.x, e.y, e.duration); S?.sfx('teleport', this.place(e.x)); break;
@@ -302,9 +317,9 @@ export class BattleScene extends Phaser.Scene {
         st!.items[e.itemId] = e.left; if (mine) useHud.setState({ itemUsed: h.config?.mode !== 'practice' });
         if (e.fuel !== undefined) { st!.fuel = e.fuel; this.auth.fuel = this.pred.fuel = e.fuel; } if (e.wind !== undefined) useHud.setState({ wind: e.wind }); if (e.ammo) st!.ammo = e.ammo;
         if (e.x !== undefined) { this.fx.teleport(T!.x, T!.y); Object.assign(st!, { x: e.x, y: e.y, tilt: e.tilt }); T!.jump(e.x, e.y!, e.tilt!); this.fx.teleport(e.x, e.y!); if (mine) this.adopt2(); S?.sfx('teleport'); this.mode = 'tank'; } else S?.sfx('item');
-        if (mine && h.myTurn && this.desk()) this.whisper(T!, lt(ITEMS[e.itemId].name)); else this.banner(`${mine ? '' : `${st!.name}: `}${lt(ITEMS[e.itemId].name)}`, lt(ITEMS[e.itemId].desc));
+        if (mine && h.myTurn && this.desk()) this.whisper(T!, `${lt(ITEMS[e.itemId].name)}: ${lt(EFFECT[e.itemId])}`); else this.banner(`${mine ? '' : `${st!.name}: `}${lt(ITEMS[e.itemId].name)}`, lt(EFFECT[e.itemId]));
         break;
-      case 'skill:use': st!.skillCd = e.cd; if (e.fuel !== undefined) { st!.fuel = e.fuel; this.auth.fuel = this.pred.fuel = e.fuel; } if (mine && h.myTurn && this.desk()) this.whisper(T!, lt(TANKS[st!.type].skill.name)); else this.banner(lt(TANKS[st!.type].skill.name), st!.name); break;
+      case 'skill:use': st!.skillCd = e.cd; if (e.fuel !== undefined) { st!.fuel = e.fuel; this.auth.fuel = this.pred.fuel = e.fuel; } { const { name, id } = TANKS[st!.type].skill; if (mine && h.myTurn && this.desk()) this.whisper(T!, `${lt(name)}: ${lt(EFFECT[id])}`); else this.banner(`${mine ? '' : `${st!.name}: `}${lt(name)}`, lt(EFFECT[id])); } break;
       case 'crate:drop': this.addCrate(e.crate.id, e.path, e.dt, e.crate.y); break;
       case 'crate:fall': { const c = this.crates.get(e.id); if (c) this.tweens.add({ targets: c.img, y: e.y - 11, duration: 350, ease: 'Bounce.Out' }); break; }
       case 'crate:destroy': case 'crate:pickup': {
@@ -314,7 +329,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'practice:env': this.gravity = e.gravity; useHud.setState({ wind: e.wind, gravity: e.gravity }); break;
-      case 'player:connection': st!.connected = e.connected; useApp.getState().say(`${st!.name} ${tr(e.connected ? 'came' : 'left')}`); break;
+      case 'player:connection': st!.connected = e.connected; if (e.connected || this.session.kind !== 'online') useApp.getState().say(`${st!.name} ${tr(e.connected ? 'came' : 'left')}`); /* online the countdown says it */ break;
       case 'match:end': {
         useHud.setState({ phase: 'ended', endsAt: 0 }); this.stopCharge(); const won = this.session.team === null ? true : e.result.winner === this.session.team;
         S?.loop('wind', 'wind').set(0, 0.05); this.time.delayedCall(this.session.kind === 'replay' ? 300 : 1500, () => { S?.sfx(won ? 'win' : 'lose'); useHud.setState({ result: e.result }); this.onEnd(); }); break;
@@ -344,12 +359,12 @@ export class BattleScene extends Phaser.Scene {
   private friendly(id: string) { const t = this.state.get(id)!; return this.session.kind === 'replay' || (this.session.team === null ? this.session.mine.includes(id) && useHud.getState().current === id : t.team === this.session.team); }
   private banner(text: string, sub?: string) { useHud.setState({ banner: { text, sub, key: Date.now() + Math.random() } }); }
   private word: { g: Phaser.GameObjects.Graphics; t: Phaser.GameObjects.Text } | null = null;
-  /** What the player just used, said small behind the own tank: the wide banner would cover the flight while it is being aimed. */
+  /** What the player just used and what it does, said small in the ground under the own tank: the wide banner would cover the flight while it is being aimed. */
   private whisper(v: TankView, text: string) {
     const d = this.dpr() * Math.max(1, deckScale()), u = d / this.zoom, w = (this.word ??= { g: this.add.graphics().setDepth(22), t: this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '700', color: '#f4f7ff' }).setOrigin(0.5).setDepth(23) });
     w.t.setFontSize(Math.round(17 * d)).setText(text).setScale(1 / this.zoom); const W = w.t.width / this.zoom + 24 * u, edge = this.scale.width / this.zoom / 2 - W / 2 - 14 * u;
-    const x = clamp(v.x - v.dir * (50 * GROW + W / 2), this.cx - edge, this.cx + edge), y = v.y - 62 * GROW; w.t.setPosition(x, y); w.g.clear(); drawTag(w.g, x, y, W, 27 * u, u, 'dark', null);
-    this.tweens.killTweensOf([w.g, w.t]); for (const o of [w.g, w.t]) { o.setAlpha(0); this.tweens.add({ targets: o, alpha: 1, duration: 110 }); this.tweens.add({ targets: o, alpha: 0, delay: 1500, duration: 260 }); }
+    const x = clamp(v.x, this.cx - edge, this.cx + edge), y = Math.min(v.y + 64 * u, this.toWorld(0, this.scale.height - (DECK * deckScale() + 30) * this.dpr()).y); w.t.setPosition(x, y); w.g.clear(); drawTag(w.g, x, y, W, 27 * u, u, 'dark', null);
+    this.tweens.killTweensOf([w.g, w.t]); for (const o of [w.g, w.t]) { o.setAlpha(0); this.tweens.add({ targets: o, alpha: 1, duration: 110 }); this.tweens.add({ targets: o, alpha: 0, delay: 2300, duration: 260 }); }
   }
 
   private popup(x: number, y: number, text: string, kind: Pop, k: number) {
@@ -402,17 +417,21 @@ export class BattleScene extends Phaser.Scene {
   private tall() { return window.innerHeight >= window.innerWidth; }
   private fitDpr = 0;
   private fit() {
-    this.winAt = 0; const d = this.dpr(); if (this.fitDpr) this.zoom *= d / this.fitDpr; this.fitDpr = d; // zoom counts canvas pixels, which change size when the quality steps down
+    this.winAt = 0; this.stale = 2; const d = this.dpr(); if (this.fitDpr) this.zoom *= d / this.fitDpr; this.fitDpr = d; // zoom counts canvas pixels, which change size when the quality steps down
     this.cameras.main.setSize(this.scale.width, this.scale.height); }
   /** Mouse and keyboard with the wide console; the same test as in ui/Hud.tsx. */
   private desk() { return !coarse.matches && window.innerHeight > 520 && window.innerWidth > window.innerHeight; }
   private small() { return !this.tall() && window.innerHeight <= 520; }
-  private winAt = 0; private winCss: { t: number; b: number; solid: Solid[]; side: number } = { t: 110, b: 500, solid: [], side: 0 };
+  /** how often the page still has to be measured: twice after it has changed, because a change can take a moment to settle */
+  private stale = 2; private watch: MutationObserver | null = null;
+  private winAt = 0; private winCss = NO_WIN;
   /** An upright screen: the battlefield is the window between the plates at the top and the controls at the bottom. In CSS px, read from the page now and then. */
   private win() {
     const now = performance.now();
-    if (now > this.winAt) {
-      this.winAt = now + 500; const q = (s: string) => document.querySelector<HTMLElement>(s), a = q('.hud-tc'), b = q('.hud-bc'), H = window.innerHeight, solid: Solid[] = [];
+    if (this.desk()) return NO_WIN; // there the picture does not depend on the page
+    if (!this.watch) { this.watch = new MutationObserver(() => { this.stale = 2; }); this.watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }); this.stale = 2; }
+    if (this.stale && now > this.winAt) {
+      this.stale--; this.winAt = now + 500; const q = (s: string) => document.querySelector<HTMLElement>(s), a = q('.hud-tc'), b = q('.hud-bc'), H = window.innerHeight, solid: Solid[] = [];
       if (b?.classList.contains('thumbs')) {
         const c = document.querySelectorAll('.side,.minimap,.cap.back,.clock,.whose,.mate,.caps .cap,.lab,.stick,.thumbs .fire,.loaded,.sup,.thumbs .sup-skill > b,.thumbs .sup-fly > b,.thumbs .force');
         // where they rest: while the rival plays the controls stand below the screen
@@ -429,6 +448,8 @@ export class BattleScene extends Phaser.Scene {
   /** The scenery is composed for a landscape picture with its ground line at 58 %. */
   private stage() { return this.line() / 0.58; }
   private baseZoom() { const w = window.innerWidth, view = this.tall() ? clamp(w * 1.65, 600, 1150) : this.small() ? 1160 : clamp(w * 0.92, 1180, 1720); return (w / view) * this.dpr(); }
+  /** what an air strike is coming down on: the picture stays there until the next turn */
+  private strike: { x: number; y: number } | null = null;
   private focus(x: number, y: number, sec: number) { if (this.mode === 'free') return; this.point = { x, y, until: this.clock + sec * 1000 }; if (!this.shells.length || this.mode !== 'shell') this.mode = 'point'; }
   shake(p: number) { this.shakeP = Math.min(26, Math.max(this.shakeP, p * (usePrefs.getState().reduceShake ? 0.2 : 1))); }
   recenter = () => { this.mode = 'tank'; this.userZoom = 1; useHud.setState({ free: false }); };
@@ -439,6 +460,7 @@ export class BattleScene extends Phaser.Scene {
     const cam = this.cameras.main, h = useHud.getState(), base = this.baseZoom(), H = this.scale.height, tall = this.tall();
     let x = this.cx, y = this.cy, z = base * this.userZoom, speed = 3.6; this.loose = 120;
     const flying = this.shells.filter((s) => !s.drill);
+    if (this.strike && this.mode !== 'free') { this.mode = 'point'; this.point = { ...this.strike, until: Infinity }; }
     // until the next turn starts the picture stays where the shell came down, instead of dashing home and out again
     if (this.mode === 'point' && this.point.until <= this.clock) this.mode = h.phase === 'resolving' ? 'shell' : 'tank';
     if (this.mode === 'shell' && !this.shells.length && this.point.until > this.clock) this.mode = 'point';
@@ -543,7 +565,7 @@ export class BattleScene extends Phaser.Scene {
     return foe;
   }
   /** Zoom that shows both tanks on an upright screen, or 0 when they would be too small to aim with. */
-  private both(t: TankView, foe: TankView | null) { const { t: a, b } = this.win(), d = this.dpr(), z = foe ? Math.min((this.scale.width - 84 * d) / (Math.abs(foe.x - t.x) + 1), ((b - a - 150) * d) / (Math.abs(foe.y - t.y) + 1)) : 0; return z >= READABLE * d ? z : 0; }
+  private both(t: TankView, foe: TankView | null) { const { t: a, b } = this.win(), d = this.dpr(), /* half a tank and its barrel on each side, in the size of the field, besides a margin of the screen */ z = foe ? Math.min((this.scale.width - 24 * d) / (Math.abs(foe.x - t.x) + 130), ((b - a - 150) * d) / (Math.abs(foe.y - t.y) + 1)) : 0; return z >= READABLE * d ? z : 0; }
   /** Upright: both tanks if they fit, otherwise the shooter on one side of the picture with the way to the rival open. */
   private frameTall(t: TankView, foe: TankView | null, base: number): [number, number, number] {
     const d = this.dpr(), W = this.scale.width, H = this.scale.height, two = this.both(t, foe), z = Math.max(READABLE * d, (two ? Math.min(two, base) : base) * this.userZoom), side = foe ? Math.sign(foe.x - t.x) || t.dir : t.dir;
@@ -580,13 +602,16 @@ export class BattleScene extends Phaser.Scene {
   private drawGauge() {
     const g = this.gauge, h = useHud.getState(), t = this.me; for (const v of this.tanks.values()) v.aiming = v === t && !t.motion;
     if (this.desk()) { this.aids(g, t && !t.motion ? t : null); return; }
-    this.gaugeKey = ''; g.clear();
-    if (!t || t.motion) { for (const l of [...this.gaugeText, ...this.rulerText]) l.setVisible(false); return; }
+    if (!t || t.motion) { if (this.gaugeKey !== 'off') { this.gaugeKey = 'off'; g.clear(); this.mute(); } return; }
+    // nothing is worked out or drawn again while nothing moves
+    const place = h.teleporting || h.placing, key = [h.angle, this.power, t.dir, this.pred.x, this.pred.y, this.pred.tilt, h.flying, h.weapon, h.wind, this.gravity, this.carves, h.last?.angle, h.charging, this.ghosts.get(t.s.id)?.join(), this.state.get(h.self!)!.statuses.map((s) => s.kind).join(), Math.round(this.cx * this.zoom * 2), Math.round(this.cy * this.zoom * 2), this.zoom.toFixed(4), this.dpr(), this.scale.width, this.scale.height, place && `${this.input.activePointer.x},${this.input.activePointer.y}`, ...[...this.tanks.values()].flatMap((v) => [v.x.toFixed(2), v.y.toFixed(2), v.tilt.toFixed(3), v.crown.toFixed(1), v.alive, v.hidden])].join('|');
+    if (key === this.gaugeKey) return;
+    this.gaugeKey = key; g.clear(); this.spoken.clear();
     const u = this.dpr() / this.zoom, r0 = this.dialR(u), m = t.muzzle(), pt = (a: number, r: number) => ({ x: m.px + t.dir * Math.cos(rad(a)) * r, y: m.py - Math.sin(rad(a)) * r });
     const len = Math.hypot(m.x - m.px, m.y - m.py), mouth = { x: m.x, y: m.y, dx: (m.x - m.px) / len, dy: (m.y - m.py) / len }, away = r0 + 60 * u - len; // the first beads start outside the dial and its figure
     drawDial(g, pt, u, r0, h.angle, h.last?.angle ?? null, h.flying);
     // letters are drawn at the size they are shown, one texture pixel to one screen pixel
-    const px = Math.round(this.dpr() * 10) / 10; if (px !== this.gaugePx) { this.gaugePx = px; for (const l of [...this.gaugeText, ...this.rulerText]) l.destroy(); this.gaugeText = []; this.rulerText = []; }
+    const px = Math.round(this.dpr() * 10) / 10; if (px !== this.gaugePx) this.newInk(px);
     [0, 30, 60, 90, h.angle].forEach((a, i) => { const now = i === 4, { x, y } = pt(a, r0 + (now ? 36 : 21) * u), l = (this.gaugeText[i] ??= this.add.text(0, 0, `${a}`, { fontFamily: FONT, fontSize: `${Math.round((now ? 22 : 12.5) * px)}px`, fontStyle: now ? '800' : '700', color: now ? '#ffffff' : '#dce8fb', stroke: '#070c14', strokeThickness: Math.round((now ? 4 : 3) * px) }).setOrigin(0.5).setDepth(23)); if (now) { const s = `${a.toFixed(1)}\u00b0`; if (l.text !== s) l.setText(s).setColor(h.flying ? '#bfeaff' : '#ffffff'); } l.setVisible(now || Math.abs(a - h.angle) > 19).setPosition(x, y).setScale(1 / this.zoom); });
     const st = this.state.get(h.self!)!, w = h.flying ? { projectile: FLY_SPEC } : WEAPONS[h.weapon], full = h.flying || this.easy() || st.statuses.some((s) => s.kind === 'vision'), power = this.power, ghost = this.ghosts.get(t.s.id);
     if (ghost && !h.charging) { drawGhost(g, ghost, u, mouth, away); drawSpot(g, ghost[ghost.length - 2], ghost[ghost.length - 1], u); }
@@ -609,14 +634,14 @@ export class BattleScene extends Phaser.Scene {
    *  changes, the flight, where it lands and how far that is. Nothing is worked out or drawn again while nothing moves. */
   private aids(g: Phaser.GameObjects.Graphics, t: TankView | null) {
     const h = useHud.getState(), now = performance.now(), zoom = this.zoom, d = this.dpr() * Math.max(1, deckScale()), u = d / zoom /* as large as the console on a large screen */, power = this.power, p = this.input.activePointer, place = h.teleporting || h.placing;
-    if (!t) { if (this.gaugeKey !== 'off') { this.gaugeKey = 'off'; g.clear(); for (const l of [...this.gaugeText, ...this.rulerText]) l.setVisible(false); } return; }
+    if (!t) { if (this.gaugeKey !== 'off') { this.gaugeKey = 'off'; g.clear(); this.mute(); } return; }
     if (h.angle !== this.seen.angle) this.seen = { angle: h.angle, at: now };
     const fade = Math.round(clamp((1500 - (now - this.seen.at)) / 250, 0, 1) * 10) / 10, foe = this.rival(t), ghost = h.charging ? undefined : this.ghosts.get(t.s.id), st = this.state.get(h.self!)!, eye = st.statuses.some((s) => s.kind === 'vision');
     const shot = [h.angle, power, t.dir, this.pred.x, this.pred.y, this.pred.tilt, h.flying, h.weapon, h.wind, this.gravity, this.carves, foe?.x, foe?.y].join();
     const key = [shot, Math.round(this.cx * zoom), Math.round(this.cy * zoom), t.x.toFixed(2), t.y.toFixed(2), t.tilt.toFixed(3), foe?.x.toFixed(2), foe?.y.toFixed(2), zoom.toFixed(4), d, fade, h.last?.angle, ghost?.length, eye, place && `${p.x},${p.y},${this.cx.toFixed(1)}`].join('|');
     if (key === this.gaugeKey) return;
     this.gaugeKey = key; g.clear();
-    const px = Math.round(d * 10) / 10; if (px !== this.gaugePx || this.gaugeText.length > 1) { this.gaugePx = px; for (const l of [...this.gaugeText, ...this.rulerText]) l.destroy(); this.gaugeText = []; this.rulerText = []; }
+    const px = Math.round(d * 10) / 10; if (px !== this.gaugePx || this.gaugeText.length > 1) this.newInk(px); this.spoken.clear();
     const m = t.muzzle(), len0 = Math.hypot(m.x - m.px, m.y - m.py), mouth = { x: m.x, y: m.y, dx: (m.x - m.px) / len0, dy: (m.y - m.py) / len0 }, r0 = len0 + 26 * u, pt = (a: number, r: number) => ({ x: m.px + t.dir * Math.cos(rad(a)) * r, y: m.py - Math.sin(rad(a)) * r }), hue = h.flying ? INKS.blue : INKS.gold;
     const w = h.flying ? { projectile: FLY_SPEC } : WEAPONS[h.weapon], full = h.flying || this.easy() || eye;
     if (shot !== this.shotKey || !this.aimed_) {
@@ -624,7 +649,7 @@ export class BattleScene extends Phaser.Scene {
       this.aimed_ = previewShot(this.terrain, { x: this.pred.x, y: this.pred.y, tilt: this.pred.tilt, angle: h.angle, power, dir: t.dir, spec: w.projectile }, { gravity: this.gravity, wind: h.wind }, foes, 12, 6);
     }
     const q = this.aimed_, land = full && q.landed ? q : null, side = foe ? Math.sign(foe.x - t.x) || 1 : t.dir, far = (x: number) => ((x - t.x) * side) / DISTANCE_UNIT;
-    let used = 0; const write = (s: string, size: number, color: string) => { const l = (this.rulerText[used++] ??= this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '800' }).setOrigin(0.5).setDepth(23)), k = `${size}${color}`; if (l.name !== k) l.setName(k).setFontSize(Math.round(size * px)).setColor(color); if (l.text !== s) l.setText(s); return l.setVisible(true).setScale(1 / zoom); };
+    const write = (s: string, size: number, color: string) => this.figure(s, Math.round(size * px), color);
     // a tag above its spot; when the spot is out of sight, or behind the console, the tag waits at the edge and points the way
     const W = this.scale.width, H = this.scale.height, taken: number[] = [], tag = (s: string, at: { x: number; y: number }, up: number, face: keyof typeof TAGS) => {
       const l = write(s, 17, face === 'foe' || face === 'low' ? '#f4f7ff' : '#0b1018'), w = l.width / zoom + 17 * u, h = 23 * u, p = this.toScreen(at), m = 9 * d, hold = (w * zoom) / 2 + 9 * d; let way: Way = 'down', x = this.toWorld(clamp(p.x, hold, W - hold), 0).x, y = at.y - up;
@@ -647,13 +672,14 @@ export class BattleScene extends Phaser.Scene {
     if (land) {
       drawSight(g, land.x, land.y, u, q.hit >= 0 ? INKS.low : hue);
       // on the rival, or right beside, one number is enough
-      if (far(land.x) > 0 && Math.abs(land.x - t.x) > 60 * u && !(foe && Math.abs(land.x - foe.x) < 64 * u)) { const hit = q.hit < 0 ? null : [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden)[q.hit]; tag(far(land.x).toFixed(1), hit ?? land, hit ? hit.y - hit.crown + 24 * u : 40 * u, h.flying ? 'blue' : 'gold'); }
+      if (far(land.x) > 0 && Math.abs(land.x - t.x) > 60 * u && !(foe && Math.abs(land.x - foe.x) < 64 * u)) { const hit = q.hit < 0 ? null : [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden)[q.hit]; // beside a tank, never over its name and health
+        const by = hit ?? [...this.tanks.values()].find((v) => v !== t && v.alive && !v.hidden && Math.abs(v.x - land.x) < 100 * u && Math.abs(v.y - land.y) < 110 * u); tag(far(land.x).toFixed(1), by ? { x: by.x + (Math.sign(land.x - by.x) || -side) * 92 * u, y: land.y } : land, by ? 14 * u : 40 * u, h.flying ? 'blue' : 'gold'); }
     }
     if (place) { const a = this.toWorld(p.x, p.y), gy = this.terrain.scanDown(clamp(a.x, 0, this.terrain.width - 1), 0); if (gy < Infinity) { drawSight(g, a.x, gy - 14, u, INKS.gold, 16); drawBeads(g, [a.x, gy - 140 * u, a.x, gy - 34 * u], u, INKS.gold, { x: a.x, y: gy - 140 * u, dx: 0, dy: 1 }, 0); } }
     // the figure stands beside the opening, on the side of the sky, clear of the flight
     const n = (this.gaugeText[0] ??= this.add.text(0, 0, '', { fontFamily: FONT, fontSize: `${Math.round(20 * px)}px`, fontStyle: '800', color: '#f4f7ff', stroke: '#0b1018', strokeThickness: Math.round(5 * px) }).setOrigin(0.5).setDepth(23)), s = `${h.angle.toFixed(1)}\u00b0`, a = pt(h.angle + 20, r0 + 40 * u);
     if (n.text !== s) n.setText(s); n.setVisible(fade > 0).setAlpha(fade).setPosition(a.x, a.y).setScale(1 / zoom);
-    for (let i = used; i < this.rulerText.length; i++) this.rulerText[i].setVisible(false);
+    this.hush();
   }
   private gaugeText: Phaser.GameObjects.Text[] = []; private gaugePx = 0;
   /** the flight of each player's last shot, to correct the next one from */
@@ -661,7 +687,17 @@ export class BattleScene extends Phaser.Scene {
   private shot: { id: string; hit: boolean; path: boolean } | null = null;
   /** The whole flight is shown in practice, to two friends on one phone, and against easy and normal bots. */
   private easy() { return this.session.kind === 'local' && ![...this.state.values()].some((s) => s.bot === 'hard' || s.bot === 'expert'); }
-  private rulerText: Phaser.GameObjects.Text[] = [];
+  /** Figures that have been shown, by what they say and how they look: a figure that comes back needs no new picture. The ones not used for the longest time go first. */
+  private words = new Map<string, Phaser.GameObjects.Text>(); private spoken = new Set<Phaser.GameObjects.Text>();
+  private figure(s: string, size: number, color: string, stroke = 0) {
+    const k = `${s}|${size}|${color}|${stroke}`; let l = this.words.get(k); if (l) this.words.delete(k);
+    else { if (this.words.size >= 90) for (const [o, q] of this.words) if (!this.spoken.has(q)) { q.destroy(); this.words.delete(o); break; } l = this.add.text(0, 0, s, { fontFamily: FONT, fontStyle: '800', fontSize: `${size}px`, color, ...(stroke ? { stroke: '#05080d', strokeThickness: stroke } : {}) }).setOrigin(0.5).setDepth(23); }
+    this.words.set(k, l); this.spoken.add(l); return l.setVisible(true).setScale(1 / this.zoom);
+  }
+  /** hides the figures that were not said again since `spoken` was emptied */
+  private hush() { for (const l of this.words.values()) if (!this.spoken.has(l)) l.setVisible(false); }
+  private mute() { for (const l of this.gaugeText) l.setVisible(false); this.spoken.clear(); this.hush(); }
+  private newInk(px: number) { this.gaugePx = px; for (const l of [...this.gaugeText, ...this.words.values()]) l.destroy(); this.gaugeText = []; this.words.clear(); this.spoken.clear(); }
   /** A measuring tape in the ground from the shooter to the rival: a mark each unit, a figure every fifth, the exact distance above the rival, and where the shell will come down. */
   private ruler(g: Phaser.GameObjects.Graphics, u: number, t: TankView, foe: TankView | null, land: { x: number; y: number } | null, marks: { x: number; color: number }[]) {
     const px = this.gaugePx, say: { s: string; x: number; y: number; big?: keyof typeof TAGS }[] = [];
@@ -677,19 +713,17 @@ export class BattleScene extends Phaser.Scene {
       flag(foe.x, 0xff4d55, 6.5); say.push({ s: (len / DISTANCE_UNIT).toFixed(1), x: foe.x, y: foe.crown - 24 * u, big: 'foe' });
       if (land && (land.x - t.x) * side > 0) say.push({ s: (((land.x - t.x) * side) / DISTANCE_UNIT).toFixed(1), x: land.x, y: land.y - 38 * u, big: useHud.getState().flying ? 'blue' : 'gold' });
     }
-    say.forEach((q, i) => {
-      const l = (this.rulerText[i] ??= this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '800', stroke: '#05080d' }).setOrigin(0.5).setDepth(23)), k = q.big ?? 'plain';
-      if (l.name !== k) l.setName(k).setFontSize(Math.round((q.big ? 18 : 13) * px)).setStroke('#05080d', q.big ? 0 : Math.round(4 * px)).setColor(q.big && q.big !== 'foe' ? '#0b1018' : '#f4f7ff');
-      if (l.text !== q.s) l.setText(q.s);
+    for (const q of say) {
+      const l = this.figure(q.s, Math.round((q.big ? 18 : 13) * px), q.big && q.big !== 'foe' ? '#0b1018' : '#f4f7ff', q.big ? 0 : Math.round(4 * px));
       // a plate near the edge of the screen stays whole, only its pointer keeps to the spot
       const w = l.width / this.zoom + 16 * u, half = this.scale.width / this.zoom / 2 - w / 2 - 8 * u, x = q.big && Math.abs(q.x - this.cx) < half + w / 2 ? clamp(q.x, this.cx - half, this.cx + half) : q.x;
-      l.setVisible(true).setPosition(x, q.y).setScale(1 / this.zoom); if (q.big) drawTag(g, x, q.y, w, 23 * u, u, q.big, 'down', q.x - x);
-    });
-    for (let i = say.length; i < this.rulerText.length; i++) this.rulerText[i].setVisible(false);
+      l.setPosition(x, q.y); if (q.big) drawTag(g, x, q.y, w, 23 * u, u, q.big, 'down', q.x - x);
+    }
+    this.hush();
   }
 
   // ================================================================ control, shared by keyboard, touch and HUD buttons
-  private async send(i: IntentInput): Promise<IntentReply> { const r = await this.session.send(i, useHud.getState().turnId); if (!r.ok && !['DUPLICATE', 'TURN_OVER', 'NOT_YOUR_TURN', 'WRONG_TURN'].includes(r.error)) { this.refuse((r.error as string) === 'OFFLINE' && (i.type === 'FIRE' || i.type === 'FLY') ? 'SHOT_LOST' : r.error, i.type === 'ITEM' || i.type === 'SKILL' || i.type === 'FLY' ? 'perks' : i.type === 'SELECT' ? 'shells' : 'middle'); sound()?.sfx('error'); } return r; }
+  private async send(i: IntentInput): Promise<IntentReply> { const r = await this.session.send(i, useHud.getState().turnId); if (!r.ok && !['DUPLICATE', 'TURN_OVER', 'NOT_YOUR_TURN', 'WRONG_TURN'].includes(r.error)) { this.refuse(r.error === 'BAD_TARGET' && i.type === 'ITEM' && i.itemId === 'REPAIR' ? 'FULL_HP' : (r.error as string) === 'OFFLINE' && (i.type === 'FIRE' || i.type === 'FLY') ? 'SHOT_LOST' : r.error, i.type === 'ITEM' || i.type === 'SKILL' || i.type === 'FLY' ? 'perks' : i.type === 'SELECT' ? 'shells' : 'middle'); sound()?.sfx('error'); } return r; }
   /** Why something did not work: on a computer beside the part it belongs to, elsewhere in the middle of the screen. */
   private refuse(code: string, place: Place) { if (this.desk() && code !== 'SHOT_LOST') complain(place, errText(code)); else useApp.getState().say(errText(code)); }
   setMove = (d: 0 | 1 | -1) => { this.moveDir = d; if (d && this.mode !== 'shell') this.follow(); };
@@ -712,7 +746,9 @@ export class BattleScene extends Phaser.Scene {
   select = (w: WeaponId) => { const h = useHud.getState(); if (h.weapon === w) return; if (!h.myTurn) return; if (h.ammo[w] === 0) { this.refuse('NO_AMMO', 'shells'); return; } if ((WEAPONS[w].unlockRound ?? 0) > h.round && h.config?.mode !== 'practice') { this.refuse('LOCKED', 'shells'); return; } useHud.setState({ weapon: w }); sound()?.sfx('load'); void this.send({ type: 'SELECT', weaponId: w }); };
   /** The fire button or Space goes down. A short press fires with the force that is set; held, the force runs on from there, and letting go fires with what it shows. */
   press = () => {
-    const h = useHud.getState(); if (!this.me || this.fired || this.pressAt || h.teleporting || h.placing || h.menu) return;
+    let h = useHud.getState(); if (!this.me || this.fired || this.pressAt || h.menu || h.guide) return;
+    // FIRE is lit, so it fires: a spot that was still to be picked is given up
+    if (h.teleporting || h.placing) { useHud.setState({ teleporting: false, placing: false }); h = useHud.getState(); }
     // `chargeAt` lies in the past by the time the force needs to run from 0 to where it stands, so one formula and one animation serve both
     this.pressAt = performance.now(); this.chargeAt = this.pressAt + HOLD_MS - (h.power / 100) * CHARGE_SECONDS * 1000;
     this.pressTimer = window.setTimeout(() => { if (this.me && !this.fired) { this.follow(); useHud.setState({ charging: true }); } }, HOLD_MS);
@@ -743,7 +779,26 @@ export class BattleScene extends Phaser.Scene {
   /** An improved shell looks it: up to half as big again. Only the picture grows, never what the simulation counts with. */
   private heavier(owner: string) { const st = this.state.get(owner); return st?.level && this.session.kind === 'local' && this.session.mine.includes(owner) ? 1 + 0.05 * (usePrefs.getState().shells[st.weapon] ?? 0) : 1; }
   perk = (n: number) => { const h = useHud.getState(), own: (ItemId | 'SKILL')[] = [...(this.state.get(h.self ?? '')?.hasSkill ? ['SKILL' as const] : []), ...(Object.keys(h.items) as ItemId[])], id = own[n]; if (id === 'SKILL') this.skill(); else if (id && h.items[id]) this.item(id); };
-  skill = () => { if (this.me) void this.send({ type: 'SKILL' }); };
+  skill = () => { if (!this.me) return; const s = this.state.get(useHud.getState().self!)!; if (this.reach()?.far && !s.skillCd && !s.statuses.some((q) => q.kind === 'emp')) { this.ringUntil = performance.now() + 1800; this.refuse('OUT_OF_RANGE', 'perks'); sound()?.sfx('error'); return; } void this.send({ type: 'SKILL' }); };
+  /** The two skills that work only nearby: the area they cover from here, and whether every enemy in sight is outside. One that hides may be anywhere, so then it is not told. */
+  private reach(): { fire: { x: number; y: number }[] | null; far: boolean } | null {
+    const t = this.me, s = t && this.state.get(t.s.id)!; if (!t || !s || !s.hasSkill) return null; const id = TANKS[s.type].skill.id; if (id !== 'PULSE' && id !== 'FLAME_LINE') return null;
+    const p = this.pred, fire = id === 'PULSE' ? null : firePoints({ w: { terrain: this.terrain, hazardY: this.hazardY } } as never, p.x + t.dir * 45, p.y, 190, t.dir, t.dir);
+    const foes = [...this.state.values()].filter((q) => q.alive && q.team !== s.team), hit = (q: TankState) => (fire ? fire.some((o) => Math.abs(o.x - q.x) < 30 && Math.abs(o.y - q.y) < 34) : Math.hypot(q.x - p.x, q.y - p.y) < PULSE_RANGE);
+    return { fire, far: !foes.some((q) => this.tanks.get(q.id)!.hidden || hit(q)) };
+  }
+  private ring!: Phaser.GameObjects.Graphics; private ringOn = false; private ringUntil = 0;
+  /** The mouse rests on the skill: show how far it goes. */
+  showReach = (on: boolean) => { this.ringOn = on; };
+  private drawReach() {
+    const g = this.ring, r = this.ringOn || performance.now() < this.ringUntil ? this.reach() : null; g.clear(); if (!r) return;
+    const u = this.dpr() / this.zoom, c = r.far ? 0xff5a5f : 0x7ee85c, p = this.pred;
+    if (!r.fire) { g.fillStyle(c, 0.1).fillCircle(p.x, p.y, PULSE_RANGE); g.lineStyle(6 * u, 0x05080d, 0.5).strokeCircle(p.x, p.y, PULSE_RANGE); g.lineStyle(3 * u, c, 1).strokeCircle(p.x, p.y, PULSE_RANGE); return; }
+    if (!r.fire.length) return;
+    const a = r.fire[0], b = r.fire[r.fire.length - 1], line = [{ x: a.x - 30, y: a.y }, ...r.fire, { x: b.x + 30, y: b.y }];
+    g.fillStyle(c, 0.16).fillPoints([...line.map((q) => ({ x: q.x, y: q.y - 34 })), ...line.slice().reverse()] as Phaser.Math.Vector2[], true);
+    for (const [w, k] of [[8, 0x05080d], [4, c]] as const) { g.lineStyle(w * u, k, 1).strokePoints(line as Phaser.Math.Vector2[]); for (const q of [line[0], line[line.length - 1]]) g.lineBetween(q.x, q.y + 4 * u, q.x, q.y - 34); }
+  }
   skip = () => { if (this.me) void this.send({ type: 'SKIP' }); };
   practice = (o: { wind?: number; gravity?: number; targetX?: number }) => void this.send({ type: 'PRACTICE', ...o });
   now() { return this.session.now(); }
@@ -797,7 +852,7 @@ export class BattleScene extends Phaser.Scene {
     const h = useHud.getState(); if (h.result) return;
     if (e.code === 'Escape') { if (this.pressAt) this.stopCharge(); else if (h.guide) this.guide(false); else if (h.teleporting || h.placing) useHud.setState({ teleporting: false, placing: false }); else if (h.flying) useHud.setState({ flying: false }); else useHud.setState({ menu: !h.menu }); return; }
     if (e.code === 'Enter') { e.preventDefault(); useHud.setState({ chatOpen: true }); return; }
-    if (h.menu) return;
+    if (h.menu || (h.guide && e.code !== 'KeyH')) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat || this.keys.has(e.code)) return; this.keys.add(e.code);
     switch (e.code) {

@@ -15,9 +15,13 @@ interface Level {
   /** how much of the wind it accounts for */
   wind: number;
   weapons: number; moves: boolean; items: number;
-  /** stage bots: the furthest a miss may come down from its target, px */
-  near?: number;
+  /** stage bots: the share of their shots that hurt somebody. Each shot is decided first and aimed after that, so luck makes no long runs */
+  acc?: number;
+  /** stage bots: how far from the edge of the tank a hit may come down, as a share of the blast radius */
+  graze?: number;
 }
+/** How far from its centre a shell still hurts, px. */
+const reachOf = (w: WeaponDefinition) => Math.max(0, ...w.impact.map((i) => (i.type === 'explode' ? i.radius : i.type === 'scatter' ? i.spread + 46 : i.type === 'arcs' ? i.radius : i.type === 'airstrike' ? (i.bombs * i.spacing) / 2 + 60 : i.type === 'storm' ? i.width + i.radius : i.type === 'blackhole' ? i.radius : i.type === 'meteor' ? i.spread + 76 : 0)));
 const LEVELS: Record<Exclude<BotLevel, 'dummy'>, Level> = {
   easy: { biasA: 5, biasP: 9, noiseA: 2.6, noiseP: 3.4, learn: 0.35, wind: 0.2, weapons: 1, moves: false, items: 0.15 },
   normal: { biasA: 3.6, biasP: 6.5, noiseA: 1.6, noiseP: 2.4, learn: 0.5, wind: 0.65, weapons: 2, moves: true, items: 0.4 },
@@ -29,7 +33,7 @@ const ANCHORS = [[1, 'easy'], [9, 'normal'], [22, 'hard'], [34, 'expert']] as co
 const levelAt = (stage: number): Level => {
   const s = clamp(stage, 1, 34), i = Math.max(1, ANCHORS.findIndex(([n]) => n >= s)), [n0, a] = ANCHORS[i - 1], [n1, b] = ANCHORS[i], k = (s - n0) / (n1 - n0), A = LEVELS[a], B = LEVELS[b];
   const mix = (f: (l: Level) => number) => f(A) + (f(B) - f(A)) * k;
-  return { biasA: mix((l) => l.biasA), biasP: mix((l) => l.biasP), noiseA: mix((l) => l.noiseA), noiseP: mix((l) => l.noiseP), learn: mix((l) => l.learn), wind: mix((l) => l.wind), items: mix((l) => l.items), weapons: Math.round(mix((l) => l.weapons)), moves: stage >= 3, near: 210 - 5 * s };
+  return { biasA: mix((l) => l.biasA), biasP: mix((l) => l.biasP), noiseA: mix((l) => l.noiseA), noiseP: mix((l) => l.noiseP), learn: mix((l) => l.learn), wind: 1, items: mix((l) => l.items), weapons: Math.round(mix((l) => l.weapons)), moves: stage >= 3, acc: 0.35 + 0.0145 * (s - 1), graze: 0.8 - 0.015 * s };
 };
 interface Solution { angle: number; power: number; dir: 1 | -1; miss: number; score: number; target: TankState; weapon: WeaponId; x: number }
 interface Shooter { x: number; y: number; tilt: number }
@@ -41,6 +45,8 @@ export class AiBrain {
   private bias: { a: number; p: number };
   private shot: { aimX: number; power: number; dir: number; range: number } | null = null;
   private seen = new Map<string, { x: number; y: number }>();
+  /** hits in a row, or misses in a row below zero */
+  private run = 0;
 
   constructor(readonly level: Exclude<BotLevel, 'dummy'>, seed: number, stage?: number) {
     this.rng = new Rng(seed);
@@ -49,8 +55,12 @@ export class AiBrain {
     this.bias = { a: s() * this.lv.biasA, p: s() * this.lv.biasP };
   }
 
+  save() { return { rng: this.rng.state, bias: this.bias, shot: this.shot, run: this.run, seen: [...this.seen] }; }
+  load(s: ReturnType<AiBrain['save']>) { this.rng.state = s.rng; this.bias = s.bias; this.shot = s.shot; this.run = s.run; this.seen = new Map(s.seen); }
+
   /** Compare where the shell landed with where it was meant to land and adjust. */
-  observe(at: { x: number; y: number } | null, _m: Match) {
+  observe(at: { x: number; y: number } | null, _m: Match, hit = false) {
+    this.run = hit ? Math.max(1, this.run + 1) : Math.min(-1, this.run - 1);
     if (!at || !this.shot) return;
     const over = (at.x - this.shot.aimX) * this.shot.dir;
     // range grows with power squared, so dP = miss * P / 2R
@@ -58,6 +68,23 @@ export class AiBrain {
     this.bias.p -= dp * this.lv.learn;
     this.bias.a *= 1 - this.lv.learn * 0.4;
     this.shot = null;
+  }
+
+  /** Stage bots: does the next shot hit? A hit makes the next one less likely, a miss more so. */
+  private lucky(p: number) { return this.rng.chance(this.run > 0 ? p * 0.72 ** this.run : p + (1 - p) * Math.min(1, 0.16 * -this.run)); }
+  /** The error of a stage bot's shot: a hit that is not always perfect, or a miss that comes down just beside the target. */
+  private slip(m: Match, at: Shooter, s: Solution, hit: boolean): { da: number; dp: number } {
+    const w = WEAPONS[s.weapon], rng = this.rng, reach = reachOf(w), boom = w.impact.find((i) => i.type === 'explode'), ok = (boom?.type === 'explode' ? boom.radius : 60) * this.lv.graze!;
+    let best = { da: 0, dp: 0 }, off = Infinity;
+    for (let i = 0; i < 48; i++) {
+      const da = rng.range(-1, 1) * (1.5 + i * 0.12), dp = rng.range(-1, 1) * (2 + i * 0.2);
+      const r = previewShot(m.terrain, { ...at, angle: clamp(s.angle + da, 0, 90), power: clamp(s.power + dp, 5, 100), dir: s.dir, spec: w.projectile }, m.env, [tankCircle(s.target.x, s.target.y, TANK_HIT_RADIUS)], 9, 4, 1 / 60);
+      if (!r.landed) continue;
+      const far = r.hit >= 0 ? 0 : Math.max(0, Math.hypot(s.target.x - r.x, s.target.y - 15 - r.y) - TANK_HIT_RADIUS);
+      if (hit) { if (far <= ok) return { da, dp }; continue; }
+      if (far > reach + 6 && far < off) { best = { da, dp }; off = far; if (far < reach + 70) break; }
+    }
+    return best;
   }
 
   private enemies(m: Match, me: TankState) {
@@ -135,6 +162,7 @@ export class AiBrain {
     const special = rng.shuffle(usable.filter((w) => w !== 'STANDARD' && !(w === 'BLACK_HOLE' && m.config.stage && m.round < 3 /* it can drag a healthy tank into the hazard */))).slice(0, this.level === 'easy' ? (rng.chance(0.3) ? 1 : 0) : lv.weapons);
     let at: Shooter = me;
     let best = this.solve(m, me, at, WEAPONS.STANDARD, foes);
+    const hit = lv.acc !== undefined && this.lucky(lv.acc);
 
     // --- reposition when standing in a hazard or without a line of fire
     const frozen = me.statuses.some((s) => s.kind === 'frozen');
@@ -168,7 +196,8 @@ export class AiBrain {
       for (let left = n; left > 0; left -= 12) steps.push({ delay: (12 / TANKS[me.type].speed) * 1000, intent: { type: 'MOVE', direction: dir, steps: Math.min(12, left) } as never });
       at = mv; best = sol; break;
     }
-    for (const id of special) {
+    // a stage bot that is going to miss does it with a shell that a near miss can be seen with
+    for (const id of lv.acc !== undefined && !hit ? special.filter((w) => reachOf(WEAPONS[w]) < 130) : special) {
       const s = this.solve(m, me, at, WEAPONS[id], foes);
       // do not waste limited rounds on shots that cannot connect
       if (s && s.score > 15 && (!best || s.score > best.score)) best = s;
@@ -195,12 +224,7 @@ export class AiBrain {
     }
 
     let da = this.bias.a + rng.range(-lv.noiseA, lv.noiseA), dp = this.bias.p + rng.range(-lv.noiseP, lv.noiseP);
-    // a stage bot that is far off looks broken, not easy: its error shrinks until the shell comes down near the target
-    if (lv.near && best.miss < lv.near) for (let i = 0; i < 6; i++) {
-      const r = previewShot(m.terrain, { ...at, angle: clamp(best.angle + da, 0, 90), power: clamp(best.power + dp, 5, 100), dir: best.dir, spec: WEAPONS[best.weapon].projectile }, m.env, [], 9, 4, 1 / 60);
-      if (r.landed && Math.abs(r.x - best.x) < lv.near) break;
-      da *= 0.7; dp *= 0.7;
-    }
+    if (lv.acc !== undefined && best.miss < 200) ({ da, dp } = this.slip(m, at, best, hit));
     const angle = clamp(best.angle + da, 0, 90), power = clamp(best.power + dp, 5, 100);
     this.shot = { aimX: best.x, power: best.power, dir: best.dir, range: Math.abs(best.x - at.x) };
 
