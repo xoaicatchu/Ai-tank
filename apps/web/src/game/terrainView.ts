@@ -243,7 +243,7 @@ export class TerrainView {
   settle() { for (const j of this.jobs) if (j.burn) { while (!j.burn.next().done); j.burn = null; } }
   finish() { this.work(Infinity); }
 
-  scorch(op: CarveOp) {
+  scorch(op: CarveOp, gone: Rect[] = []) {
     const { width: w, height: h } = this.t, x2 = op.x2 ?? op.x, y2 = op.y2 ?? op.y, first = this.scene.game.loop.frame === this.born;
     const band = op.k === 'dig' ? 7 : 13 + op.r * 0.24, reach = op.r * 1.1 + Math.max(band, 24);
     const x0 = Math.max(0, Math.floor(Math.min(op.x, x2) - reach)), x1 = Math.min(w, Math.ceil(Math.max(op.x, x2) + reach));
@@ -253,6 +253,7 @@ export class TerrainView {
       burn: (function* () { for (let y = y0; y < y1; y += ROWS) { self.char(op, x0, x1, y, Math.min(y1, y + ROWS), band); yield; } })(),
       paint: (function* () { yield* self.repaint({ x: x0 - B, y: y0 - B - AIR, w: x1 - x0 + 2 * B, h: y1 - y0 + 2 * B + AIR }, { x: op.x, y: op.y, x2, y2, r: reach + B + AIR }); if (glow) yield* self.glow(x0, y0, x1 - x0, y1 - y0); })(),
     });
+    for (const g of gone) this.jobs.push({ burn: null, paint: this.repaint({ x: g.x - B, y: g.y - B - AIR, w: g.w + 2 * B, h: g.h + 2 * B + 2 * AIR }, { x: g.x + g.w / 2, y: g.y + g.h / 2, x2: g.x + g.w / 2, y2: g.y + g.h / 2, r: Math.hypot(g.w, g.h) / 2 + 2 * (B + AIR) }) });
     this.struck = !first; if (first) this.finish();
   }
   /** Burn marks, daylight and the walls of caves in the rows `y0` to `y1` around a blast. */

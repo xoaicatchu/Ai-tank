@@ -151,7 +151,7 @@ export class Resolver {
   // ---------------------------------------------------------------- terrain
   carve(op: Omit<CarveOp, 'seed'>) {
     const round = (v: number) => Math.round(v);
-    const full: CarveOp = { ...op, x: round(op.x), y: round(op.y), seed: this.w.rng.int(1, 1e6) };
+    const full: CarveOp = { ...op, x: round(op.x), y: round(op.y), seed: this.w.rng.int(1, 1e6), tidy: 1 };
     if (op.x2 !== undefined) { full.x2 = round(op.x2); full.y2 = round(op.y2!); }
     const { rect, removed } = this.w.terrain.carve(full);
     this.w.carves.push(full);

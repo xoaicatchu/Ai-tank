@@ -1,5 +1,5 @@
 import {
-  EDGE, ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, ITEM_USES, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, SUPPLY_EVERY, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, blastMul, shellExtra, shellMul, worldWidthFor,
+  EDGE, ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, ITEM_USES, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, SUPPLY_EVERY, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, blastMul, showdown, shellExtra, shellMul, worldWidthFor,
   type ItemId, type WeaponId,
 } from '@tl/shared';
 import { generateMap, launchVelocity, moveStep, muzzleOf, pivotOf, Rng, supportY, Terrain, tiltAt, traceTerrain, rad, type CarveOp, type Env } from '@tl/physics';
@@ -229,7 +229,7 @@ export class Match implements World {
       type: 'turn:start', turnId: this.turnId, round: this.round, tankId: t.id, wind: this.env.wind, endsAt: this.turnEndsAt, fuel: t.fuel, skillCd: t.skillCd,
       tanks: this.tanks.map((k) => ({ id: k.id, statuses: structuredClone(k.statuses), skillCd: k.skillCd, flyCd: k.flyCd })), zones: structuredClone(this.zones),
     });
-    if (wrapped && this.config.crates && this.round % SUPPLY_EVERY === 0) this.supply(now);
+    if (wrapped && this.config.crates && (this.round % SUPPLY_EVERY === 0 || showdown(this.config.stage, this.round) > 1)) this.supply(now);
 
     if (this.config.mode === 'practice') this.burnTargets(now);
     const burning = this.zones.filter((z) => this.inZone(z, t));
@@ -377,7 +377,7 @@ export class Match implements World {
 
     const r = new Resolver(this, t, w);
     const own = this.setups.find((p) => p.id === t.id)!, level = own.shells?.[w.id] ?? 0;
-    r.multiplier = (own.power ?? 1) * shellMul(level); r.blast = blastMul(level);
+    r.multiplier = (own.power ?? 1) * shellMul(level) * showdown(this.config.stage, this.round); r.blast = blastMul(level);
     if (t.statuses.some((s) => s.kind === 'vision')) { r.multiplier *= 1.5; r.blast *= 1.35; }
     const twice = t.statuses.some((s) => s.kind === 'double');
     if (twice) t.statuses = t.statuses.filter((s) => s.kind !== 'double');
@@ -512,7 +512,7 @@ export class Match implements World {
     t.skillCd = this.config.mode === 'practice' ? 0 : skill.cooldown;
     const ev: Extract<EventBody, { type: 'skill:use' }> = { type: 'skill:use', tankId: t.id, skillId: skill.id, cd: t.skillCd };
     const r = new Resolver(this, t), gun = this.setups.find((p) => p.id === t.id)!.power ?? 1;
-    r.multiplier = gun;
+    r.multiplier = gun * showdown(this.config.stage, this.round);
     r.emit(ev);
     switch (skill.id) {
       case 'SHIELD_WALL': t.shield = Math.max(t.shield, Math.round(t.maxHp * 0.35)); r.emit({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;

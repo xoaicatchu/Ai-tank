@@ -77,6 +77,13 @@ describe('collision', () => {
 });
 
 describe('terrain', () => {
+  it('drops the crumbs a blast cuts loose, keeps islands and replays old battles as they were', () => {
+    const make = () => { const t = new Terrain(600, 400); const fill = (x0: number, y0: number, w: number, h: number) => { for (let y = y0; y < y0 + h; y++) t.mask.fill(1, y * 600 + x0, y * 600 + x0 + w); }; fill(0, 300, 600, 100); fill(280, 100, 60, 20); fill(100, 100, 150, 40); return t; };
+    const op = { x: 265, y: 110, r: 25, seed: 3 }, old = make(), t = make(); old.carve(op); const { rect, gone } = t.carve({ ...op, tidy: 1 as const });
+    expect(old.solid(330, 110)).toBe(true); expect(t.solid(330, 110)).toBe(false); // the crumb on the right
+    expect(t.solid(120, 120)).toBe(true); expect(t.solid(300, 350)).toBe(true); // an island and the ground
+    expect(gone.length).toBeGreaterThan(0); expect(rect.x + rect.w).toBeGreaterThanOrEqual(340);
+  });
   it('carves craters, tunnels, and leaves roofs standing', () => {
     const t = flat(600, 600, 200);
     const { removed } = t.carve({ x: 300, y: 200, r: 40, seed: 1 });

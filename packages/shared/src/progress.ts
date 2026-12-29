@@ -17,6 +17,9 @@ export const tankLevel = (u?: TankUp) => 1 + (u ? u.armor + u.gun : 0);
 
 /** Every fifth stage a boss waits. */
 export const isBoss = (stage: number) => stage % 5 === 0;
+/** A boss battle comes to an end: after this round every hit, on both sides, grows with each further round, and the supply plane comes every round. */
+export const SHOWDOWN = 4;
+export const showdown = (stage: number | undefined, round: number) => (stage && isBoss(stage) ? 1 + 0.2 * Math.max(0, round - SHOWDOWN) : 1);
 export const streakBonus = (streak: number) => Math.min(0.5, 0.1 * Math.max(0, streak - 1));
 export interface Pay { base: number; damage: number; boss: number; streak: number; total: number }
 /** Coins for one battle. `streak` counts this win. A lost battle pays at least half of `cheap`, the price of the cheapest upgrade, so two of them always buy one; but never as much as a win. */

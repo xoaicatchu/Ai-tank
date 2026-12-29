@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { hexNum, THEMES } from '@tl/assets';
-import { DISTANCE_UNIT, FLY_SPEC, ITEMS, MAPS, MAX_WIND, TANK_HIT_RADIUS, TANKS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
+import { DISTANCE_UNIT, showdown, FLY_SPEC, ITEMS, MAPS, MAX_WIND, TANK_HIT_RADIUS, TANKS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
 import { clamp, generateMap, moveStep, previewShot, rad, tankCircle, Terrain } from '@tl/physics';
 import { firePoints } from '@tl/game-engine';
 import type { EventOf, GameEvent, IntentReply, MatchSnapshot, TankState, ZoneState } from '@tl/protocol';
@@ -237,7 +237,7 @@ export class BattleScene extends Phaser.Scene {
         if (me) { useHud.setState({ self: e.tankId }); if (this.session.kind !== 'replay') this.face(T!, st!); this.adopt(); S?.sfx('turn'); S?.sfx('load', { gain: 0.6 }); }
         const chief = e.turnId === 1 && this.session.kind !== 'replay' ? [...this.state.values()].find((k) => k.boss) : undefined;
         if (chief) useHud.setState({ banner: { text: tr('boss'), sub: chief.name.replace(/^\S+ /, ''), key: Date.now(), boss: true } });
-        else if (h.config?.mode !== 'practice' || e.turnId === 1) this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round >= NUKE_ROUND && h.round < NUKE_ROUND && h.mine.some((id) => { const q = this.state.get(id)!; return q.alive && q.ammo.NUKE !== 0; }) ? tr('nukeOpen') : undefined);
+        else if (h.config?.mode !== 'practice' || e.turnId === 1) this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round >= NUKE_ROUND && h.round < NUKE_ROUND && h.mine.some((id) => { const q = this.state.get(id)!; return q.alive && q.ammo.NUKE !== 0; }) ? tr('nukeOpen') : showdown(h.config?.stage, e.round) > 1 && showdown(h.config?.stage, h.round) === 1 ? tr('showdown') : undefined);
         this.mode = 'tank'; this.strike = null; this.landed = !me; this.turnAt = performance.now();
         // upright, a rival outside the picture is shown for a moment before the first aiming; later the arrow and the mini map do that; any control ends the look
         if (this.tall() && me && (h.config?.mode === 'practice' ? e.turnId === 1 : e.round === 1)) { const foe = this.rival(T!); if (foe && !this.both(T!, foe)) { this.mode = 'point'; this.point = { x: foe.x, y: foe.y, until: this.clock + 1400 }; } }
@@ -292,7 +292,7 @@ export class BattleScene extends Phaser.Scene {
         else if (e.kind === 'mark') { this.fx.mark(e.x, e.y, hexNum(WEAPONS[e.weaponId].colors[0])); if (WEAPONS[e.weaponId].impact.some((i) => i.type === 'airstrike')) this.strike = { x: e.x, y: e.y - 90 }; this.focus(e.x, e.y - 90, 1.6); }
         else { this.fx.explode(e.weaponId, e.x, e.y, e.radius); S?.impact(e.weaponId, this.place(e.x, e.y), e.radius); /* a shell that meets only earth has a dull sound of its own */ if (e.y < this.hazardY && !this.queue.some((q) => q.type === 'tank:damage' && q.at <= e.at + 60)) S?.sfx('thud', this.place(e.x, e.y)); this.shake(e.weaponId === 'NUKE' ? 30 : (e.radius / 62) * 6 * this.place(e.x).gain); this.focus(e.x, e.y - (e.weaponId === 'NUKE' ? 230 : 40), e.weaponId === 'NUKE' ? 4 : 1.1, e.weaponId === 'NUKE' ? 230 : 40); }
         break;
-      case 'terrain:destroy': this.view.settle(); this.terrain.carve(e.op); this.carves++; this.view.scorch(e.op); this.back.carved(); break;
+      case 'terrain:destroy': this.view.settle(); { const { gone } = this.terrain.carve(e.op); this.carves++; this.view.scorch(e.op, gone); for (const g of gone.filter((g) => g.w * g.h > 60).slice(0, 6)) this.fx.land(g.x + g.w / 2, g.y + g.h, clamp(Math.sqrt(g.w * g.h) / 60, 0.15, 0.8)); } this.back.carved(); break;
       case 'terrain:checksum': if (this.session.kind === 'online' && this.terrain.checksum() !== e.value) { console.warn('terrain mismatch, resyncing'); this.session.requestTerrain?.(); } break;
       case 'tank:damage': {
         if (this.shot && e.tag !== 'burn' && e.tag !== 'gas' && st!.team !== this.state.get(this.shot.id)!.team) this.shot.hit = true;

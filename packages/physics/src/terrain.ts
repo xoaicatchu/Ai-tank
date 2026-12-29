@@ -10,10 +10,15 @@ export interface CarveOp {
   x2?: number; y2?: number;
   /** Visual only: scorch style */
   k?: 'burn' | 'ice' | 'dig' | 'void';
+  /** Crumbs this blast cuts loose crumble too. A flag, so battles recorded before it existed replay as they were. */
+  tidy?: 1;
 }
 /** A man-made block, or a cave with a back wall, as it stood before the battle. Only painting uses it. */
 export interface Block { kind: 'house' | 'span' | 'stone' | 'cave'; x: number; y: number; w: number; h: number; seed: number }
 export interface Rect { x: number; y: number; w: number; h: number }
+
+/** A loose piece with fewer pixels than this does not stay in the air after a blast; larger ones are islands to stand on. */
+const CRUMB = 3000;
 
 /** Per-pixel destructible terrain. Supports caves, tunnels, bridges and floating islands. */
 export class Terrain {
@@ -40,7 +45,7 @@ export class Terrain {
     return Infinity;
   }
 
-  carve(op: CarveOp): { rect: Rect; removed: number } {
+  carve(op: CarveOp): { rect: Rect; removed: number; /** the crumbs that fell apart */ gone: Rect[] } {
     const x2 = op.x2 ?? op.x, y2 = op.y2 ?? op.y;
     const pad = op.r * 1.2 + 2;
     const x0 = clamp(Math.floor(Math.min(op.x, x2) - pad), 0, this.width);
@@ -61,7 +66,28 @@ export class Terrain {
         if (d2 <= rr * rr) { this.mask[i] = AIR; removed++; }
       }
     }
-    return { rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, removed };
+    const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, gone = op.tidy && removed ? this.crumble(rect) : [];
+    for (const g of gone) { const r = Math.max(rect.x + rect.w, g.x + g.w), b = Math.max(rect.y + rect.h, g.y + g.h); rect.x = Math.min(rect.x, g.x); rect.y = Math.min(rect.y, g.y); rect.w = r - rect.x; rect.h = b - rect.y; }
+    return { rect, removed, gone };
+  }
+
+  /** Removes the small pieces in and around `at` that hang on nothing. Each pixel is looked at once: a flood that grows past a crumb marks all it has seen as solid ground. */
+  private crumble(at: Rect): Rect[] {
+    const { width: w, height: h, mask } = this, seen = new Map<number, boolean>(), gone: Rect[] = [];
+    for (let y = at.y; y < at.y + at.h; y++) for (let x = at.x; x < at.x + at.w; x++) {
+      const start = y * w + x; if (!mask[start] || seen.has(start)) continue;
+      const piece = [start]; let held = false; seen.set(start, false);
+      for (let n = 0; n < piece.length && !held; n++) {
+        const i = piece[n], c = i % w, r = (i - c) / w;
+        if (piece.length >= CRUMB || r === h - 1 || c === 0 || c === w - 1) { held = true; break; }
+        for (const j of [i - 1, i + 1, i - w, i + w]) { if (j < 0 || !mask[j]) continue; const s = seen.get(j); if (s) { held = true; break; } if (s === undefined) { seen.set(j, false); piece.push(j); } }
+      }
+      if (held) { for (const i of piece) seen.set(i, true); continue; }
+      let x0 = w, x1 = 0, y0 = h, y1 = 0;
+      for (const i of piece) { const c = i % w, r = (i - c) / w; mask[i] = AIR; x0 = Math.min(x0, c); x1 = Math.max(x1, c); y0 = Math.min(y0, r); y1 = Math.max(y1, r); }
+      gone.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+    }
+    return gone;
   }
 
   /** FNV-1a over the whole mask; clients compare this with the server's value. */
