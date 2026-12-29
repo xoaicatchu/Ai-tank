@@ -1,6 +1,6 @@
 # Tiến độ
 
-- [x] Core: vật lý tất định, địa hình phá hủy được, 15 vũ khí, 6 xe, 8 vật phẩm, 6 bản đồ, AI 4 mức
+- [x] Core: vật lý tất định, địa hình phá hủy được, 15 vũ khí, 6 xe, 6 skill, 10 bản đồ, AI 4 mức
 - [x] Client Phaser + React: HUD, gara, luyện tập, đấu máy, chơi chung máy, xem lại
 - [x] Server online: phòng riêng, ghép trận, Ranked, 1v1 đến 4v4, FFA, khán giả, kết nối lại trong 60 giây
 - [x] Postgres, Redis, migration, Docker Compose, Nginx

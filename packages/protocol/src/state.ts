@@ -7,6 +7,8 @@ export interface TankStats {
 }
 export interface TankState {
   id: string; name: string; team: number; type: TankTypeId; paint: string;
+  /** upgrades bought so far, shown beside the name */
+  level?: number;
   x: number; y: number; tilt: number;
   hp: number; maxHp: number; shield: number; fuel: number;
   angle: number; dir: 1 | -1; weapon: WeaponId;
@@ -42,6 +44,8 @@ export interface PlayerSetup {
   loadout: PerkId[]; bot?: BotLevel | null; elo?: number;
   /** bots of a stage run: how good they are, and how much tougher than the same tank of a player */
   stage?: number; tough?: number;
+  /** battles in one browser only, never sent by a client: damage of the gun, level of each shell, the level shown (`tough` is the armour) */
+  power?: number; shells?: Partial<Record<WeaponId, number>>; level?: number;
 }
 export type Phase = 'aiming' | 'resolving' | 'ended';
 export interface MatchSnapshot {

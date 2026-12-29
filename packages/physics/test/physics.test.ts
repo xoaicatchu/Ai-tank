@@ -46,14 +46,12 @@ describe('trajectory', () => {
   it('one unit of wind is worth one degree at 30 degrees', () => {
     for (const power of [32.3, 47.5, 60.3]) for (const wind of [-3, -1, 1, 3]) expect(Math.abs(range(30, power, wind) - range(30 + wind, power))).toBeLessThan(0.45);
   });
-  it('wind pushes shells and light shells more than heavy ones', () => {
+  it('wind pushes every shell the same way', () => {
     const t = flat();
     const at = (spec: typeof std, wind: number) => previewShot(t, shot({ spec: { ...spec, speed: 1 } }), { gravity: 1, wind }).x;
     expect(at(std, 10)).toBeGreaterThan(at(std, 0) + 60);
     expect(at(std, -10)).toBeLessThan(at(std, 0) - 60);
-    const drift = (s: typeof std) => at(s, 10) - at(s, 0);
-    expect(drift(WEAPONS.HEAVY.projectile)).toBeLessThan(drift(std) * 0.5);
-    expect(drift(WEAPONS.LIGHTNING.projectile)).toBeGreaterThan(drift(std) * 1.2);
+    for (const w of Object.values(WEAPONS)) expect(at(w.projectile, 10), w.id).toBe(at(std, 10));
   });
   it('muzzle follows angle and tilt', () => {
     expect(muzzleOf(0, 0, 0, 90, 1).y).toBeCloseTo(-58);
@@ -112,6 +110,32 @@ describe('map generation', () => {
         const slope = Math.abs(g.terrain.scanDown(s.x - 16, s.y - 60) - g.terrain.scanDown(s.x + 16, s.y - 60));
         expect(slope).toBeLessThan(22);
       }
+    }
+  });
+});
+
+describe('new and old maps', () => {
+  // matches in progress and replays rebuild the land from the seed, so work on new maps must not move a pixel of the old ones
+  const FROZEN = [
+    ['GREEN_VALLEY', 228812415, 3737556648, 200102544, 2539250174],
+    ['DESERT_WAR', 151064157, 950675972, 2203105161, 2992378038],
+    ['FROZEN_MOUNTAIN', 2065531960, 728334960, 3639464430, 4009538141],
+    ['VOLCANO_ISLAND', 623926902, 3964436132, 3466337657, 1495410265],
+    ['DESTROYED_CITY', 3963324282, 1143817431, 1532959634, 2278696114],
+    ['MOON_BASE', 3633720626, 2303167578, 3385766732, 3544103956],
+  ];
+  it('the first six maps generate exactly as before', () => {
+    const got = MAP_IDS.slice(0, 6).map((map) => [map, ...[2, 3, 4, 8].map((n) => generateMap(map, 3 * 7919, worldWidthFor(n), n).terrain.checksum())]);
+    expect(got).toEqual(FROZEN);
+  });
+  it.each(MAP_IDS)('%s: the same seed gives the same land', (map) => {
+    const a = generateMap(map, 77, worldWidthFor(4), 4), b = generateMap(map, 77, worldWidthFor(4), 4);
+    expect(a.terrain.checksum()).toBe(b.terrain.checksum()); expect(a.spawns).toEqual(b.spawns); expect(a.terrain.blocks).toEqual(b.terrain.blocks);
+  });
+  it('the temple can be crossed through its foot', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const { terrain: t } = generateMap('JUNGLE_TEMPLE', seed * 7919, worldWidthFor(2), 2), hall = t.blocks.filter((b) => b.kind === 'cave').sort((a, b) => b.w - a.w)[0];
+      for (let x = hall.x + 8; x < hall.x + hall.w - 8; x += 4) { const floor = t.scanDown(x, hall.y + 30); for (let y = floor - 34; y < floor; y += 4) expect(t.solid(x, y), `seed ${seed} at ${x},${y}`).toBe(false); }
     }
   });
 });

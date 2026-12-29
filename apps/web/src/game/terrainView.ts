@@ -49,6 +49,10 @@ const LOOK: Record<MapId, { deep: [number, number, number]; stone: [number, numb
   VOLCANO_ISLAND: { deep: [0.8, 0.7, 0.76], stone: [1, 1, 1], edge: 1.25 },
   DESTROYED_CITY: { deep: [0.74, 0.72, 0.8], stone: [1, 1, 1], edge: 1 },
   MOON_BASE: { deep: [0.7, 0.72, 0.82], stone: [1, 1, 1], edge: 1 },
+  JUNGLE_TEMPLE: { deep: [0.7, 0.76, 0.78], stone: [1, 1, 1], edge: 1.1 },
+  CORAL_BAY: { deep: [0.84, 0.72, 0.76], stone: [1, 1, 1], edge: 1 },
+  SAKURA_HILL: { deep: [0.76, 0.7, 0.82], stone: [1, 1, 1], edge: 1 },
+  NEON_CITY: { deep: [0.76, 0.74, 0.88], stone: [1, 1, 1], edge: 1.5 },
 };
 const loc = new Uint8Array((C + 2 * B + 2) ** 2), sa = new Uint16Array(loc.length), sb = new Uint16Array(loc.length), sc = new Uint16Array(loc.length), field = new Float32Array(loc.length);
 const col = new Uint16Array(C + 2 * B + 2);
@@ -88,7 +92,7 @@ export class TerrainView {
   private pal; private t: Terrain; private blocks: Block[]; private born: number; private glows: Phaser.GameObjects.Image[] = []; private serial = 0;
   constructor(private scene: Phaser.Scene, terrain: Terrain, map: MapId, pristine: Terrain) {
     this.t = terrain; this.blocks = pristine.blocks; this.born = scene.game.loop.frame;
-    const { width: w, height: h } = terrain, pm = pristine.mask, city = map === 'DESTROYED_CITY';
+    const { width: w, height: h } = terrain, pm = pristine.mask, city = map === 'DESTROYED_CITY' || map === 'NEON_CITY';
     this.cols = Math.ceil(w / C); this.rows = Math.ceil(h / C);
     this.edge = distance(pm, w, h); this.burn = new Uint8Array(w * h); this.cap = new Uint16Array(w * h); this.along = new Uint16Array(w); this.wall = new Uint8Array(w * h);
     const worn = noise(); // bends lines that would be straight
@@ -133,10 +137,10 @@ export class TerrainView {
     // soil lies at a slope against a rock or a wall instead of ending in a vertical line
     this.depth = depth;
     for (let y = 0; y < h; y++) { const o = y * w; for (const s of [1, -1]) for (let k = 1, v = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k, i = o + x; if (!depth[i]) { v = 0; continue; } if (v && depth[i] > v) depth[i] = Math.min(depth[i], v + (pm[i] === 2 ? 3 : 1) ); v = depth[i]; } }
-    const tile = (n: string) => pixels(n).data, names = tilesOf(map), extra = (n: string) => (names.includes(n) ? tile(n) : null);
+    const tile = (n: string) => pixels(n).data, names = tilesOf(map), extra = (end: string) => { const n = names.find((k) => k.endsWith(end)); return n ? tile(n) : null; };
     const cap = document.createElement('canvas'); cap.width = N * D; cap.height = CAP * D; const cc = cap.getContext('2d', { willReadFrequently: true })!; cc.imageSmoothingQuality = 'high'; cc.drawImage(art(`cap-${map}`), 0, 0, N * D, CAP * D);
     const look = LOOK[map], shade = [0, 1, 2].map((c) => Float32Array.from({ length: 256 }, (_, e) => { const k = e / 255, q = 1 - (1 - k) ** 1.5; return 1.04 + (look.deep[c] * 0.92 - 1.04) * q; }));
-    this.pal = { cap: cc.getImageData(0, 0, N * D, CAP * D).data, soil: tile(names[0]), rock: tile(names[1]), stone: extra('tile-brick'), house: extra('tile-CITY_house'), span: extra('tile-CITY_span'), ice: extra('tile-ice'), burn: rgb(THEMES[map].terrain.burn), lava: GROUND[map] === 'VOLCANO', shade, look };
+    this.pal = { cap: cc.getImageData(0, 0, N * D, CAP * D).data, soil: tile(names[0]), rock: tile(names[1]), stone: extra('brick'), house: extra('_house'), span: extra('_span'), ice: extra('-ice'), burn: rgb(THEMES[map].terrain.burn), lava: GROUND[map] === 'VOLCANO', shade, look };
     this.all();
   }
   destroy() { for (const c of this.chunks) if (c) { c.img.destroy(); this.scene.textures.remove(c.tex); } for (const g of [...this.glows]) this.cool(g); this.chunks = []; }

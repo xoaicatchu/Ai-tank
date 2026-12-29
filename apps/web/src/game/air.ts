@@ -59,6 +59,10 @@ const AIR: Record<SceneTheme['air'], Kind[]> = {
   embers: [{ n: 26, f: 'spark', s: [0.12, 0.24], v: [-10, 14, -74, -22], wind: 6, sway: 20, a: 1, c: [0xffb14a, 0xff7a26, 0xffd98a], add: true, twinkle: 3.2 }, { n: 20, f: 'ash', s: [0.12, 0.26], v: [-12, 12, 16, 40], wind: 6, sway: 24, a: 0.9, c: [0x6d5a58, 0x4a3d40, 0x8d7770], spin: 1.2 }],
   smog: [{ n: 22, f: 'ash', s: [0.1, 0.22], v: [-10, 12, 12, 32], wind: 6, sway: 22, a: 0.9, c: [0x4b4644, 0x716864], spin: 1.1 }, { n: 10, f: 'spark', s: [0.1, 0.2], v: [-6, 12, -46, -14], wind: 5, sway: 18, a: 0.95, c: [0xffb060, 0xff8436], add: true, twinkle: 2.6 }],
   dust: [{ n: 16, f: 'dot', s: [0.03, 0.06], v: [-3, 3, -3, 3], wind: 0, sway: 6, a: 0.8, c: [0xdfe8ff, 0xffffff], twinkle: 0.8 }],
+  jungle: [{ n: 12, f: 'spark', s: [0.1, 0.18], v: [-8, 8, -10, 8], wind: 2, sway: 22, a: 0.95, c: [0xf4ff9a, 0xffe98a], twinkle: 1.6 }, { n: 12, f: 'leaf', s: [0.16, 0.3], v: [-10, 10, 16, 36], wind: 7, sway: 34, a: 1, c: [0x4fae4a, 0x8fd24e, 0xd9c04a], spin: 1.6 }],
+  spray: [{ n: 18, f: 'dot', s: [0.04, 0.08], v: [20, 80, -10, 8], wind: 22, sway: 10, a: 0.9, c: [0xffffff, 0xd8fbff] }, { n: 10, f: 'streak', s: [0.12, 0.26], v: [110, 240, -5, 8], wind: 30, sway: 5, a: 0.5, c: [0xffffff], face: true }],
+  petals: [{ n: 34, f: 'leaf', s: [0.2, 0.34], v: [-8, 14, 16, 38], wind: 9, sway: 36, a: 1, c: [0xffb3d0, 0xffd6e6, 0xff8fb8, 0xffffff], spin: 1.5 }],
+  rain: [{ n: 30, f: 'streak', s: [0.1, 0.2], v: [26, 60, 520, 700], wind: 14, sway: 0, a: 0.4, c: [0xaebcff, 0x8fe9ff], face: true }, { n: 9, f: 'spark', s: [0.1, 0.18], v: [-8, 8, -20, -6], wind: 3, sway: 20, a: 0.9, c: [0x4fe9ff, 0xff7ad2], add: true, twinkle: 1.8 }],
 };
 interface Mote { img: Phaser.GameObjects.Image; k: Kind; x: number; y: number; vx: number; vy: number; d: number; s: number; ph: number }
 /** H is the part of the view that the sky fills; an upright phone has its controls below. */

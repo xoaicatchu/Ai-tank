@@ -1,5 +1,5 @@
 import {
-  ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, SUPPLY_EVERY, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, worldWidthFor,
+  ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, ITEM_USES, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, SUPPLY_EVERY, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, blastMul, shellExtra, shellMul, worldWidthFor,
   type ItemId, type WeaponId,
 } from '@tl/shared';
 import { generateMap, launchVelocity, moveStep, muzzleOf, pivotOf, Rng, supportY, Terrain, tiltAt, traceTerrain, rad, type CarveOp, type Env } from '@tl/physics';
@@ -51,7 +51,7 @@ export class Match implements World {
   private checksum: number;
   readonly width: number;
 
-  /** Wind of this round. `env.wind` can differ for one turn after WIND_STOP. */
+  /** Wind of this round.  */
   private breeze: number | null = null;
 
   constructor(
@@ -88,14 +88,14 @@ export class Match implements World {
   tank(id: string) { return this.tanks.find((t) => t.id === id); }
 
   private createTank(p: PlayerSetup, at: { x: number; y: number }): TankState {
-    const def = TANKS[p.type], hp = Math.round((def.hp * (p.tough ?? 1)) / 10) * 10;
+    const def = TANKS[p.type], hp = Math.round((def.hp * (p.tough ?? 1)) / 10) * 10, lv = (w: WeaponId) => shellExtra(p.shells?.[w] ?? 0);
     const practice = this.config.mode === 'practice';
     const items: TankState['items'] = {};
-    if (this.config.items) for (const i of practice ? ITEM_IDS : p.loadout) if (i !== 'SKILL') items[i] = practice ? 99 : 1;
+    if (this.config.items) for (const i of practice ? ITEM_IDS : p.loadout) if (i !== 'SKILL') items[i] = practice ? 99 : ITEM_USES;
     return {
-      id: p.id, name: p.name, team: p.team, type: p.type, paint: p.paint, x: at.x, y: at.y, tilt: tiltAt(this.terrain, at.x, at.y),
+      id: p.id, name: p.name, team: p.team, type: p.type, paint: p.paint, level: p.level, x: at.x, y: at.y, tilt: tiltAt(this.terrain, at.x, at.y),
       hp, maxHp: hp, shield: 0, fuel: FUEL_PER_TURN, angle: 45, dir: at.x < this.width / 2 ? 1 : -1, weapon: 'STANDARD',
-      ammo: Object.fromEntries(WEAPON_IDS.map((w) => [w, !def.shells.includes(w) ? 0 : practice ? -1 : WEAPONS[w].ammo])) as TankState['ammo'],
+      ammo: Object.fromEntries(WEAPON_IDS.map((w) => [w, !def.shells.includes(w) ? 0 : practice ? -1 : WEAPONS[w].ammo + (WEAPONS[w].ammo > 0 && w !== 'NUKE' ? lv(w) : 0)])) as TankState['ammo'],
       items, hasSkill: practice || p.loadout.includes('SKILL'), skillCd: 0, flyCd: 0, statuses: [], alive: true, connected: true, bot: p.bot ?? null, last: null,
       stats: { damage: 0, shots: 0, hits: 0, kills: 0, taken: 0, weapons: {} },
     };
@@ -343,18 +343,20 @@ export class Match implements World {
     t.stats.weapons[w.id] = (t.stats.weapons[w.id] ?? 0) + 1;
 
     const r = new Resolver(this, t, w);
-    if (t.statuses.some((s) => s.kind === 'double')) { r.multiplier = 2; t.statuses = t.statuses.filter((s) => s.kind !== 'double'); }
+    const own = this.setups.find((p) => p.id === t.id)!, level = own.shells?.[w.id] ?? 0;
+    r.multiplier = (own.power ?? 1) * shellMul(level); r.blast = blastMul(level);
+    if (t.statuses.some((s) => s.kind === 'vision')) { r.multiplier *= 1.5; r.blast *= 1.35; }
+    const twice = t.statuses.some((s) => s.kind === 'double');
+    if (twice) t.statuses = t.statuses.filter((s) => s.kind !== 'double');
     const fireEvent: EventBody = { type: 'weapon:fire', tankId: t.id, weaponId: w.id, angle: t.angle, power, dir: t.dir, ammoLeft: t.ammo[w.id], duration: 0 };
     r.emit(fireEvent);
-    const n = w.count ?? 1;
-    const pivot = pivotOf(t.x, t.y, t.tilt);
+    // Every shell of the shot leaves from the same spot and flies the same way, one after the other; "twice" sends the whole shot again.
+    const n = (w.count ?? 1) * (twice ? 2 : 1), pivot = pivotOf(t.x, t.y, t.tilt), m = muzzleOf(t.x, t.y, t.tilt, t.angle, t.dir);
+    // a barrel buried in the ground fires from the turret instead of teleporting the shell through rock
+    const from = traceTerrain(this.terrain, pivot.x, pivot.y, m.x, m.y) >= 0 ? pivot : m, v = launchVelocity(t.angle, power, t.dir, w.projectile.speed);
     for (let k = 0; k < n; k++) {
-      const angle = t.angle + (k - (n - 1) / 2) * (w.spreadDeg ?? 0);
-      const m = muzzleOf(t.x, t.y, t.tilt, angle, t.dir);
-      // a barrel buried in the ground fires from the turret instead of teleporting the shell through rock
-      const blocked = traceTerrain(this.terrain, pivot.x, pivot.y, m.x, m.y) >= 0;
-      const v = launchVelocity(angle, power, t.dir, w.projectile.speed);
-      r.launch(blocked ? pivot.x : m.x, blocked ? pivot.y : m.y, v.vx, v.vy, w.projectile, w.behavior, w.impact);
+      const go = () => r.launch(from.x, from.y, v.vx, v.vy, w.projectile, w.behavior, w.impact);
+      if (k) r.after(w.count ? k * 0.16 : k * 0.4, go); else go();
     }
     // recoil nudges light tanks backwards
     const duration = r.run();
@@ -437,19 +439,19 @@ export class Match implements World {
     if (!t.items[id]) return fail('NO_ITEM');
     const ev: Extract<EventBody, { type: 'item:use' }> = { type: 'item:use', tankId: t.id, itemId: id, left: 0 };
     const extra: EventBody[] = [];
-    const status = (kind: 'double' | 'vision') => {
+    const status = (kind: 'double') => {
       t.statuses.push({ kind, turns: 1 });
       extra.push({ type: 'status:apply', tankId: t.id, status: kind, turns: 1 });
     };
     switch (id) {
       case 'REPAIR': {
-        const amount = Math.min(300, t.maxHp - t.hp);
+        const amount = Math.min(Math.max(300, Math.round(t.maxHp * 0.3)), t.maxHp - t.hp);
         if (!amount) return fail('BAD_TARGET');
         t.hp += amount;
         extra.push({ type: 'tank:heal', tankId: t.id, amount, hp: t.hp });
         break;
       }
-      case 'SHIELD': t.shield = Math.max(t.shield, 300); extra.push({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
+      case 'SHIELD': t.shield = Math.max(t.shield, 300, Math.round(t.maxHp * 0.3)); extra.push({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
       case 'TELEPORT': {
         const spot = x === undefined ? null : this.findSpot(x, t);
         if (!spot) return fail('BAD_TARGET');
@@ -457,13 +459,8 @@ export class Match implements World {
         break;
       }
       case 'DOUBLE': status('double'); break;
-      case 'VISION': status('vision'); break;
-      case 'WIND_STOP': this.env.wind = 0; ev.wind = 0; break;
-      case 'FUEL': t.fuel += 80; ev.fuel = t.fuel; break;
       case 'AMMO': {
-        const used = TANKS[t.type].shells.filter((w) => t.ammo[w] >= 0 && t.ammo[w] < WEAPONS[w].ammo && w !== 'NUKE');
-        if (!used.length) return fail('BAD_TARGET');
-        for (const w of used.slice(0, 3)) t.ammo[w]++;
+        for (const w of TANKS[t.type].shells) if (t.ammo[w] >= 0 && w !== 'NUKE') t.ammo[w]++;
         ev.ammo = { ...t.ammo };
       }
     }
@@ -481,11 +478,12 @@ export class Match implements World {
     const skill = TANKS[t.type].skill;
     t.skillCd = this.config.mode === 'practice' ? 0 : skill.cooldown;
     const ev: Extract<EventBody, { type: 'skill:use' }> = { type: 'skill:use', tankId: t.id, skillId: skill.id, cd: t.skillCd };
-    const r = new Resolver(this, t);
+    const r = new Resolver(this, t), gun = this.setups.find((p) => p.id === t.id)!.power ?? 1;
+    r.multiplier = gun;
     r.emit(ev);
     switch (skill.id) {
-      case 'SHIELD_WALL': t.shield = Math.max(t.shield, 350); r.emit({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
-      case 'OVERDRIVE': t.fuel += 100; ev.fuel = t.fuel; r.applyStatus(t, 'boost', 1); break;
+      case 'SHIELD_WALL': t.shield = Math.max(t.shield, Math.round(t.maxHp * 0.35)); r.emit({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
+      case 'OVERDRIVE': t.fuel += 100; ev.fuel = t.fuel; r.applyStatus(t, 'boost', 1); t.shield = Math.max(t.shield, Math.round(t.maxHp * 0.25)); r.emit({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
       case 'CLOAK': r.applyStatus(t, 'cloak', 1); break;
       case 'BALLISTIC_EYE': r.applyStatus(t, 'vision', 1); break;
       case 'PULSE': {
@@ -498,7 +496,7 @@ export class Match implements World {
       }
       case 'FLAME_LINE': {
         const points = firePoints(r, t.x + t.dir * 45, t.y, 190, t.dir, t.dir);
-        r.addZone({ kind: 'fire', owner: t.id, rounds: 2, damage: 100, points, r: 30 });
+        r.addZone({ kind: 'fire', owner: t.id, rounds: 2, damage: Math.round(100 * gun), points, r: 30 });
       }
     }
     const ms = r.run();

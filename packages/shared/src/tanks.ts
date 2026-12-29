@@ -33,19 +33,19 @@ export const TANKS: Record<TankTypeId, TankDefinition> = {
   RANGER: {
     id: 'RANGER', name: 'Ranger', shells: ['STANDARD', 'HEAVY', 'TRIPLE', 'BOUNCE', 'AIR_STRIKE', 'NUKE'], hp: 1000, armor: 0.08, fuelPerPx: 0.55, speed: 85, knockbackResist: 0.1, electricBonus: 0, burnResist: 0, color: '#6f8a38',
     role: { vi: 'Cân bằng', en: 'Balanced' }, desc: { vi: 'Chỉ số đều, dễ làm quen cho người mới.', en: 'Even stats, a good first tank.' },
-    skill: { id: 'BALLISTIC_EYE', cooldown: 3, name: { vi: 'Mắt đạn đạo', en: 'Ballistic eye' }, desc: { vi: 'Hiện toàn bộ quỹ đạo trong lượt này.', en: 'Shows the full trajectory this turn.' } },
+    skill: { id: 'BALLISTIC_EYE', cooldown: 3, name: { vi: 'Ngắm chuẩn', en: 'Dead aim' }, desc: { vi: 'Phát này mạnh thêm 50%, nổ rộng hơn, hiện hết đường đạn.', en: 'This shot hits 50% harder, blasts wider and shows its whole path.' } },
     engine: { freq: 62, rough: 0.4 },
   },
   TITAN: {
     id: 'TITAN', name: 'Titan', shells: ['STANDARD', 'HEAVY', 'DRILL', 'CLUSTER_BOMB', 'BLACK_HOLE', 'NUKE'], hp: 1300, armor: 0.18, fuelPerPx: 0.95, speed: 52, knockbackResist: 0.55, electricBonus: 0, burnResist: 0, color: '#7c858f',
     role: { vi: 'Hạng nặng', en: 'Heavy' }, desc: { vi: 'Giáp dày, chậm, khó bị hất văng.', en: 'Thick armour, slow, hard to push.' },
-    skill: { id: 'SHIELD_WALL', cooldown: 4, name: { vi: 'Lá chắn thép', en: 'Steel shield' }, desc: { vi: 'Lá chắn hấp thụ 350 sát thương.', en: 'Absorbs 350 damage.' } },
+    skill: { id: 'SHIELD_WALL', cooldown: 4, name: { vi: 'Lá chắn thép', en: 'Steel shield' }, desc: { vi: 'Lá chắn bằng 35% máu tối đa.', en: 'A shield worth 35% of full health.' } },
     engine: { freq: 38, rough: 0.8 },
   },
   FALCON: {
     id: 'FALCON', name: 'Falcon', shells: ['STANDARD', 'TRIPLE', 'BOUNCE', 'CLUSTER_BOMB', 'ICE', 'AIR_STRIKE'], hp: 850, armor: 0.03, fuelPerPx: 0.34, speed: 135, knockbackResist: 0, electricBonus: 0, burnResist: 0, color: '#d39a35',
     role: { vi: 'Hạng nhẹ', en: 'Light' }, desc: { vi: 'Nhanh nhất, tốn ít nhiên liệu.', en: 'Fastest, sips fuel.' },
-    skill: { id: 'OVERDRIVE', cooldown: 3, name: { vi: 'Tăng tốc', en: 'Overdrive' }, desc: { vi: 'Nạp thêm 100 nhiên liệu, chạy nhanh hơn.', en: '+100 fuel and faster tracks.' } },
+    skill: { id: 'OVERDRIVE', cooldown: 3, name: { vi: 'Tăng tốc', en: 'Overdrive' }, desc: { vi: 'Thêm 100 xăng, chạy nhanh hơn, có lá chắn 25% máu.', en: '+100 fuel, faster tracks and a shield worth 25% health.' } },
     engine: { freq: 96, rough: 0.25 },
   },
   PHANTOM: {

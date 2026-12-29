@@ -1,5 +1,11 @@
 # Báo cáo test
 
+## 2026-12-29, tối (giờ Việt Nam): cách bắn mới, một đường đạn, nâng cấp, 4 bản đồ mới
+- Vitest 171/171: có bài kiểm tra mọi loại đạn, mọi xe, mọi cấp nâng cấp bay cùng một đường; từng skill đều có tác dụng đo được; xu chỉ cộng một lần mỗi trận; hai người một máy không dùng nâng cấp.
+- Bản offline: chơi trọn bàn 1 ở 393x720, 844x390 và 1440x810 rồi sang bàn 2.
+- Playwright 14 bài: lượt đầu 10 đạt. 2 bài màn hình dọc hỏng vì ô xu đè nút Lịch sử ở bản online (đã sửa trong game), 1 bài vì test cũ (`desk`), 1 bài hai người online hết 12 giây chờ nút BẮN lúc máy đang chạy nhiều việc, chạy lại đạt mà không sửa gì. Chạy lại cả 4 đều đạt.
+- Chưa thử trên iPhone thật.
+
 ## 2026-12-29, chiều (giờ Việt Nam): 2 skill, bàn khó dần, chuột và bàn phím, độ nét tối đa
 - Vitest: 128/128 bài đạt (thêm 7 bài cho 2 skill và bàn).
 - Máy đấu máy, 60 trận mỗi mức với cùng một đối thủ: máy ở bàn 1 thắng 25%, bàn 3 28%, bàn 5 52%, bàn 9 70%, bàn 14 80%, bàn 20 85%, bàn 30 87%.

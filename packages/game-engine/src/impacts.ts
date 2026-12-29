@@ -40,7 +40,7 @@ export const IMPACTS: Registry = {
     r.after(0.15, () => {
       const y = r.w.terrain.scanDown(hit.x, hit.y - 20);
       const points = s.zone === 'fire' ? firePoints(r, hit.x, Math.min(y, r.w.hazardY), s.size) : [{ x: Math.round(hit.x), y: Math.round(hit.y - 20) }];
-      r.addZone({ kind: s.zone, owner, rounds: s.rounds, damage: s.damage, points, r: s.zone === 'fire' ? 30 : s.size });
+      r.addZone({ kind: s.zone, owner, rounds: s.rounds, damage: Math.round(s.damage * r.multiplier), points, r: s.zone === 'fire' ? 30 : s.size });
     });
   },
 
@@ -52,6 +52,12 @@ export const IMPACTS: Registry = {
   },
 
   land(_s, hit, r) { r.land(hit); },
+
+  scatter(s, hit, r) {
+    r.emit({ type: 'projectile:impact', id: hit.projectile, weaponId: r.weapon!.id, x: Math.round(hit.x), y: Math.round(hit.y), radius: 30, damage: 0, kind: 'split' });
+    // thrown up out of the crater, a fan that comes down around it
+    for (let i = 0; i < s.count; i++) r.launch(hit.x, hit.y - 8, (i - (s.count - 1) / 2) * s.spread, -r.w.rng.range(210, 290), s.child, { type: 'ballistic' }, s.childImpact, true);
+  },
 
   arcs(s, hit, r) {
     const targets = near(r, hit.x, hit.y, s.radius).map((t) => ({ x: Math.round(t.x), y: Math.round(t.y - TANK_CENTER_Y) }));

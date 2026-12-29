@@ -13,21 +13,6 @@ type SpecOf<T extends BehaviorSpec['type']> = Extract<BehaviorSpec, { type: T }>
 export const BEHAVIORS: Record<BehaviorSpec['type'], ProjectileBehavior> = {
   ballistic: {},
 
-  cluster: {
-    onTick(p, r) {
-      const s = p.behavior as SpecOf<'cluster'>;
-      // at the apex, or shortly after launch when fired flat or downhill
-      if (p.split || !(p.ascending ? p.vy >= 0 : p.age > 0.35)) return;
-      p.split = true;
-      r.kill(p, 'split');
-      r.emit({ type: 'projectile:impact', id: p.id, weaponId: r.weapon!.id, x: Math.round(p.x), y: Math.round(p.y), radius: 30, damage: 0, kind: 'split' });
-      for (let i = 0; i < s.count; i++) {
-        const k = i - (s.count - 1) / 2;
-        r.launch(p.x, p.y, p.vx + k * s.spread, p.vy - r.w.rng.range(20, 90), s.child, { type: 'ballistic' }, s.childImpact, true);
-      }
-    },
-  },
-
   drill: {
     onTerrain(p, hit, r) {
       const s = p.behavior as SpecOf<'drill'>;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LOADOUT_SIZE, MAP_IDS, MAX_SHELLS, stageLevel, stageTough, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type PerkId, type WeaponId } from '@tl/shared';
+import { ITEM_USES, TANK_HIT_RADIUS, LOADOUT_SIZE, MAP_IDS, MAX_SHELLS, stageLevel, stageTough, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type PerkId, type WeaponId } from '@tl/shared';
 import type { EventOf, EventType, GameEvent, Intent, MatchConfig, PlayerSetup } from '@tl/protocol';
+import { previewShot, tankCircle } from '@tl/physics';
 import { Match, redactEvent, redactSnapshot, Resolver } from '../src';
 import { flatDamage, radialDamage } from '../src/damage';
 
@@ -159,12 +160,23 @@ describe('weapons', () => {
     g.fire('a', { weaponId: id, direction: g.m.tank('a')!.dir, angle: 55, power: 50 });
     return { g, n: g.of('projectile:spawn').filter((p) => p.visual === visual).length };
   };
-  it('counts are right: triple 3, cluster 7, air strike 8, meteor 6, storm 5', () => {
+  it('counts are right: triple 3, twice fires again, cluster 7, air strike 8, meteor 6, storm 5', () => {
     expect(spawned('TRIPLE', 'dart').n).toBe(3);
+    const g = game([setup('a', 0, { loadout: ['DOUBLE'] }), setup('b', 1)]); g.until('a'); expect(g.act('a', { type: 'ITEM', itemId: 'DOUBLE' })).toEqual({ ok: true }); g.fire('a', { direction: g.m.tank('a')!.dir, power: 40 });
+    const [p, q, ...more] = g.of('projectile:spawn'); expect(more).toEqual([]); expect(q.path.slice(0, 40)).toEqual(p.path.slice(0, 40)); expect(q.at).toBeGreaterThan(p.at); expect(g.m.tank('a')!.stats.shots).toBe(1);
     expect(spawned('CLUSTER_BOMB', 'bomblet').n).toBe(7);
     expect(spawned('AIR_STRIKE', 'bomb').n).toBe(8);
     expect(spawned('METEOR', 'meteor').n).toBe(6);
     expect(spawned('LIGHTNING', '').g.of('fx:strike')).toHaveLength(5);
+  });
+  it('angle, force and wind alone decide the flight: every shell and every tank, upgraded or not, comes down in the same place', () => {
+    const flight = (type: PlayerSetup['type'], weaponId: WeaponId, up: Partial<PlayerSetup> = {}) => {
+      const g = game([setup('a', 0, { type, ...up }), setup('b', 1)], { map: 'DESERT_WAR', seed: 5 }); g.until('a'); const a = g.m.tank('a')!; a.ammo[weaponId] = 1; g.m.round = 6; g.m.env.wind = 3;
+      g.fire('a', { weaponId, direction: a.dir, angle: 57, power: 58 }); return g.of('projectile:spawn')[0].path.slice(0, 130);
+    };
+    const same = flight('RANGER', 'STANDARD'); expect(same.length).toBeGreaterThan(80);
+    for (const w of WEAPON_IDS) { const p = flight('RANGER', w, { shells: { [w]: 10 }, power: 1.5 }), n = Math.min(p.length, same.length) - 4; expect(p.slice(0, n), w).toEqual(same.slice(0, n)); }
+    for (const k of TANK_IDS) expect(flight(k, 'STANDARD'), k).toEqual(same);
   });
   it('drill tunnels before exploding, bounce reflects at most 3 times', () => {
     const d = spawned('DRILL', 'drill').g;
@@ -239,10 +251,36 @@ describe('items', () => {
     expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: true });
     expect(t.shield).toBe(300);
     expect(g.act(id, { type: 'ITEM', itemId: 'TELEPORT', x: 1100 })).toEqual({ ok: false, error: 'ITEM_USED' });
+    for (let i = 1; i < ITEM_USES; i++) { g.act(id, { type: 'SKIP' }); g.until(id); expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: true }); }
     g.act(id, { type: 'SKIP' }); g.until(id);
     expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: false, error: 'NO_ITEM' });
     expect(g.act(id, { type: 'ITEM', itemId: 'TELEPORT', x: 1100 })).toEqual({ ok: true });
     expect(Math.abs(t.x - 1100)).toBeLessThan(260);
+  });
+});
+
+describe('what works really works', () => {
+  const dealt = (o: Partial<PlayerSetup>, before?: (g: ReturnType<typeof game>) => void) => {
+    const g = game([setup('a', 0, o), setup('b', 1, { type: 'TITAN' })]); g.until('a'); before?.(g); const a = g.m.tank('a')!, b = g.m.tank('b')!; b.hp = b.maxHp = 9000;
+    let best = 0; for (let p = 40; p < 75 && !best; p++) { const r = previewShot(g.m.terrain, { ...a, angle: 55, power: p, dir: a.dir, spec: WEAPONS.STANDARD.projectile }, g.m.env, [tankCircle(b.x, b.y, TANK_HIT_RADIUS)]); if (r.hit === 0) best = p; }
+    expect(best).toBeGreaterThan(0); g.fire('a', { angle: 55, power: best, direction: a.dir }); g.settle(); return { dmg: 9000 - b.hp, g, a };
+  };
+  const plain = dealt({}).dmg;
+  it('double shot, dead aim, gun and shell upgrades all hit harder', () => {
+    expect(plain).toBeGreaterThan(200);
+    expect(dealt({ loadout: ['DOUBLE'] }, (g) => g.act('a', { type: 'ITEM', itemId: 'DOUBLE' })).dmg).toBeGreaterThan(plain * 1.4);
+    expect(dealt({}, (g) => g.act('a', { type: 'SKILL' })).dmg).toBeGreaterThan(plain * 1.45);
+    expect(dealt({ power: 1.2 }).dmg).toBeCloseTo(plain * 1.2, -1);
+    expect(dealt({ shells: { STANDARD: 5 } }).dmg).toBeCloseTo(plain * 1.3, -1);
+  });
+  it('repair, shield and ammo box do something from the first turn on', () => {
+    const g = game([setup('a', 0, { loadout: ['REPAIR', 'AMMO'], shells: { HEAVY: 4 } }), setup('b', 1)]); g.until('a'); const a = g.m.tank('a')!, had = { ...a.ammo }; expect(had.HEAVY).toBe(WEAPONS.HEAVY.ammo + 1);
+    expect(g.act('a', { type: 'ITEM', itemId: 'AMMO' })).toEqual({ ok: true }); for (const w of ['HEAVY', 'TRIPLE', 'BOUNCE', 'AIR_STRIKE'] as const) expect(a.ammo[w]).toBe(had[w] + 1);
+    a.hp = 400; g.act('a', { type: 'SKIP' }); g.until('a'); g.act('a', { type: 'ITEM', itemId: 'REPAIR' }); expect(a.hp).toBe(700);
+  });
+  it.each(TANK_IDS)('%s: the own skill changes something', (type) => {
+    const g = game([setup('a', 0, { type }), setup('b', 1)]); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!; if (type === 'THUNDER') Object.assign(b, { x: a.x + 120, y: a.y });
+    const was = JSON.stringify([a.shield, a.fuel, a.statuses, b.hp, g.m.zones]); expect(g.act('a', { type: 'SKILL' })).toEqual({ ok: true }); expect(JSON.stringify([a.shield, a.fuel, a.statuses, b.hp, g.m.zones])).not.toBe(was);
   });
 });
 
@@ -387,8 +425,9 @@ describe('stages', () => {
   }, 60000);
   it('give the enemy more health every time, and nobody else', () => {
     const g = game([setup('a', 0), setup('b', 1, { bot: 'hard', stage: 11, tough: stageTough(11) })]);
-    expect(g.m.tank('a')!.maxHp).toBe(TANKS.RANGER.hp); expect(g.m.tank('b')!.hp).toBe(TANKS.RANGER.hp * 1.3);
-    for (let s = 2; s < 40; s++) expect(stageTough(s)).toBeGreaterThan(stageTough(s - 1));
+    expect(g.m.tank('a')!.maxHp).toBe(TANKS.RANGER.hp); expect(g.m.tank('b')!.hp).toBe(Math.round((TANKS.RANGER.hp * stageTough(11)) / 10) * 10);
+    for (let s = 6; s < 45; s++) expect(stageTough(s)).toBeGreaterThan(stageTough(s - 5));
+    expect(stageTough(10)).toBeGreaterThan(stageTough(11)); // a boss
   });
   it('two skills are the most anybody can bring', () => { expect(LOADOUT_SIZE).toBe(2); });
 });

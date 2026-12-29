@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ITEMS, LOADOUT_SIZE, MAP_IDS, MAPS, MODE_SLOTS, MODES, PERK_IDS, rankName, STAGE_OF, stageLevel, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type GameMode, type MapId, type PerkId, type TankTypeId } from '@tl/shared';
+import { ITEMS, isBoss, LOADOUT_SIZE, MAP_IDS, MAPS, MODE_SLOTS, MODES, PERK_IDS, rankName, STAGE_OF, stageLevel, TANK_IDS, tankLevel, TANKS, upCost, UP_MAX, WEAPON_IDS, WEAPONS, type GameMode, type MapId, type PerkId, type TankTypeId } from '@tl/shared';
 import type { MatchResult, RoomSettings } from '@tl/protocol';
 import { paintMap } from '../game/art';
 import { duels, otherTank, practice, ReplaySession, stageMap, stageRun, type Session } from '../game/session';
@@ -8,6 +8,7 @@ import { errText, useT, type Key } from '../i18n';
 import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
 import { useApp, usePrefs } from '../store';
 import { Btn, Choice, Icon, ItemPic, Page, Paint, Row, ShellPic, SkillPic, TankPic, Toggle, useMap, useScene, WeaponPic, type IconName } from './bits';
+import { Coins, ShellUp, useWaiting } from './Upgrade';
 import { Backdrop, pic, RankBadge, rankPart } from './Stage';
 
 export type Play = (make: (won?: boolean) => Session) => void;
@@ -24,7 +25,7 @@ export function PlayerCard() {
   const full = () => { const doc = document, e = document.documentElement; if (doc.fullscreenElement) void doc.exitFullscreen(); else void e.requestFullscreen?.()?.catch(() => {}); };
   return <div className="who"><div className="who-card panel cut">{OFFLINE_BUILD ? <span className="who-tank"><TankPic type={p.tank} paint={p.paints[p.tank]} w={62} /></span> : <RankBadge elo={elo} className="who-rank" />}
     <div className="who-main"><label><input aria-label={t('name')} value={p.name} maxLength={18} onChange={(e) => p.set({ name: e.target.value })} onBlur={() => { if (p.name.trim()) void api('/me', { method: 'PATCH', body: { name: p.name.trim() } }).catch(() => {}); }} /><Icon n="pen" /></label>
-      {OFFLINE_BUILD ? <p>{d.name}<span>{l(d.role)}</span></p> : <><p>{l(rankName(elo))}<b className="num">{elo}</b><span>Elo</span></p><div className="who-bar" title={r.left ? `${r.left} ${t('toNext')} ${l(rankName(r.next))}` : t('topRank')}><i style={{ width: `${r.part * 100}%` }} /></div></>}</div>
+      {OFFLINE_BUILD ? <p>{d.name}<span>{t('level')} {tankLevel(p.ups[p.tank])}</span></p> : <><p>{l(rankName(elo))}<b className="num">{elo}</b><span>Elo</span></p><div className="who-bar" title={r.left ? `${r.left} ${t('toNext')} ${l(rankName(r.next))}` : t('topRank')}><i style={{ width: `${r.part * 100}%` }} /></div></>}</div>
     {!OFFLINE_BUILD && <u className={online ? 'on' : ''} />}</div>
     <Btn className="btn-sq btn-full" aria-label={t('fullscreen')} title={t('fullscreen')} onClick={full}><Icon n="full" /></Btn><Btn className="btn-sq" aria-label={t('settings')} title={t('settings')} onClick={() => go('settings')}><Icon n="gear" /></Btn></div>;
 }
@@ -37,7 +38,7 @@ const togglePerk = (id: PerkId) => { const { loadout: a, set } = usePrefs.getSta
 function Setup() {
   const p = usePrefs(), { t, l } = useT(), [told, tell] = useState<PerkId | null>(null), d = TANKS[p.tank], full = p.loadout.length === LOADOUT_SIZE;
   return <section className="setup">
-    <div className="set-tanks"><h2>{t('pickTank')}<span>{d.name}, {l(d.role)}</span></h2><div role="radiogroup" aria-label={t('pickTank')}>{TANK_IDS.map((id) => <button key={id} type="button" role="radio" aria-checked={id === p.tank} aria-label={TANKS[id].name} onClick={() => { click(); p.set({ tank: id }); }}><TankPic type={id} paint={p.paints[id]} w={64} /><b>{TANKS[id].name}</b></button>)}</div></div>
+    <div className="set-tanks"><h2>{t('pickTank')}<span>{d.name}, {l(d.role)}</span></h2><div role="radiogroup" aria-label={t('pickTank')}>{TANK_IDS.map((id) => <button key={id} type="button" role="radio" aria-checked={id === p.tank} aria-label={TANKS[id].name} onClick={() => { click(); p.set({ tank: id }); }}><TankPic type={id} paint={p.paints[id]} w={64} /><b>{TANKS[id].name}</b>{p.ups[id] && <em className="num">{tankLevel(p.ups[id])}</em>}</button>)}</div></div>
     <div className="set-perks"><h2>{t('pickPerks')}<span className={`num ${full ? 'ok' : ''}`}>{p.loadout.length}/{LOADOUT_SIZE}</span></h2><div role="group" aria-label={t('pickPerks')}>{PERK_IDS.map((id) => { const { name, desc, color } = perk(id, p.tank), on = p.loadout.includes(id); return <button key={id} type="button" aria-pressed={on} aria-label={l(name)} title={l(desc)} style={{ '--k': color } as CSSProperties} onClick={() => { click(); togglePerk(id); tell(id); }}><PerkPic id={id} tank={p.tank} /><b>{l(name)}</b></button>; })}</div>
       <p>{told ? `${l(perk(told, p.tank).name)}: ${l(perk(told, p.tank).desc)}` : t('perksNote')}</p></div>
   </section>;
@@ -47,25 +48,26 @@ export function Home({ play }: { play: Play }) {
   const { go, online } = useApp(), { t, l } = useT(), p = usePrefs();
   const need = (f: () => void) => () => (online ? f() : useApp.getState().say(errText('OFFLINE')));
   const solo = (k: SoloKind) => () => { soloKind = k; go('solo'); };
-  const nav: [IconName, Key & ('garage' | 'arsenal' | 'leaderboard' | 'history'), string][] = [['tank', 'garage', `${TANKS[p.tank].name}, ${l(TANKS[p.tank].role)}`], ['shell', 'arsenal', `${WEAPON_IDS.length} ${t('arsenalSub')}`]];
+  const u = p.ups[p.tank] ?? { armor: 0, gun: 0 }, can = (n: number) => n < UP_MAX && p.coins >= upCost(n), gifts = useWaiting();
+  const nav: [IconName, Key & ('garage' | 'arsenal' | 'quests' | 'leaderboard' | 'history'), string, number?][] = [['tank', 'garage', '', +can(u.armor) + +can(u.gun)], ['shell', 'arsenal', '', TANKS[p.tank].shells.filter((s) => can(p.shells[s] ?? 0)).length], ['target', 'quests', '', gifts]];
   if (!OFFLINE_BUILD) nav.push(['cup', 'leaderboard', t('leaderboardSub')], ['clock', 'history', t('historySub')]);
   return <><Backdrop /><div className="screen home">
-    <header><h1 className="logo" aria-label="Tank Legends"><img src={pic('ui-logo')} alt="" draggable={false} /></h1><nav className="home-nav">{nav.map(([i, k, sub]) => <button key={k} type="button" aria-label={t(k)} onClick={() => { click(); go(k); }}><Icon n={i} /><span><b>{t(k)}</b><small>{sub}</small></span></button>)}</nav><PlayerCard /></header>
+    <header><h1 className="logo" aria-label="Tank Legends"><img src={pic('ui-logo')} alt="" draggable={false} /></h1><nav className="home-nav">{nav.map(([i, k, sub, dot]) => <button key={k} type="button" aria-label={t(k)} onClick={() => { click(); go(k); }}><Icon n={i} /><span><b>{t(k)}</b><small>{sub}</small></span>{!!dot && <i className="dot num">{dot}</i>}</button>)}<Coins /></nav><PlayerCard /></header>
     <Setup />
     {!online && !OFFLINE_BUILD && <p className="home-off" role="status"><i />{t('offline')}</p>}
     <div className="home-foot"><div className="modes">{OFFLINE_BUILD ? <><ModeCard art="solo" name={t('solo')} sub={t('soloSub')} onClick={solo('ai')} /><ModeCard art="local" name={t('local')} sub={t('localSub')} onClick={solo('local')} /><ModeCard art="practice" name={t('practice')} sub={t('practiceSub')} onClick={solo('practice')} /></>
       : <><ModeCard art="ranked" icon="crown" name={t('ranked')} sub={t('rankedSub')} onClick={need(() => void queue.join('1v1', true))} /><ModeCard art="solo" name={t('solo')} sub={t('soloSub')} onClick={solo('ai')} /><ModeCard slim icon="users" art="create" name={t('create')} sub={t('createSub')} onClick={need(() => go('create'))} /><ModeCard slim icon="link" art="join" name={t('join')} sub={t('joinSub')} onClick={need(() => go('join'))} /></>}</div>
-      {OFFLINE_BUILD ? <PlayBtn name={t('playNow')} sub={`${t('stage')} ${p.stage}, ${l(MAPS[stageMap(p.stage)].name)}, ${t('stageLevel')} ${t(stageLevel(p.stage)).toLowerCase()}`} onClick={() => play(stageRun('1v1'))} /> : <PlayBtn name={t('quick')} sub={t('quickSub')} onClick={need(() => void queue.join('1v1', false))} />}</div>
+      {OFFLINE_BUILD ? <PlayBtn name={t('playNow')} sub={`${isBoss(p.stage) ? `${t('boss')}! ` : ''}${t('stage')} ${p.stage}, ${l(MAPS[stageMap(p.stage)].name)}, ${t('stageLevel')} ${t(stageLevel(p.stage)).toLowerCase()}`} onClick={() => play(stageRun('1v1'))} /> : <PlayBtn name={t('quick')} sub={t('quickSub')} onClick={need(() => void queue.join('1v1', false))} />}</div>
   </div></>;
 }
 /** The one thing to press. */
 const PlayBtn = ({ name, sub, onClick, small }: { name: string; sub?: string; onClick: () => void; small?: boolean }) => <button type="button" className={`go ${small ? 'go-s' : ''}`} aria-label={name} onClick={() => { click(); onClick(); }}><span><b>{name}</b>{sub && <small>{sub}</small>}</span></button>;
 
-/** How far to look along the scenery so that a narrow card shows the landmark: castle, arch, ship, lava fall, leaning tower, dome. */
-const SIGHT: Record<MapId, number> = { GREEN_VALLEY: 0.27, DESERT_WAR: 0.48, FROZEN_MOUNTAIN: 0.085, VOLCANO_ISLAND: 0.18, DESTROYED_CITY: 0.54, MOON_BASE: 0.15 };
+/** How far to look along the scenery so that a narrow card shows the landmark: castle, arch, ship, lava fall, leaning tower, dome, temple, lighthouse, pagoda, needle. */
+const SIGHT: Record<MapId, number> = { GREEN_VALLEY: 0.27, DESERT_WAR: 0.48, FROZEN_MOUNTAIN: 0.085, VOLCANO_ISLAND: 0.18, DESTROYED_CITY: 0.54, MOON_BASE: 0.15, JUNGLE_TEMPLE: 0.24, CORAL_BAY: 0.23, SAKURA_HILL: 0.25, NEON_CITY: 0.26 };
 /** `tall`: a card held upright. The chosen one is put together from the full scenery, because the small finished picture would have to be enlarged there. */
 const MapPic = ({ id, w, tall, big }: { id: MapId; w: number; tall?: boolean; big?: boolean }) => { const ok = useMap(id), full = useScene(id, !!big), h = w * (tall ? 1.5 : 0.6); return <Paint w={w} h={h} className={`map-pic ${ok ? 'on' : ''}`} deps={[id, w, h, ok, full]} draw={(c) => { if (!ok) return; c.imageSmoothingQuality = 'high'; const k = full ? Math.max(1, 900 / w) : 1; c.scale(1 / k, 1 / k); paintMap(c, id, w * k, h * k, full ? SIGHT[id] : id === 'VOLCANO_ISLAND' ? 0.32 : 0.1); }} />; };
-/** The six battlefields and "any of them". Wide screens: one strip, the chosen one opens. Upright: big pictures to swipe, the one in the middle is chosen. */
+/** The battlefields and "any of them". Wide screens: two rows, the chosen one opens; a phone held sideways: one strip to push along and tap. Upright: big pictures to swipe, the one in the middle is chosen. */
 export function MapPicker({ value, onChange, disabled }: { value: MapId | 'RANDOM'; onChange: (m: MapId | 'RANDOM') => void; disabled?: boolean }) {
   const { t, l } = useT(), pick = (m: MapId | 'RANDOM') => () => { click(); onChange(m); }, all = [...MAP_IDS, 'RANDOM'] as const;
   const box = useRef<HTMLDivElement>(null), hand = useRef({ on: false, down: false, timer: 0 }), shown = useRef(false);
@@ -77,7 +79,7 @@ export function MapPicker({ value, onChange, disabled }: { value: MapId | 'RANDO
   }, [value]); // eslint-disable-line
   useEffect(() => () => clearTimeout(hand.current.timer), []);
   // only a swipe by hand chooses; scrolling from code must not
-  const settle = () => { const h = hand.current; clearTimeout(h.timer); if (!h.on || disabled) return; h.timer = window.setTimeout(() => { const b = box.current; if (!b) return; if (h.down) return settle(); h.on = false; const d = (Array.from(b.children) as HTMLElement[]).map((e) => Math.abs(middle(e) - b.scrollLeft)), m = all[d.indexOf(Math.min(...d))]; if (m !== value) pick(m)(); }, 120); };
+  const settle = () => { const h = hand.current; clearTimeout(h.timer); if (!h.on || disabled || innerWidth > innerHeight) return; h.timer = window.setTimeout(() => { const b = box.current; if (!b) return; if (h.down) return settle(); h.on = false; const d = (Array.from(b.children) as HTMLElement[]).map((e) => Math.abs(middle(e) - b.scrollLeft)), m = all[d.indexOf(Math.min(...d))]; if (m !== value) pick(m)(); }, 120); };
   const touch = (down: boolean) => () => { hand.current.down = down; if (down) hand.current.on = true; else settle(); };
   return <div className="maps-wrap"><div ref={box} data-scroll="x" className="maps" role="radiogroup" aria-label={t('map')} onScroll={settle} onTouchStart={touch(true)} onTouchEnd={touch(false)} onTouchCancel={touch(false)} onWheel={() => { hand.current.on = true; }}>{MAP_IDS.map((m) => { const d = MAPS[m]; return <button key={m} type="button" role="radio" aria-checked={value === m} aria-label={l(d.name)} disabled={disabled && value !== m} className="map" onClick={disabled ? undefined : pick(m)}><MapPic id={m} tall={innerHeight > innerWidth} big={innerHeight > innerWidth && value === m} w={innerHeight > innerWidth ? (innerWidth < 520 ? 290 : 400) : innerHeight < 520 ? 270 : 440} /><span><b>{l(d.name)}</b><small>{l(d.desc)}</small><em><Icon n="wind" />{d.maxWind ? `${t('strongWind')} ${d.maxWind}` : t('noWindMap')}<Icon n="down" />{t('gravity')} {d.gravity}</em></span></button>; })}
     <button type="button" role="radio" aria-checked={value === 'RANDOM'} aria-label={t('random')} disabled={disabled && value !== 'RANDOM'} className="map map-any" onClick={disabled ? undefined : pick('RANDOM')}><span className="any-pics" aria-hidden>{(['DESERT_WAR', 'FROZEN_MOUNTAIN', 'VOLCANO_ISLAND'] as const).map((m) => <i key={m}><MapPic id={m} tall w={180} /></i>)}</span><Icon n="dice" className="dice" /><span><b>{t('random')}</b><small>{t('randomSub')}</small></span></button></div><p className="dots" aria-hidden>{all.map((m) => <i key={m} className={m === value ? 'on' : ''} />)}</p></div>;
@@ -103,11 +105,11 @@ export function Solo({ play }: { play: Play }) {
 
 export function Arsenal() {
   const { t, l } = useT(), p = usePrefs(), boom = (w: (typeof WEAPONS)[keyof typeof WEAPONS]) => Math.max(0, ...[...w.impact, ...w.impact.flatMap((i) => ('childImpact' in i ? i.childImpact : []))].map((i) => (i.type === 'explode' || i.type === 'storm' ? i.radius : 0)));
-  return <Page title={t('arsenal')} wide><h2 className="sub-title">{t('loadout')}<span className="num">{t('loadoutHint')}, {p.loadout.length}/{LOADOUT_SIZE}</span></h2>
+  return <Page title={t('arsenal')} wide head={<Coins />}><h2 className="sub-title">{t('loadout')}<span className="num">{t('loadoutHint')}, {p.loadout.length}/{LOADOUT_SIZE}</span></h2>
     <div className="kit">{PERK_IDS.map((i) => { const on = p.loadout.includes(i), { name, desc, color } = perk(i, p.tank); return <button key={i} type="button" aria-pressed={on} aria-label={l(name)} className="kit-item cut" style={{ '--k': color } as CSSProperties} onClick={() => { click(); togglePerk(i); }}><span className="well"><PerkPic id={i} tank={p.tank} /></span><span><b>{l(name)}</b><small>{l(desc)}</small></span>{on && <em className="num">{p.loadout.indexOf(i) + 1}</em>}</button>; })}</div>
-    <h2 className="sub-title">{t('allShells')}</h2>
-    <ul className="ammo">{WEAPON_IDS.map((id) => { const w = WEAPONS[id]; return <li key={id} className="panel cut" style={{ '--k': w.colors[1] } as CSSProperties}><div className="ammo-pic"><WeaponPic id={id} fallback={<ShellPic id={id} w={92} />} /></div><div className="ammo-text"><b>{l(w.name)}</b><p>{l(w.desc)}</p><p className="ammo-by">{TANK_IDS.filter((k) => TANKS[k].shells.includes(id)).map((k) => <span key={k}>{TANKS[k].name}</span>)}</p></div>
-      <dl className="num"><div><dt>{t('damage')}</dt><dd>{w.damage}{w.count ? ` x${w.count}` : w.behavior.type === 'cluster' ? ' x7' : id === 'AIR_STRIKE' ? ' x8' : id === 'METEOR' ? ' x6' : ''}</dd></div><div><dt>{t('radius')}</dt><dd>{boom(w)}</dd></div><div><dt>{t('ammo')}</dt><dd>{w.ammo < 0 ? '∞' : w.ammo}</dd></div></dl></li>; })}</ul></Page>;
+    <h2 className="sub-title">{t('allShells')}<span>{t('flyNote')}</span></h2>
+    <ul className="ammo">{[...TANKS[p.tank].shells, ...WEAPON_IDS.filter((x) => !TANKS[p.tank].shells.includes(x))].map((id) => { const w = WEAPONS[id]; return <li key={id} className="panel cut" style={{ '--k': w.colors[1] } as CSSProperties}><div className="ammo-pic"><WeaponPic id={id} fallback={<ShellPic id={id} w={92} />} /></div><div className="ammo-text"><b>{l(w.name)}</b><p>{l(w.desc)}</p><p className="ammo-by">{TANK_IDS.filter((k) => TANKS[k].shells.includes(id)).map((k) => <span key={k}>{TANKS[k].name}</span>)}</p></div>
+      <dl className="num"><div><dt>{t('damage')}</dt><dd>{w.damage}{w.count ? ` x${w.count}` : id === 'CLUSTER_BOMB' ? ' + 7x55' : id === 'AIR_STRIKE' ? ' x8' : id === 'METEOR' ? ' x6' : ''}</dd></div><div><dt>{t('radius')}</dt><dd>{boom(w)}</dd></div><div><dt>{t('ammo')}</dt><dd>{w.ammo < 0 ? '∞' : w.ammo}</dd></div></dl><ShellUp id={id} /></li>; })}</ul></Page>;
 }
 
 export function Create() {

@@ -46,6 +46,8 @@ export class Resolver {
   /** Where the first shell landed. The AI learns from this. */
   firstImpact: { x: number; y: number } | null = null;
   multiplier = 1;
+  /** how much wider the blasts of this shot are */
+  blast = 1;
 
   constructor(readonly w: World, readonly shooter: TankState | null = null, readonly weapon: WeaponDefinition | null = null) {}
 
@@ -180,6 +182,7 @@ export class Resolver {
 
   // ---------------------------------------------------------------- damage
   explode(x: number, y: number, s: { damage: number; radius: number; crater: number; knockback: number }, hit: Hit | null, carveKind?: CarveOp['k'], tag?: HitTag) {
+    if (this.blast !== 1) s = { ...s, radius: Math.round(s.radius * this.blast), crater: Math.round(s.crater * this.blast) };
     this.emit({ type: 'projectile:impact', id: hit?.projectile ?? 0, weaponId: this.weapon?.id ?? 'STANDARD', x: Math.round(x), y: Math.round(y), radius: s.radius, damage: s.damage, kind: 'explode' });
     for (const t of [...this.w.tanks]) {
       if (!t.alive) continue;

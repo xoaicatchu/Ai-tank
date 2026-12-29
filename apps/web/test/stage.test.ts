@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LOADOUT_SIZE, stageTough, TANKS } from '@tl/shared';
+import { settle, takeGift, upTank } from '../src/growth';
+import { ITEM_USES, LOADOUT_SIZE, stageTough, TANKS, upCost } from '@tl/shared';
 import { duels, stageMap, stageRun } from '../src/game/session';
 import { myLoadout, usePrefs } from '../src/store';
 
@@ -11,7 +12,8 @@ describe('stage run', () => {
     const next = stageRun('1v1'); let s = next(); expect(s.config).toMatchObject({ stage: 1, map: stageMap(1) }); expect(s.saved).toBe(true);
     for (let n = 2; n < 12; n++) {
       const old = s, health = foe(old).tough!; usePrefs.getState().set({ stage: n }); s = next(true); // the result screen saves the stage
-      expect(s.config.stage).toBe(n); expect(s.config.map).not.toBe(old.config.map); expect(foe(s).tough).toBeGreaterThan(health);
+      expect(s.config.stage).toBe(n); expect(s.config.map).not.toBe(old.config.map); if (n % 5 !== 1) expect(foe(s).tough).toBeGreaterThan(health); // the stage after a boss is easier than the boss
+      expect(foe(s).name.startsWith('Trùm')).toBe(n % 5 === 0);
     }
     const lost = next(false); expect(lost.config.stage).toBe(11); expect(lost.config.map).not.toBe(s.config.map); expect(lost.config.seed).not.toBe(s.config.seed);
   });
@@ -23,6 +25,16 @@ describe('stage run', () => {
   it('a battle holds exactly the two chosen skills, for bots too', () => {
     expect(myLoadout().loadout).toHaveLength(LOADOUT_SIZE); const s = stageRun('4v4')();
     for (const t of s.match.tanks) expect(Object.keys(t.items).length + +t.hasSkill, t.id).toBe(2);
-    const me = s.match.tank('me')!; expect(me.hasSkill).toBe(true); expect(me.items).toEqual({ DOUBLE: 1 }); expect(me.maxHp).toBe(TANKS[me.type].hp);
+    const me = s.match.tank('me')!; expect(me.hasSkill).toBe(true); expect(me.items).toEqual({ DOUBLE: ITEM_USES }); expect(me.maxHp).toBe(TANKS[me.type].hp);
   });
+});
+
+describe('growth', () => {
+  it('pays a battle once, and coins buy a tank that is stronger only against bots', () => {
+    const s = stageRun('1v1')(), r = { winner: 0, players: [{ id: 'me', type: 'RANGER', damage: 1000, hits: 3, kills: 1 }] } as never; usePrefs.getState().set({ coins: 0, ups: {}, streak: 0, tank: 'RANGER' });
+    const a = settle(s, r)!; expect(settle(s, r)).toBe(a); expect(usePrefs.getState().coins).toBe(a.pay.total); expect(usePrefs.getState().stage).toBe(2);
+    upTank('RANGER', 'armor'); expect(usePrefs.getState().coins).toBe(a.pay.total - upCost(0)); upTank('RANGER', 'gun'); expect(usePrefs.getState().coins).toBeGreaterThanOrEqual(0);
+    expect(stageRun('1v1')().match.tank('me')!.maxHp).toBeGreaterThan(TANKS.RANGER.hp); expect(duels('GREEN_VALLEY', 'TITAN')().match.tank('me')!.maxHp).toBe(TANKS.RANGER.hp);
+  });
+  it('gives the gift of a day once', () => { usePrefs.getState().set({ coins: 0, gift: { day: 0, row: 0 } }); takeGift(); takeGift(); expect(usePrefs.getState().coins).toBe(60); });
 });

@@ -6,14 +6,29 @@
 
 ## Skill và bàn
 
-- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 9 loại: skill riêng của xe và 8 vật phẩm hỗ trợ. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có, không tính vào 2 skill. Luyện tập có đủ mọi skill.
+- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 6 loại: skill riêng của xe và 5 skill chung (Sửa xe, Lá chắn, Dịch xe, Bắn đúp, Hộp đạn). Skill chung dùng 2 lần mỗi trận. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có, không tính vào 2 skill. Luyện tập có đủ mọi skill.
 - Thắng thì sang bàn kế tiếp ở bản đồ khác, gặp đối thủ khác. Thua thì đánh trận khác ở cùng số bàn, cũng đổi bản đồ và đối thủ. Số bàn được lưu.
-- Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 3% (tới bàn 51). Từ bàn 9 chỉ hiện nửa đầu đường đạn. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
+- Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 4,5%, bắn đau hơn 2%. Từ bàn 9 chỉ hiện nửa đầu đường đạn. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
+
+- Mỗi 5 bàn gặp một trùm, máu nhiều hơn 35%.
+
+## Nâng cấp, xu, nhiệm vụ
+
+- Trận với máy trả xu, thua cũng có; thắng liền nhiều trận và hạ trùm được thêm. Xu lưu trong trình duyệt.
+- Vỏ thép +6% máu mỗi cấp, nòng súng +5% sát thương mỗi cấp, riêng từng xe. Mỗi loại đạn +6% sát thương và +2,5% bán kính nổ mỗi cấp, thêm 1 viên ở cấp 4 và 8. Tối đa cấp 10, giá 100 + 60 mỗi cấp.
+- Nâng cấp chỉ tính khi đánh với máy và luyện tập. Online và hai người một máy dùng chỉ số gốc.
+- Mỗi ngày có 1 phần quà (lớn dần tới ngày thứ 7) và 3 nhiệm vụ.
+
+## Đường đạn
+
+Cùng góc, cùng lực, cùng gió thì mọi loại đạn của mọi xe bay cùng một đường, nâng cấp cũng không đổi. Khác nhau chỉ ở sát thương và việc xảy ra từ lúc chạm đất: đạn ba phát bắn liền 3 viên trên một đường, bom chùm tách khi chạm, đạn khoan chui xuống, đạn nảy bật lên.
 
 ## Ngắm bắn
 
+- Bấm BẮN là bắn theo lực đang đặt. Giữ nút thì lực chạy từ mức đang đặt, thả là bắn. Lực giữ nguyên cho lượt sau.
+
 - Góc 0–90°, bước 1° hoặc 0.1°. Lực 0–100%.
-- PvP chỉ hiện đoạn chấm ngắn trước nòng. Luyện tập, kỹ năng của Ranger và vật phẩm Dự đoán điểm rơi hiện toàn bộ đường đạn.
+- PvP chỉ hiện đoạn chấm ngắn trước nòng. Luyện tập và kỹ năng của Ranger hiện toàn bộ đường đạn.
 - Thanh lực giữ vạch của phát trước để căn lại.
 
 ## Xe
@@ -25,13 +40,9 @@
 | Phantom | 900 | 5% | Tàng hình một lượt đối phương |
 | Thunder | 1000 | 7% | Xung điện, đạn điện mạnh hơn 25% |
 | Inferno | 1050 | 8% | Vùng lửa, kháng cháy |
-| Ranger | 1000 | 8% | Hiện toàn bộ quỹ đạo |
+| Ranger | 1000 | 8% | Ngắm chuẩn: hiện cả đường đạn, phát đó mạnh hơn 50% |
 
-Không có mua bán. Mọi xe và màu sơn mở sẵn.
-
-## Vật phẩm
-
-Mang 4 trong 8 loại: Bộ sửa chữa, Lá chắn, Dịch chuyển, Nhân đôi, Lặng gió, Dự đoán điểm rơi, Thùng xăng, Hộp đạn.
+Không có mua bán bằng tiền thật. Mọi xe và màu sơn mở sẵn.
 
 ## Đạn và tiếp tế
 
@@ -50,6 +61,7 @@ Sinh theo seed: nền đất thoải, một địa hình lớn ở giữa, các 
 | Núi băng | Sống núi | Thềm băng, lòng chảo, mỏm nhọn, hang |
 | Đảo núi lửa | Núi lửa | Mỏm đá chìa, trụ đá, kênh dung nham, bậc thềm |
 | Thành phố đổ nát | Cầu cao tốc | Nhà nguyên, nhà sập, bậc thềm |
+| Đền rừng nhiệt đới, Vịnh san hô, Đồi hoa đào, Thành phố neon | xem `packages/shared/src/maps.ts` | |
 | Căn cứ Mặt Trăng | Lòng chảo lớn | Hố thiên thạch, tường, khe nứt, vòm đá |
 
 Có test kiểm tra nhiều seed để không xe nào đứng trong đất, trên vực hay dốc đứng.
@@ -97,7 +109,8 @@ Bấm Bay rồi ngắm và bắn như đạn thường: xe bay theo đúng đư�
 ## Màn chơi
 
 - Khi ngắm, camera lùi ra để thấy cả xe đang bắn và đối thủ gần nhất. Quá xa thì nghiêng về phía đối thủ.
-- Trên máy tính, nòng quay theo chuột, giữ chuột trái nạp lực, thả ra bắn. Bấm nhanh không tính là bắn. Đưa chuột xuống bảng nút thì góc trở về chỗ vừa ngắm. Bảng nút xếp theo thứ tự một lượt: chạy xe, góc, đạn và lực, skill, bắn.
+- Cách bắn: chọn lực trên thanh rồi bấm BẮN. Bấm dưới 0,26 giây là bắn theo mức trên thanh. Giữ lâu hơn thì lực chạy tiếp từ mức đó lên 100 rồi quay xuống, thả là bắn, trượt khỏi nút hoặc Esc là hủy. Thanh lực đứng yên ở mức vừa dùng cho lượt sau, mỗi người chơi một mức riêng.
+- Trên máy tính, bấm hoặc kéo chuột trái trên màn chơi để ngắm; di chuột không làm đổi góc. Bảng nút xếp theo thứ tự một lượt: chạy xe, góc, đạn và lực, skill, bắn.
 - Độ nét luôn ở mức cao nhất của màn hình, không có mức chọn và không tự hạ. Máy chậm chỉ bớt hạt khói, tia lửa.
 - Bản đồ nhỏ hiện địa hình, xe, điểm nổ gần nhất (dấu X) và khung nhìn. Bấm vào để xem chỗ khác. Xe đang ngụy trang không hiện.
 - Phím: A/D di chuyển, W/S góc, Cách bắn, Q/E đổi đạn, X quay đầu, F bay, 1 và 2 dùng skill, H xem mọi phím, C về xe, R xem điểm rơi cũ, Enter nhắn tin.

@@ -28,9 +28,17 @@ let id = 0;
 export const uid = () => `i${id++}`;
 export const grad = (stops, x1 = 0, y1 = 0, x2 = 0, y2 = 1) => { const i = uid(); return [`url(#${i})`, `<linearGradient id="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>`]; };
 export const svg = (w, h, body, defs = '') => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs>${defs}</defs>${body}</svg>`;
-/** Draws a list of [name, w, h, svg] as webp files. */
+/** Draws a list of [name, w, h, svg] as webp files. ONLY=regex draws just the names that match. */
 export async function save(list, dir, quality = 0.93) {
+  if (process.env.ONLY) list = list.filter(([n]) => new RegExp(process.env.ONLY).test(n));
   mkdirSync(dir, { recursive: true }); const b = await chromium.launch(), pages = await Promise.all([0, 1, 2].map(() => b.newPage())); let i = 0, total = 0;
   await Promise.all(pages.map(async (p) => { while (i < list.length) { const [name, w, h, s] = list[i++]; const out = await p.evaluate(async ([w, h, s, q]) => { const im = new Image(); im.src = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' })); await im.decode(); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); return c.toDataURL('image/webp', q).split(',')[1]; }, [w, h, s, quality]); const d = Buffer.from(out, 'base64'); total += d.length; writeFileSync(`${dir}/${name}.webp`, d); } }));
   await b.close(); console.log(list.length, 'pictures', Math.round(total / 1024), 'KB');
+}
+/** A leaf that bends over: from (0, 0) to (x, y), rising by `up` on the way, `w` thick. `cut` feathers its lower edge like a palm frond. */
+export function frond(x, y, up, w, cut = 0) {
+  const n = cut || 10, side = x < 0 ? -1 : 1, cx = x * 0.45, cy = Math.min(0, y) - up, top = [], low = [];
+  const P = (t, h) => { const u = 2 * (1 - t) * cx + 2 * t * (x - cx), v = 2 * (1 - t) * cy + 2 * t * (y - cy), l = Math.hypot(u, v) || 1; return `${f1(2 * (1 - t) * t * cx + t * t * x - (v / l) * h * side)} ${f1(2 * (1 - t) * t * cy + t * t * y + (u / l) * h * side)}`; };
+  for (let i = 0; i <= n; i++) { const t = i / n, h = w * Math.sin(Math.PI * t ** 0.7); top.push(P(t, -h * 0.45)); if (i) low.unshift(...(cut ? [P(t - 0.3 / n, h), P(t - 0.72 / n, h * 0.4)] : [P(t, h * 0.6)])); }
+  return `M0 0L${top.join('L')}L${low.slice(1).join('L')}Z`;
 }

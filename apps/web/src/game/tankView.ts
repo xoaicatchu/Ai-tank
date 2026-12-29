@@ -68,8 +68,10 @@ export class TankView {
     this.wear = level;
     for (const [p, im] of [['hull', this.hull], ['turret', this.turret]] as const) { const t = `${p}-${this.key}`, n = level ? `${t}-${level}` : t, m = this.scene.textures; if (!m.exists(n)) m.addCanvas(n, scorchedPart(this.s.type, p, this.s.paint, level as 1 | 2 | 3)); this.names.set(im, n); this.show(im); }
   }
-  private lod = 0; private names = new Map<Phaser.GameObjects.Image, string>();
-  private show(im: Phaser.GameObjects.Image) { const n = this.names.get(im)!, w = this.scene.textures.get(n).getSourceImage().width; im.setTexture(level(this.scene, n, this.lod)); im.setScale(w / im.frame.width / TANK_SCALE); }
+  private lod = -1; private names = new Map<Phaser.GameObjects.Image, string>();
+  private show(im: Phaser.GameObjects.Image) { const n = this.names.get(im)!, w = this.scene.textures.get(n).getSourceImage().width; im.setTexture(level(this.scene, n, this.lod)); const k = w / im.frame.width / TANK_SCALE; im.setScale(k, im === this.barrel ? k * this.thick : k); }
+  /** every level gives a visibly heavier gun, up to half as thick again; the muzzle stays where it is */
+  private get thick() { return 1 + 0.025 * Math.min(20, (this.s.level ?? 1) - 1); }
   private get grow() { const { width, height } = this.scene.scale; return height > width ? GROW_TALL : GROW; }
 
   revive(hp: number) { this.alive = true; this.hp = this.shownHp = hp; this.scars(0); for (const i of [this.hull, this.track, this.turret, this.barrel]) i.clearTint().setVisible(true); this.lost?.img.destroy(); this.lost = null; this.label.setVisible(true); }

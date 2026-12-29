@@ -27,7 +27,7 @@
 .dock.away button, .dock.away [data-hit] { pointer-events: none; }
 
 /* steel frames; --f picks the plate, --c the size of its corners */
-.cap, .read, .force, .fuel, .minimap, .lab, .whose, .vane, .sup, .shell-btn, .force-num, .tip-in, .fire-mode, .ping { position: relative; border: 1px solid transparent; border-image: var(--f, var(--steel)) 16 fill / var(--c) / 1.5px; }
+.cap, .read, .force, .fuel, .minimap, .lab, .whose, .vane, .sup, .shell-btn, .force-num, .tip-in, .ping { position: relative; border: 1px solid transparent; border-image: var(--f, var(--steel)) 16 fill / var(--c) / 1.5px; }
 .cap { --f: var(--key); display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 46px; height: 40px; padding: 0 0 2px; font-size: 18px; font-weight: 700; color: #f3f7ff; cursor: pointer; text-shadow: 0 -1px 0 #000a; transition: transform .06s, filter .12s; }
 .cap .icon { width: 22px; height: 22px; filter: drop-shadow(0 -1px 0 #000a); }
 @media (hover: hover) { .cap:hover, .shell-btn:hover, .sup:hover { filter: brightness(1.22); } } .cap:active, .cap[data-down='true'] { transform: translateY(2px); filter: brightness(.82); }
@@ -108,6 +108,8 @@
 .force-now { position: absolute; inset: 13px 0 -3px; pointer-events: none; will-change: transform; } .force-now i { position: absolute; inset: 0 auto 0 -2px; width: 4px; border-radius: 1px; background: #fff; box-shadow: 0 0 0 1.5px #05080d; } .force-now i::before { content: ''; position: absolute; left: 50%; bottom: -3px; translate: -50% 0; border: 6px solid transparent; border-bottom: 8px solid #fff; border-top: 0; }
 .force-last { position: absolute; top: 9px; bottom: 1px; width: 2px; margin-left: -1px; background: #7ff0ff; box-shadow: 0 0 0 1px #05080db0; } .force-last svg { position: absolute; left: -8px; top: -1px; width: 18px; height: 14px; fill: #7ff0ff; stroke: #05080d; stroke-width: 1.4; }
 .force-num { --f: var(--well); --c: 9px; min-width: 66px; text-align: center; font-size: 30px; line-height: 40px; font-weight: 800; color: #ffe7b0; text-shadow: 0 0 9px #ff9a1f80; }
+/* one step of the force */ .force-step { flex: none; width: 34px; height: 38px; font: 800 26px/1 var(--font-stencil); } .touch .force-step { width: 34px; height: 32px; } .touch .force-step::after { content: ''; position: absolute; inset: -8px -4px -8px; } .force-step[data-down='true'] { filter: brightness(1.35); }
+.deck .force-step { width: 30px; } @media (max-width: 1500px) { .deck .force-scale span:nth-child(even) { display: none; } }
 .force.charging { --f: var(--gold); } .force.charging .force-track { box-shadow: 0 0 0 1.5px #05080d, 0 0 0 3px #ffd27a; }
 .fuel { --c: 8px; display: grid; grid-template-columns: 18px 1fr 26px; align-items: center; gap: 7px; padding: 3px 9px; font-size: 17px; line-height: 20px; } .fuel svg { width: 17px; height: 17px; fill: #ffb52e; } .fuel .num { text-align: right; } .fuel > div { height: 9px; overflow: hidden; transform: skewX(-24deg); background: #05080d; box-shadow: 0 0 0 1px #8fa1ba66; } .fuel i { display: block; height: 100%; background: repeating-linear-gradient(90deg, transparent 0 9px, #05080d 9px 11px), linear-gradient(180deg, #ffe7a0, #ffae22 45%, #b8630a); } .fuel.low i { background: repeating-linear-gradient(90deg, transparent 0 9px, #05080d 9px 11px), linear-gradient(180deg, #ffb7a8, #f7303c 45%, #8a0a1c); }
 
@@ -134,7 +136,7 @@
 .fire[data-down='true'] .fire-cap { transform: translateY(4px) scale(.965); box-shadow: 0 0 0 2px #05080d, inset 0 5px 9px #5c1200cc, 0 1px 0 1px #571602; } .fire[data-down='true'] > span { transform: translateY(4px) scale(.96); } .fire.charging::before { animation: none; opacity: 1; }
 .fire.flying .fire-cap { background: radial-gradient(62% 30% at 50% 13%, #f6fdffe6, #ffffff33 70%, transparent 72%), radial-gradient(circle at 50% 24%, #86e0ff, #2fa2f3 42%, #1161b8 74%, #06285c); box-shadow: 0 0 0 2px #05080d, inset 0 1.5px 0 #dff6ff, inset 0 -7px 9px #03204ba6, 0 5px 0 1px #04224a; } .fire.flying > span { text-shadow: 0 2px 0 #06305e; } .fire.flying .key { background: #06285cd9; }
 .fire:disabled { cursor: default; } .fire:disabled:not(.charging) .fire-cap { filter: grayscale(.85) brightness(.5); }
-.fire-mode { --c: 7px; position: relative; padding: 0 12px; font: 700 14px/20px var(--font-stencil); color: #c5d2e6; cursor: pointer; } .fire-mode::after { content: ''; position: absolute; inset: -4px -14px -10px; }
+
 @media (prefers-reduced-motion: reduce) { .fire.live::before, .life-low .life-tube, .vane .lit, .sup.on { animation: none; } }
 
 /* mouse and keyboard: one console, left to right in the order of a turn */
@@ -157,10 +159,12 @@
 
 /* what mouse and keys do */
 .guide { left: 50%; top: 116px; transform: translateX(-50%); width: max-content; max-width: 94vw; padding: 12px 14px 10px; color: #fff; border: 1px solid transparent; border-image: var(--steel) 16 fill / 15px / 1.5px; }
-.guide.full { z-index: 5; top: 50%; translate: 0 -50%; } .guide ol { display: grid; grid-template-columns: repeat(4, 178px); } .guide li { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 0 10px; text-align: center; } .guide li + li { border-left: 1px solid #ffffff24; }
+.guide.full { z-index: 5; top: 50%; translate: 0 -50%; } .guide ol { display: grid; grid-template-columns: repeat(5, 164px); } .guide li { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 0 10px; text-align: center; } .guide li + li { border-left: 1px solid #ffffff24; }
 .guide li span { display: flex; align-items: center; gap: 5px; height: 42px; } .guide li b { font: 800 19px/22px var(--font-stencil); color: #ffd27a; } .guide li small, .guide dd { font: 600 14px/18px var(--font-sans); color: #dbe5f5; }
 .g-mouse { width: 50px; height: 42px; } .g-mouse rect { fill: #e8eef8; stroke: #05080d; stroke-width: 2; } .g-mouse .ln { fill: none; stroke: #05080d; stroke-width: 1.6; } .g-mouse .lit { fill: #ff9a1f; stroke: #05080d; stroke-width: 1.2; }
 .guide dl { margin-top: 12px; padding-top: 9px; border-top: 1px solid #ffffff24; } .guide dl div { display: grid; grid-template-columns: 178px 1fr; gap: 12px; padding: 3px 10px; } .guide dt { font: 700 16px/20px var(--font-stencil); color: #ffd27a; } .guide footer { display: flex; justify-content: center; gap: 8px; margin-top: 10px; } .guide .cap { font-size: 16px; height: 36px; }
+
+.g-force i { width: 62px; height: 16px; border-radius: 3px; background: linear-gradient(90deg, #ffe98a, #ff9420 62%, #0a0f18 62%); box-shadow: 0 0 0 1.5px #05080d; }
 
 /* phones; late, so these sizes win */
 @media (max-height: 520px), (orientation: portrait) and (max-width: 599px) {
@@ -176,7 +180,7 @@
   .force { gap: 8px; padding: 3px 6px 5px 10px; } .force-name { font-size: 18px; } .force-hit { height: 36px; } .force-scale { height: 12px; } .force-scale span { font-size: 12px; line-height: 12px; } .force-track { inset: 13px 0 1px; } .force-now { top: 10px; } .force-last { top: 6px; } .force-num { --c: 7px; min-width: 50px; font-size: 23px; line-height: 31px; }
   /* two columns above the fire button, so the middle of the battlefield stays free */
   .support, .support.many { grid-auto-flow: column; grid-template: repeat(3, 44px) / none; gap: 5px; } .sup, .sup-fly { --c: 9px; width: 56px; height: 44px; padding: 0; justify-content: center; } .sup::before { inset: 3px; } .sup .ico { width: 26px; height: 26px; margin: 0; } .sup .pic { width: 32px; height: 32px; margin: -3px 0 -2px; } .sup b { flex: none; width: 100%; padding: 0; font-size: 11px; line-height: 12px; white-space: nowrap; } .sup .k { display: none; } .sup .cd { padding: 0; font-size: 24px; } .sup .n { font-size: 12px; line-height: 14px; }
-  .shoot { gap: 6px; } .aim { gap: 4px; } .aim .cap { width: 50px; height: 44px; } .aim .fine .cap { width: 23px; height: 28px; font-size: 13px; } .trigger { gap: 3px; } .fire { width: 100px; height: 100px; font-size: 31px; } .fire-mode { font-size: 13px; line-height: 17px; }
+  .shoot { gap: 6px; } .aim { gap: 4px; } .aim .cap { width: 50px; height: 44px; } .aim .fine .cap { width: 23px; height: 28px; font-size: 13px; } .trigger { gap: 3px; } .fire { width: 100px; height: 100px; font-size: 31px; }
   .hud-bc { width: calc(100vw - 344px - var(--sl) - var(--sr)); } .banner { top: 36%; } .tip { top: 88px; max-width: calc(100vw - 500px); } .tip-in { padding: 5px 14px; font-size: 13px; }
   .lab { --c: 9px; width: 170px; padding: 3px 10px 5px; font-size: 14px; } .lab .cap { height: 32px; } .lab input { height: 22px; }
 }
@@ -199,7 +203,7 @@
   .hud-bl { z-index: 1; } .hud-br { left: calc(var(--g) + var(--sl)); align-items: stretch; gap: 5px; } .shoot { align-self: flex-end; height: var(--fire); }
   .support, .support.many { grid-auto-flow: row; grid-template: none / 1.45fr repeat(5, 1fr); grid-auto-rows: var(--sup); gap: 5px; margin: 0; } .support.many { grid-template-columns: repeat(5, 1fr); } .sup, .sup-fly { width: auto; height: auto; }
   .hud-bl { height: var(--fire); display: grid; grid-template: 'flip pads' 1fr 'line line' auto / auto auto; gap: 5px; } .hud-bl > .keys:first-child { display: contents; } .hud-bl .keys:first-child > .cap { grid-area: flip; height: auto; } .pads { grid-area: pads; } .hud-bl .pad { height: auto; align-self: stretch; }
-  .hud-bl .fuel { grid-area: line; margin-right: 92px; } .hud-bl .fire-mode { grid-area: line; justify-self: end; width: 87px; padding: 0; text-align: center; } .fire-mode::after { inset: -2px 0 -10px; }
+  .hud-bl .fuel { grid-area: line; margin-right: 92px; }
   .cap.back { position: absolute; left: calc(var(--mini) + 6px); top: 0; height: 44px; }
    .aim { grid-template-columns: auto auto; align-self: stretch; } .aim > .cap { grid-column: 1; height: auto; } .fine { grid-column: 2; grid-row: 1 / 3; flex-direction: column; } .aim .fine .cap { flex: 1; width: 40px; height: auto; }
   .shell-btn { flex-basis: 120px; } .banner { top: calc(var(--g) + var(--st) + var(--side) + var(--tc) + 164px); } .banner b { font-size: clamp(26px, 8vw, 58px); } .tip { top: auto; bottom: calc(var(--g) + var(--sb) + var(--fire) + var(--sups) + 163px); width: 88vw; max-width: 520px; justify-content: center; } .tip-in { flex: 0 1 auto; }
@@ -232,9 +236,8 @@
 .touch .thumbs { left: 0; right: 0; bottom: 0; width: auto; height: calc(var(--lift) + 186px * var(--s) + var(--dot)); transform: none; display: block; pointer-events: none; }
 .touch .thumbs.dock::before { display: none; } .touch .thumbs > * { position: absolute; }
 .touch .thumbs .force { left: calc(var(--g) + var(--sl)); right: var(--edge); bottom: calc(6px + var(--sb)); height: 40px; gap: 8px; padding: 1px 4px 2px 3px; } .touch .force-hit { height: 32px; } .touch .force-num { min-width: 48px; font-size: 21px; line-height: 27px; } .touch .force-scale span:nth-child(even) { display: none; }
-.touch .force .fire-mode { --f: var(--key); flex: none; padding: 0 8px; font-size: 13px; line-height: 27px; } .touch .fire-mode::after { inset: -9px -4px -9px -6px; }
-/* two ways to fire, both in sight, the chosen one lit */
-.touch .force .fire-mode { --f: var(--well); display: flex; gap: 2px; padding: 2px; line-height: 23px; } .fire-mode span { padding: 0 6px; color: #9fb0c9; border-radius: 4px; } .fire-mode span[data-on='true'] { color: #251300; background: linear-gradient(180deg, #ffe09a, #ffb52e 55%, #e08a14); box-shadow: 0 0 0 1px #05080d, inset 0 1px 0 #fff6d8; }
+
+
 
 /* the stick: a dark well, the fuel as its rim, a turned steel grip */
 .stick { --f: none; left: calc(12px + var(--sl)); bottom: calc(var(--lift) + 2px); width: calc(132px * var(--s)); height: calc(132px * var(--s)); display: grid; place-items: center; border-radius: 50%; touch-action: none; }
@@ -311,3 +314,56 @@
 /* the picture fills its round button: without a fixed track its percentage counts from a cell that is narrower than the button */
 .touch .sup, .loaded { grid-template: 100% / 100%; }
 @media (orientation: landscape) and (max-width: 700px) { .hud.touch:not(:has(.mates-r)) { --drop: 12px; } }
+
+.r4 { display: none; }
+.side-lv { flex: none; min-width: 19px; padding: 0 5px; text-align: center; font: 800 13px/16px var(--font-stencil); color: #2a1200; background: #ffc24a; border-radius: 5px; box-shadow: 0 0 0 1px #05080d; }
+/* ---------------------------------------------------------------- thumbs, mirrored
+   Two big round controls of one size on one line, two small ones on an arc over each, a plate between them and the ruler under all of it.
+   Left everything that moves or loads (drive and aim, fly, shell), right everything that is spent (fire and the two skills). */
+.hud.touch { --s: 1; --e: 12px; --lift: calc(58px + var(--sb)); --main: calc(118px * var(--s)); --d: calc(56px * var(--s)); --ax: calc(8px * var(--s)); --ay: calc(98px * var(--s)); --bx: calc(77px * var(--s)); --by: calc(60px * var(--s));
+  --l0: calc(var(--e) + var(--sl) + var(--main) / 2); --r0: calc(var(--e) + var(--sr) + var(--main) / 2); --b0: calc(var(--lift) + var(--main) / 2); }
+@media (min-width: 700px) and (min-height: 700px) { .hud.touch { --s: 1.3; --e: 20px; } }
+@media (max-width: 599px) and (max-height: 720px), (max-height: 385px) { .hud.touch { --s: .94; } }
+.touch .thumbs { height: calc(var(--b0) + var(--ay) + var(--d) / 2 + 6px); }
+.touch .stick { left: calc(var(--e) + var(--sl)); bottom: var(--lift); width: var(--main); height: var(--main); }
+.touch .thumbs .fire { right: calc(var(--e) + var(--sr)); bottom: var(--lift); width: var(--main); height: var(--main); font-size: calc(35px * var(--s)); }
+.touch .loaded, .touch .sup.sup { width: var(--d); height: var(--d); right: auto; left: auto; }
+.touch .sup.sup.sup-fly { left: calc(var(--l0) - var(--d) / 2 + var(--ax)); bottom: calc(var(--b0) + var(--ay) - var(--d) / 2); }
+.touch .thumbs .loaded { left: calc(var(--l0) - var(--d) / 2 + var(--bx)); bottom: calc(var(--b0) + var(--by) - var(--d) / 2); }
+.touch .support .sup.sup.sup.sup:nth-child(2) { right: calc(var(--r0) - var(--d) / 2 + var(--bx)); bottom: calc(var(--b0) + var(--by) - var(--d) / 2); }
+.touch .support.two .sup.sup.sup.sup:nth-child(3) { right: calc(var(--r0) - var(--d) / 2 + var(--ax)); bottom: calc(var(--b0) + var(--ay) - var(--d) / 2); }
+/* one family: a dark face, one clear ring, the name on the lower edge */
+.touch .thumbs .sup, .touch .thumbs .loaded { border: 0; background: #131c28; box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--hue) 82%, #fff), 0 0 0 2px #05080dcc; } .touch .thumbs .sup .pic, .touch .thumbs .loaded .pic { width: 74%; height: 74%; margin-top: -5px; } .touch .thumbs :is(.sup, .loaded) .ico:not(.pic) { width: 60%; height: 60%; margin-top: -5px; }
+.touch .thumbs .sup b, .touch .thumbs .loaded b { display: block; position: absolute; inset: auto auto -5px 50%; translate: -50% 0; margin: 0; padding: 0 7px; font: 700 12.5px/17px var(--font-stencil); white-space: nowrap; color: #fff; background: #05080d; border-radius: 9px; -webkit-text-stroke: 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 60%, #fff6); }
+.touch .thumbs :is(.sup, .loaded) .n { right: -4px; top: -4px; left: auto; min-width: 20px; box-shadow: 0 0 0 1px #c9d8ee66; } .touch .loaded > u { display: none; }
+.touch .thumbs .sup.on, .touch .thumbs .loaded.on { box-shadow: inset 0 0 0 3px #ffc53d, 0 0 0 4px #ffc53d80; } .touch .thumbs .sup:disabled { box-shadow: inset 0 0 0 2px #4b596b, 0 0 0 2px #05080dcc; } .touch .thumbs .sup:disabled b { box-shadow: 0 0 0 1px #4b596b; }
+/* the two big ones carry the same ring: fuel on the left, force on the right */
+.touch .stick .s0 { fill: #131c28; fill-opacity: .92; } .touch .stick .s1, .touch .stick .s2 { stroke-width: 7; } .touch .stick .s1 { stroke: #2a3646; } .touch .stick .s5, .touch .stick .s4 { display: none; } .touch .stick .s3 { fill: #e7eefa; stroke: none; } .touch .stick .s3.on { fill: #ffc53d; }
+.touch .stick > i { border: 0; background: #dbe5f3; box-shadow: 0 0 0 3px #05080d66, 0 3px 7px #0008; } .touch .stick > i::before { inset: 26%; background: #9fb0c6; box-shadow: none; } .touch .stick[data-down='true'] > i { background: #ffc53d; } .touch .stick[data-down='true'] > i::before { background: #c9820f; }
+.touch .stick > .tank-fuel { left: 50%; bottom: -5px; translate: -50% 0; font: 700 12.5px/17px var(--font-stencil); padding: 0 8px 0 5px; }
+.touch .fire { background: #131c28; box-shadow: 0 0 0 2px #05080dcc; } .touch .fire .r0 { fill: none; } .touch .fire .r1 { stroke: #2a3646; stroke-width: 5.400; r: 45.5px; } .touch .fire.live .r1 { stroke: #4a3318; } .touch .fire .r3 { display: none; } .touch .fire .r4 { display: block; fill: none; stroke: #ffb52e; stroke-width: 5.400; transform: rotate(-90deg); transform-origin: center; } .touch .fire:disabled .r4 { stroke: #5b6a80; }
+.touch .fire .fire-cap { inset: 9.500%; background: linear-gradient(180deg, #ff9d2b, #ee5f12); box-shadow: inset 0 2px 0 #ffffff59; } .touch .fire[data-down='true'] .fire-cap { transform: scale(.95); box-shadow: none; background: linear-gradient(180deg, #e87f14, #cf4a08); } .touch .fire > span { font-style: normal; margin: 0; padding: 0; text-shadow: 0 1.5px 0 #8a2c00; } .touch .fire.flying .fire-cap { background: linear-gradient(180deg, #45b8ff, #1769c9); } .touch .fire::before { inset: -2px; box-shadow: 0 0 0 2px #ffb52e99; }
+/* angle and force between them */
+.mid { display: none; } .touch .mid { --side-w: calc(var(--e) + var(--main) + 8px); display: grid; align-content: end; justify-items: center; gap: 3px; left: calc(var(--side-w) + var(--sl)); right: calc(var(--side-w) + var(--sr)); bottom: calc(var(--lift) + 1px); text-align: center; pointer-events: none; }
+.mid p { display: flex; gap: 11px; } .mid p span { display: grid; min-width: 48px; font: 600 12.5px/13px var(--font-sans); color: #aebdd2; } .mid b { font: 800 26px/27px var(--font-stencil); color: #fff; } .mid p span + span b { color: #ffc53d; } .mid small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 14px/17px var(--font-stencil); color: #dbe5f5; } .mid strong { color: #ffc53d; }
+.touch .thumbs .force { left: calc(var(--e) + var(--sl)); right: calc(var(--e) + var(--sr)); bottom: calc(7px + var(--sb)); height: 44px; padding: 0; gap: 11px; border: 0; border-image: none; background: none; } .touch .thumbs .force .force-num { display: none; } .touch .force .force-step { flex: none; width: 48px; min-width: 0; height: 40px; font-size: 25px; border: 0; border-image: none; background: #131c28; border-radius: 10px; box-shadow: inset 0 0 0 2px #6d7f98, 0 0 0 2px #05080dcc; } .touch .force .force-step::before { display: none; } .touch .force.charging .force-track { box-shadow: 0 0 0 2px #ffc53d; }
+.touch .teach { left: 50%; translate: -50% 0; bottom: calc(var(--b0) + var(--ay) + var(--d) / 2 + 8px); } .touch .teach::after { display: none; }
+.touch .picker { right: auto; left: 50%; translate: -50% 0; bottom: calc(var(--b0) + var(--by) + var(--d) / 2 + 12px); }
+@media (orientation: portrait) {
+  /* a calm base, so that lava, sea and neon never shine through the controls */
+  .touch .thumbs.dock::before { display: block; position: absolute; z-index: -1; inset: 0; border: 0; box-shadow: none; background: linear-gradient(180deg, transparent, #0a1018b8 30%, #0a1018f2 58%, #0a1018); }
+}
+@media (orientation: landscape) {
+  .hud.touch { --lift: calc(12px + var(--sb)); }
+  .touch .thumbs .force { left: calc(var(--l0) + var(--bx) + var(--d) / 2 + 10px); right: calc(var(--r0) + var(--bx) + var(--d) / 2 + 10px); bottom: calc(8px + var(--sb)); }
+  .touch .mid { bottom: calc(56px + var(--sb)); left: calc(50% + (var(--sl) - var(--sr)) / 2); right: auto; translate: -50% 0; padding: 3px 14px 4px; background: #0a1018c7; border-radius: 12px; } .touch .mid p span { grid-auto-flow: column; align-items: baseline; gap: 5px; } .mid b { font-size: 21px; line-height: 22px; }
+  .touch .teach { bottom: calc(118px + var(--sb)); } .touch .picker { bottom: calc(60px + var(--sb)); }
+}
+/* the console of the computer: what stands left of the shells is as wide as what stands right of them */
+.dk-drive { width: 204px; } .dk-aim { width: 244px; } .dk-perks { width: 304px; } .dk-perks .support { justify-content: space-between; } .dk-fire { width: 144px; } .deck .dk-drive .cap { flex: 1; } .deck .keys { display: flex; } .deck .dk-aim .cap { width: 74px; } .deck .dk-gun { width: min(470px, 31vw); } .deck .support.many { grid-template-columns: repeat(5, 52px); } .deck .many .sup { width: 52px; } .deck .many .sup b { width: 52px; }
+@media (max-width: 1340px) and (min-width: 1241px) { .deck { zoom: .92; } }
+.touch .thumbs { isolation: isolate; } .side-lv { -webkit-text-stroke: 0; text-shadow: none; paint-order: normal; } .dk-fire p { text-align: center; }
+/* practice brings every skill: the others stand in a row above the right thumb */
+.touch .support.many .sup.sup.sup.sup:nth-child(n+3) { --d: calc(46px * var(--s)); width: var(--d); height: var(--d); left: auto; right: calc(var(--e) + var(--sr) + var(--j) * (var(--d) + 14px)); bottom: calc(var(--b0) + var(--ay) - 10px * var(--s) + var(--h, 0px)); } .touch .support.many .sup.sup:nth-child(n+3) b { display: block; font-size: 11px; line-height: 14px; }
+.touch .support.many .sup:nth-child(3) { --j: 0; } .touch .support.many .sup:nth-child(4) { --j: 1; } .touch .support.many .sup:nth-child(5) { --j: 0; --h: 62px; } .touch .support.many .sup:nth-child(6) { --j: 1; --h: 62px; } .touch .support.many .sup:nth-child(7) { --j: 0; --h: 124px; }
+@media (orientation: landscape) { .touch .support.many .sup:nth-child(7) { --j: 2; --h: 62px; } }

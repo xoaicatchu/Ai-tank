@@ -72,9 +72,9 @@ export class AiBrain {
     let best: Solution | null = null;
     const env = { gravity: m.env.gravity, wind: m.env.wind * this.lv.wind };
     const circles = foes.map((f) => tankCircle(f.x, f.y, TANK_HIT_RADIUS));
-    const boom = [...w.impact, ...(w.behavior.type === 'cluster' ? w.behavior.childImpact : [])].find((i) => i.type === 'explode');
+    const boom = w.impact.find((i) => i.type === 'explode');
     const radius = boom?.type === 'explode' ? boom.radius : 110;
-    const shots = (w.count ?? 1) * (w.behavior.type === 'cluster' ? 3 : 1);
+    const shots = (w.count ?? 1) * (w.impact.some((i) => i.type === 'scatter') ? 2.5 : 1);
     const reach = w.behavior.type === 'drill' ? w.behavior.depth : 0;
     const allies = m.tanks.filter((t) => t.alive && t !== me && t.team === me.team);
 
@@ -118,14 +118,13 @@ export class AiBrain {
       const has = (k: keyof TankState['items']) => (me.items[k] ?? 0) > 0;
       if (has('REPAIR') && me.hp < me.maxHp - 300) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'REPAIR' } as never });
       else if (has('SHIELD') && me.hp < me.maxHp * 0.6 && !me.shield) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'SHIELD' } as never });
-      else if (has('WIND_STOP') && Math.abs(m.env.wind) > 3 && lv.wind < 1) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'WIND_STOP' } as never });
       else if (has('DOUBLE') && lv.weapons > 2 && rng.chance(0.35)) steps.push({ delay: 700, intent: { type: 'ITEM', itemId: 'DOUBLE' } as never });
     }
     // --- skill
     const nearFoe = Math.min(...foes.map((f) => Math.hypot(f.x - me.x, f.y - me.y)));
     if (me.hasSkill && me.skillCd === 0 && !me.statuses.some((s) => s.kind === 'emp') && rng.chance(lv.items)) {
       const s = TANKS[me.type].skill.id;
-      const want = s === 'SHIELD_WALL' ? me.hp < me.maxHp * 0.85 : s === 'CLOAK' ? m.round > 1 : s === 'PULSE' ? nearFoe < 250 : s === 'FLAME_LINE' ? foes.some((f) => (f.x - me.x) * me.dir > 40 && Math.abs(f.x - me.x) < 230) : false;
+      const want = s === 'SHIELD_WALL' ? me.hp < me.maxHp * 0.85 : s === 'CLOAK' || s === 'BALLISTIC_EYE' ? m.round > 1 : s === 'OVERDRIVE' ? me.hp < me.maxHp * 0.85 : s === 'PULSE' ? nearFoe < 250 : s === 'FLAME_LINE' ? foes.some((f) => (f.x - me.x) * me.dir > 40 && Math.abs(f.x - me.x) < 230) : false;
       if (want) steps.push({ delay: 800, intent: { type: 'SKILL' } as never });
     }
 

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type PointerEvent as PE, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { FLY_COOLDOWN, HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, WEAPONS, type ItemId } from '@tl/shared';
+import { ITEM_PATHS } from '@tl/assets';
+import { gunMul, shellMul, FLY_COOLDOWN, HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
 import { battle, CHARGE_SECONDS } from '../game/BattleScene';
 import { teamColor } from '../game/hudInk';
 import { click } from '../game/sound';
@@ -23,8 +24,8 @@ const Pic = ({ name, children }: { name: string; children: ReactNode }) => { con
 
 /** What fits under an icon on a phone; the full name stays the accessible one. */
 const SHORT: Record<string, { vi: string; en: string }> = {
-  REPAIR: { vi: 'Sửa xe', en: 'Repair' }, SHIELD: { vi: 'Lá chắn', en: 'Shield' }, TELEPORT: { vi: 'Dịch xe', en: 'Teleport' }, DOUBLE: { vi: 'Nhân đôi', en: 'Double' }, WIND_STOP: { vi: 'Lặng gió', en: 'No wind' }, VISION: { vi: 'Dự đoán', en: 'Vision' }, FUEL: { vi: 'Xăng', en: 'Fuel' }, AMMO: { vi: 'Đạn', en: 'Ammo' },
-  BALLISTIC_EYE: { vi: 'Mắt đạn', en: 'Eye' }, SHIELD_WALL: { vi: 'Khiên', en: 'Wall' }, OVERDRIVE: { vi: 'Tăng tốc', en: 'Boost' }, CLOAK: { vi: 'Tàng hình', en: 'Cloak' }, PULSE: { vi: 'Xung', en: 'Pulse' }, FLAME_LINE: { vi: 'Lửa', en: 'Flame' },
+  REPAIR: { vi: 'Sửa xe', en: 'Repair' }, SHIELD: { vi: 'Lá chắn', en: 'Shield' }, TELEPORT: { vi: 'Dịch xe', en: 'Teleport' }, DOUBLE: { vi: 'Bắn đúp', en: 'Double' }, AMMO: { vi: 'Thêm đạn', en: 'Ammo' },
+  BALLISTIC_EYE: { vi: 'Ngắm', en: 'Aim' }, SHIELD_WALL: { vi: 'Khiên', en: 'Wall' }, OVERDRIVE: { vi: 'Tăng tốc', en: 'Boost' }, CLOAK: { vi: 'Tàng hình', en: 'Cloak' }, PULSE: { vi: 'Xung', en: 'Pulse' }, FLAME_LINE: { vi: 'Lửa', en: 'Flame' },
 };
 
 const cap = (e: PE) => { try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* synthetic events */ } };
@@ -46,7 +47,7 @@ const useThumbs = () => useSyncExternalStore(watchSize, thumbs);
 
 function Status({ t }: { t: HudTank }) {
   const { t: tr } = useT();
-  return <span className="side-status">{t.shield > 0 && <span className="num side-shield" title={tr('shield')}><ItemIcon id="SHIELD" />{t.shield}</span>}{t.statuses.map((s) => s.kind === 'frozen' ? <Icon key="f" n="frozen" className="text-[#8be4fb]" /> : s.kind === 'emp' ? <Icon key="e" n="emp" className="text-[#7dd3fc]" /> : s.kind === 'cloak' ? <SkillIcon key="c" id="CLOAK" className="text-[#c4b5fd]" /> : s.kind === 'double' ? <ItemIcon key="d" id="DOUBLE" className="text-[#f87171]" /> : s.kind === 'vision' ? <ItemIcon key="v" id="VISION" className="text-volt" /> : <SkillIcon key="b" id="OVERDRIVE" className="text-amber" />)}</span>;
+  return <span className="side-status">{t.shield > 0 && <span className="num side-shield" title={tr('shield')}><ItemIcon id="SHIELD" />{t.shield}</span>}{t.statuses.map((s) => s.kind === 'frozen' ? <Icon key="f" n="frozen" className="text-[#8be4fb]" /> : s.kind === 'emp' ? <Icon key="e" n="emp" className="text-[#7dd3fc]" /> : s.kind === 'cloak' ? <SkillIcon key="c" id="CLOAK" className="text-[#c4b5fd]" /> : s.kind === 'double' ? <ItemIcon key="d" id="DOUBLE" className="text-[#f87171]" /> : s.kind === 'vision' ? <SkillIcon key="v" id="BALLISTIC_EYE" className="text-volt" /> : <SkillIcon key="b" id="OVERDRIVE" className="text-amber" />)}</span>;
 }
 /** light, body and shade of the health bar */
 const hpInk = (q: number): Vars => (q > 0.5 ? { '--k0': '#c9ff9a', '--k': '#4fd13f', '--k1': '#157a2c' } : q > 0.25 ? { '--k0': '#fff0a8', '--k': '#ffab1f', '--k1': '#a5520a' } : { '--k0': '#ffb7a8', '--k': '#f7303c', '--k1': '#8a0a1c' });
@@ -60,7 +61,7 @@ const Side = memo(function Side({ t, right, turn }: { t: HudTank; right?: boolea
   return <div className={`side ${right ? 'side-r' : ''} ${t.alive ? '' : 'opacity-50 grayscale'}`} style={css({ '--t': teamColor(t.team) })}>
     <Face t={t} right={right} turn={turn} />
     <div className="side-main">
-      <div className="side-name"><b className="truncate">{t.name}</b><Status t={t} />{!t.connected && <span className="side-lost">{tr('left')}</span>}</div>
+      <div className="side-name"><b className="truncate">{t.name}</b>{t.level !== undefined && <em className="side-lv num">{t.level}</em>}<Status t={t} />{!t.connected && <span className="side-lost">{tr('left')}</span>}</div>
       <div className={`life ${q > 0 && q <= 0.25 ? 'life-low' : ''}`} role="meter" aria-label={`${tr('hp')} ${t.name}`} aria-valuenow={t.hp} aria-valuemin={0} aria-valuemax={t.maxHp} style={css({ ...hpInk(q), '--n': `${(HP_NOTCH / t.maxHp) * 100}%` })}>
         <div className="life-tube"><i className="lost" style={{ width: `${q * 100}%` }} /><i className="now" style={{ width: `${q * 100}%` }} />{t.shield > 0 && <i className="guard" style={{ width: `${Math.min(1, t.shield / t.maxHp) * 100}%` }} />}<u /></div>
         <span className="num">{t.hp}<small>/{t.maxHp}</small></span>
@@ -97,10 +98,12 @@ function TopCenter() {
   </div>;
 }
 
-/** The long ruler every artillery player knows: hold to fill it, let go to fire. The flag marks the last shot. */
-function PowerBar({ mode }: { mode?: ReactNode }) {
+/** A step of the force; it goes on while the key is held. */
+const Step = ({ d, off, name }: { d: 1 | -1; off: boolean; name: string }) => <Hold label={`${name} ${d > 0 ? '+' : '-'}`} className="cap force-step" disabled={off} down={() => battle()?.holdPower(d)} up={() => battle()?.holdPower(0)}>{d > 0 ? '+' : '\u2212'}</Hold>;
+/** The long ruler every artillery player knows: set the force on it, it stays there until it is changed. The flag marks the last shot. */
+function PowerBar({ named }: { named?: boolean }) {
   const { power, last, myTurn, charging } = usePick((s) => ({ power: s.power, last: s.last, myTurn: s.myTurn, charging: s.charging })), { t } = useT(), ref = useRef<HTMLDivElement>(null), pid = useRef<number | null>(null);
-  const set = (e: PE) => { const r = ref.current!.getBoundingClientRect(); battle()?.setPower(((e.clientX - r.left) / r.width) * 100); };
+  const set = (e: PE) => { const r = ref.current!.getBoundingClientRect(); battle()?.setPower(Math.round(((e.clientX - r.left) / r.width) * 200) / 2); }, at = { transform: `translateX(${power}%)` };
   const cover = useRef<HTMLElement>(null), now = useRef<HTMLSpanElement>(null), num = useRef<HTMLSpanElement>(null);
   // While charging React stays out of it: cover and needle are transforms that the browser's compositor moves by itself, so they glide even when the battlefield drops a frame.
   // They start from the same instant as the power that will be fired.
@@ -110,18 +113,16 @@ function PowerBar({ mode }: { mode?: ReactNode }) {
     let id = 0; const tick = () => { num.current!.textContent = scene.power.toFixed(0); id = requestAnimationFrame(tick); }; tick();
     return () => { cancelAnimationFrame(id); runs.forEach((a) => a.cancel()); };
   }, [charging]);
-  const at = { transform: `translateX(${power}%)` };
   return <div className={`force ${charging ? 'charging' : ''}`}>
-    {mode ?? <span className="force-name">{t('power')}</span>}
-    <div ref={ref} data-hit role="slider" aria-label={t('power')} aria-valuenow={power} aria-valuemin={0} aria-valuemax={100} tabIndex={0} className="force-hit"
-      onKeyDown={(e) => { if (e.code === 'PageUp') battle()?.setPower(power + 1); if (e.code === 'PageDown') battle()?.setPower(power - 1); }}
-      onPointerDown={(e) => { if (!myTurn || charging) return; pid.current = e.pointerId; cap(e); usePrefs.getState().set({ fireMode: 'drag' }); set(e); }} onPointerMove={(e) => pid.current === e.pointerId && set(e)} onPointerUp={() => (pid.current = null)} onPointerCancel={() => (pid.current = null)}>
+    {named && <span className="force-name">{t('power')}</span>}<Step d={-1} off={!myTurn} name={t('power')} />
+    <div ref={ref} data-hit role="slider" aria-label={t('power')} aria-valuenow={power} aria-valuemin={0} aria-valuemax={100} tabIndex={0} className="force-hit" onWheel={(e) => battle()?.setPower(power - Math.sign(e.deltaY))}
+      onPointerDown={(e) => { if (!myTurn || charging) return; pid.current = e.pointerId; cap(e); set(e); }} onPointerMove={(e) => pid.current === e.pointerId && set(e)} onPointerUp={() => (pid.current = null)} onPointerCancel={() => (pid.current = null)}>
       <div className="force-scale">{[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((v) => <span key={v} className="num" style={{ left: `${v}%` }}>{v}</span>)}</div>
       <div className="force-track"><i /><s ref={cover} style={at} /><u /></div>
       {last && <span className="force-last" title={t('lastShot')} style={{ left: `${last.power}%` }}><svg viewBox="0 0 18 14" aria-hidden><path d="M2 1h14q1.6 0 .700 1.4L10 12.3q-1 1.3-2 0L1.3 2.4Q.400 1 2 1Z" /></svg></span>}
       <span ref={now} className="force-now" style={at}><i /></span>
     </div>
-    <span ref={num} className="force-num num" key={charging ? 'run' : 'set'}>{charging ? '0' : power.toFixed(1)}</span>
+    <Step d={1} off={!myTurn} name={t('power')} /><span ref={num} className="force-num num" key={charging ? 'run' : 'set'}>{power.toFixed(power % 1 ? 1 : 0)}</span>
   </div>;
 }
 /** Only the shells this tank carries, with the rounds that are left. */
@@ -144,10 +145,22 @@ function Support({ self }: { self: HudTank }) {
     {own.map((i, n) => <Sup key={i} color={ITEMS[i].color} name={l(ITEMS[i].name)} short={brief(i)} tip={`${l(ITEMS[i].name)}: ${l(ITEMS[i].desc)}`} k={`${n + first}`} on={i === 'TELEPORT' ? teleporting : undefined} spent={!items[i]} off={!myTurn || !items[i] || (itemUsed && !free)} count={items[i]! < 90 ? items[i] : 0} use={() => scene?.item(i)}><Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic></Sup>)}
   </div>;
 }
-/** The one thing to press: a domed cap in a steel bezel. How much the shot is charged stands on the ruler alone, clear of the thumb. */
+/** What a direct hit of this shell does with everything bought; only battles without a server count upgrades. */
+const useDamage = (id: WeaponId, self: HudTank) => { const ups = usePrefs((s) => s.ups[self.type]), lv = usePrefs((s) => s.shells[id] ?? 0), mine = useHud((s) => s.kind === 'local' && s.mine[0] === self.id && self.level !== undefined); return Math.round(WEAPONS[id].damage * (mine ? gunMul(ups?.gun ?? 0) * shellMul(lv) : 1)); };
+/** Between the two big buttons: angle, force and the shell in the barrel. */
+function Plate({ self }: { self: HudTank }) {
+  const { angle, power, weapon, charging } = usePick((s) => ({ angle: s.angle, power: s.power, weapon: s.weapon, charging: s.charging })), { t, l } = useT(), num = useRef<HTMLElement>(null), dmg = useDamage(weapon, self);
+  useEffect(() => { if (!charging) return; let id = 0; const tick = () => { const p = battle()?.power; if (num.current && p !== undefined) num.current.textContent = p.toFixed(0); id = requestAnimationFrame(tick); }; tick(); return () => cancelAnimationFrame(id); }, [charging]);
+  return <div className="mid" aria-hidden><p><span>{t('angle')}<b className="num">{angle.toFixed(1)}°</b></span><span>{t('power')}<b ref={num} key={charging ? 'run' : 'set'} className="num">{power.toFixed(power % 1 ? 1 : 0)}</b></span></p><small className="num">{l(WEAPONS[weapon].name)} <strong>{dmg}</strong></small></div>;
+}
+/** The one thing to press: a domed cap in a steel bezel. A tap fires with the force on the ruler; held, the force runs until it is let go. A finger that slides off fires nothing. */
 function Fire() {
-  const { myTurn, charging, flying } = usePick((s) => ({ myTurn: s.myTurn, charging: s.charging, flying: s.flying })), hold = usePrefs((s) => s.fireMode) === 'hold', { t } = useT(), scene = battle();
-  return <Hold label={t('fire')} className={`fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''}`} disabled={!myTurn && !charging} down={() => (hold ? scene?.charge() : undefined)} up={(at) => (hold ? scene?.release(at) : scene?.fire())}><svg className="fire-ring" viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="45.5" className="r0" /><circle cx="50" cy="50" r="40.5" className="r1" /><circle cx="50" cy="50" r="40.5" className="r3" pathLength={120} strokeDasharray="1.1 3.9" /></svg><i className="fire-cap" /><span>{t(flying ? 'fly' : 'fire')}</span><Key k={t('space')} /></Hold>;
+  const { myTurn, flying, charging } = usePick((s) => ({ myTurn: s.myTurn, flying: s.flying, charging: s.charging })), { t } = useT(), pid = useRef<number | null>(null), [on, set] = useState(false), let_ = () => { pid.current = null; set(false); };
+  const arc = useRef<SVGCircleElement>(null), power = useHud((s) => s.power);
+  useEffect(() => { const s = battle(); if (!charging || !s) return; const a = arc.current!.animate([{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], { duration: CHARGE_SECONDS * 1000, iterations: Infinity, direction: 'alternate' }); a.startTime = s.chargeAt; return () => a.cancel(); }, [charging]);
+  return <button type="button" aria-label={t('fire')} title={t('fire')} disabled={!myTurn} data-down={on} className={`fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''}`} onContextMenu={(e) => e.preventDefault()} onClick={(e) => { if (!e.detail && !pid.current) { battle()?.press(); battle()?.release(); } }}
+    onPointerDown={(e) => { if (!myTurn || e.button || pid.current !== null) return; pid.current = e.pointerId; cap(e); set(true); battle()?.press(); }} onPointerCancel={() => { let_(); battle()?.stopCharge(); }}
+    onPointerUp={(e) => { if (pid.current !== e.pointerId) return; let_(); const r = e.currentTarget.getBoundingClientRect(), m = 40; if (e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m) battle()?.release(e.timeStamp); else battle()?.stopCharge(); }}><svg className="fire-ring" viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="45.5" className="r0" /><circle cx="50" cy="50" r="40.5" className="r1" /><circle cx="50" cy="50" r="40.5" className="r3" pathLength={120} strokeDasharray="1.1 3.9" /><circle ref={arc} cx="50" cy="50" r="45.5" className="r4" pathLength={100} strokeDasharray="100 100" style={{ strokeDashoffset: 100 - power }} /></svg><i className="fire-cap" /><span>{t(flying ? 'fly' : 'fire')}</span><Key k={t('space')} /></button>;
 }
 
 const REACH = 40;
@@ -170,7 +183,7 @@ function Stick() {
     <svg viewBox="0 0 132 132" aria-hidden><defs><radialGradient id="well"><stop offset=".3" stopColor="#0a121d" stopOpacity=".45" /><stop offset=".92" stopColor="#0a121d" stopOpacity=".82" /></radialGradient></defs><circle cx="66" cy="66" r="64.5" className="s0" /><circle cx="66" cy="66" r="60" className="s1" /><circle cx="66" cy="66" r="60" className={`s2 ${fuel > 30 ? '' : 'low'}`} pathLength={100} strokeDasharray={`${Math.min(100, fuel)} 100`} /><circle cx="66" cy="66" r="60" className="s5" pathLength={100} strokeDasharray=".6 9.4" /><circle cx="66" cy="66" r="63.2" className="s4" />
       {[0, 90, 180, 270].map((d) => <path key={d} d="M66 14.5q1.3 0 2.200 1.1l6.600 8.200q1.200 1.700-.9 1.900-7.900-2.200-15.800 0-2.100-.2-.9-1.900l6.600-8.200q.9-1.100 2.2-1.1Z" transform={`rotate(${d} 66 66)`} className={`s3 ${(d === 0 && y < 0) || (d === 90 && x > 0) || (d === 180 && y > 0) || (d === 270 && x < 0) ? 'on' : ''}`} />)}</svg>
     <i style={{ transform: `translate(${x}px, ${y}px)` }} />
-    <span className={`tank-fuel num ${fuel > 30 ? '' : 'low'}`} aria-hidden><ItemIcon id="FUEL" />{Math.round(fuel)}</span>
+    <span className={`tank-fuel num ${fuel > 30 ? '' : 'low'}`} aria-hidden><Icon d={ITEM_PATHS.FUEL} />{Math.round(fuel)}</span>
   </div>;
 }
 /** The first turn on a phone: the stick has no labels, so say once what it does. Gone when both ways were tried, at a tap, or with the shot. */
@@ -180,49 +193,46 @@ function Teach() {
   useEffect(() => { if (!ok.drive || !ok.gun) return; const i = setTimeout(done, 1100); return () => clearTimeout(i); }, [ok]);
   if (seen || !myTurn) return null;
   const tick = 'M9.5 18.5 3 12l2.300-2.300 4.200 4.200L18.700 4.700 21 7Z';
-  return <button type="button" className="teach" onClick={done}><span className={ok.drive ? 'ok' : ''}><Icon d={ok.drive ? tick : 'M8 5 1 12l7 7v-5h8v5l7-7-7-7v5H8Z'} />{t('stickDrive')}</span><span className={ok.gun ? 'ok' : ''}><Icon d={ok.gun ? tick : 'M12 1 5 8h5v8H5l7 7 7-7h-5V8h5Z'} />{t('stickGun')}</span><small>{t('stickFine')}</small></button>;
+  return <button type="button" className="teach" onClick={done}><span className={ok.drive ? 'ok' : ''}><Icon d={ok.drive ? tick : 'M8 5 1 12l7 7v-5h8v5l7-7-7-7v5H8Z'} />{t('stickDrive')}</span><span className={ok.gun ? 'ok' : ''}><Icon d={ok.gun ? tick : 'M12 1 5 8h5v8H5l7 7 7-7h-5V8h5Z'} />{t('stickGun')}</span><small>{t('stickFire')}</small></button>;
 }
 /** The shell in the barrel. A press opens the six, a second one picks. */
 function Loaded({ self }: { self: HudTank }) {
   const { weapon, ammo, myTurn } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, myTurn: s.myTurn })), { l, t } = useT(), [open, set] = useState(false), w = WEAPONS[weapon], n = ammo[weapon] ?? w.ammo;
   useEffect(() => { if (!myTurn) set(false); }, [myTurn]);
-  return <><button type="button" {...press} className={`loaded ${open ? 'on' : ''}`} disabled={!myTurn} aria-expanded={open} aria-label={`${t('shells')}: ${l(w.name)}`} style={css({ '--b': w.colors[1] })} onClick={() => { click(); set(!open); }}><Pic name={`icon-w-${weapon}`}><ShellPic id={weapon} w={44} className="ico" /></Pic><i className="n num">{n < 0 ? '\u221e' : n}</i><u /></button>
+  return <><button type="button" {...press} className={`loaded ${open ? 'on' : ''}`} disabled={!myTurn} aria-expanded={open} aria-label={`${t('shells')}: ${l(w.name)}`} style={css({ '--b': w.colors[1] })} onClick={() => { click(); set(!open); }}><Pic name={`icon-w-${weapon}`}><ShellPic id={weapon} w={44} className="ico" /></Pic><b>{t('dkShell')}</b><i className="n num">{n < 0 ? '\u221e' : n}</i><u /></button>
     {open && <><div className="picker-out" data-hit onPointerDown={() => set(false)} /><div className="picker" data-hit><Shells self={self} named picked={() => set(false)} /></div></>}</>;
 }
 function Thumbs({ self, dock }: { self: HudTank; dock: string }) {
   const { t } = useT(), p = usePrefs();
   return <div className={`thumbs hud-bc ${dock}`}>
     <Stick /><Teach />
-    <Support self={self} /><Loaded self={self} /><Fire />
-    <PowerBar mode={<button type="button" className="fire-mode" aria-label={t(p.fireMode)} onClick={() => { click(); p.set({ fireMode: p.fireMode === 'hold' ? 'drag' : 'hold' }); }}>{(['hold', 'drag'] as const).map((m) => <span key={m} data-on={p.fireMode === m}>{t(m === 'hold' ? 'holdShort' : 'dragShort')}</span>)}</button>} />
+    <Support self={self} /><Loaded self={self} /><Fire /><Plate self={self} />
+    <PowerBar />
   </div>;
 }
 
 /** Mouse and keyboard: one console, read from left to right in the order of a turn: drive, aim, choose the shell and the force, skills, fire. */
 function Deck({ self, dock }: { self: HudTank; dock: string }) {
-  const h = usePick((s) => ({ myTurn: s.myTurn, angle: s.angle, last: s.last, weapon: s.weapon, fuel: Math.max(0, s.fuel) })), { t, l } = useT(), scene = battle(), gun = WEAPONS[h.weapon];
-  // a force set on the ruler counts for that one shot; the next turn starts with hold and let go again
-  const set = usePrefs((s) => s.fireMode) === 'drag'; useEffect(() => { if (!h.myTurn) usePrefs.getState().set({ fireMode: 'hold' }); }, [h.myTurn]);
-  const tilt = (d: 1 | -1) => { scene?.byKey(); scene?.holdAngle(d); };
+  const h = usePick((s) => ({ myTurn: s.myTurn, angle: s.angle, last: s.last, weapon: s.weapon, fuel: Math.max(0, s.fuel) })), { t, l } = useT(), scene = battle(), gun = WEAPONS[h.weapon], dmg = useDamage(h.weapon, self);
+  const tilt = (d: 1 | -1) => scene?.holdAngle(d);
   return <><div className={`hud-bc deck ${dock}`} data-hit>
     <section className="dk-drive"><h4>{t('dkDrive')}</h4><div className="keys"><Hold label="\u2190" className="cap big" disabled={!h.myTurn} down={() => scene?.setMove(-1)} up={() => scene?.setMove(0)}><Icon n="left" /><kbd>A</kbd></Hold><Hold label="\u2192" className="cap big" disabled={!h.myTurn} down={() => scene?.setMove(1)} up={() => scene?.setMove(0)}><kbd>D</kbd><Icon n="right" /></Hold></div>
-      <div className={`fuel ${h.fuel > 30 ? '' : 'low'}`} title={t('fuel')}><ItemIcon id="FUEL" /><div><i style={{ width: `${Math.min(100, h.fuel)}%` }} /></div><span className="num">{Math.round(h.fuel)}</span></div></section>
+      <div className={`fuel ${h.fuel > 30 ? '' : 'low'}`} title={t('fuel')}><Icon d={ITEM_PATHS.FUEL} /><div><i style={{ width: `${Math.min(100, h.fuel)}%` }} /></div><span className="num">{Math.round(h.fuel)}</span></div></section>
     <section className="dk-aim"><h4>{t('dkAim')}</h4><div><b className="num stencil">{h.angle.toFixed(1)}°</b><div><Hold label={`${t('angle')} +`} disabled={!h.myTurn} down={() => tilt(1)} up={() => scene?.holdAngle(0)}><Icon n="up" /><kbd>W</kbd></Hold><Hold label={`${t('angle')} -`} disabled={!h.myTurn} down={() => tilt(-1)} up={() => scene?.holdAngle(0)}><Icon n="down" /><kbd>S</kbd></Hold></div></div>
       <p className="num">{h.last ? `${t('lastShot')}: ${h.last.angle.toFixed(1)}°, ${t('power').toLowerCase()} ${h.last.power.toFixed(0)}` : ''}</p></section>
-    <section className="dk-gun"><h4>{t('dkShell')}: <strong>{l(gun.name)}</strong><span className="num">{t('damage')} {gun.damage}{gun.count ? ` x${gun.count}` : ''}</span></h4><Shells self={self} /><PowerBar /></section>
+    <section className="dk-gun"><h4>{t('dkShell')}: <strong>{l(gun.name)}</strong><span className="num">{t('damage')} {dmg}{gun.count ? ` x${gun.count}` : ''}</span></h4><Shells self={self} /><PowerBar named /></section>
     <section className="dk-perks"><h4>{t('dkPerks')}</h4><Support self={self} /></section>
-    <section className="dk-fire"><Fire /><p>{t(set ? 'dkFireNow' : 'dkFire')}</p></section>
+    <section className="dk-fire"><Fire /><p>{t('dkFire')}</p></section>
   </div><Guide /></>;
 }
-const Mouse = ({ part }: { part: 'move' | 'left' }) => <svg viewBox="0 0 48 40" aria-hidden className="g-mouse"><rect x="14" y="4" width="20" height="32" rx="10" />{part === 'left' ? <path className="lit" d="M23 5.200V17H15v-3a9 9 0 0 1 8-8.800Z" /> : <path className="lit" d="M9 14 3 20l6 6v-4h3v-4H9ZM39 14l6 6-6 6v-4h-3v-4h3Z" />}<path className="ln" d="M24 4v13M14.500 17h19" /></svg>;
+const Mouse = () => <svg viewBox="0 0 48 40" aria-hidden className="g-mouse"><rect x="14" y="4" width="20" height="32" rx="10" /><path className="lit" d="M23 5.200V17H15v-3a9 9 0 0 1 8-8.800Z" /><path className="ln" d="M24 4v13M14.500 17h19" /></svg>;
 /** What mouse and keys do. The four steps stay above the console until two shots were fired; H or the question mark shows everything at any time. */
 function Guide() {
-  const { guide, myTurn, turnId, charging } = usePick((s) => ({ guide: s.guide, myTurn: s.myTurn, turnId: s.turnId, charging: s.charging })), shots = usePrefs((s) => s.deskShots), { t } = useT(), was = useRef(false), close = () => { battle()?.guide(false); usePrefs.getState().set({ deskShots: 2 }); };
-  useEffect(() => { if (was.current && !charging && !useHud.getState().myTurn && usePrefs.getState().deskShots < 2) usePrefs.getState().set({ deskShots: usePrefs.getState().deskShots + 1 }); was.current = charging; }, [charging, turnId]);
+  const { guide, myTurn } = usePick((s) => ({ guide: s.guide, myTurn: s.myTurn })), shots = usePrefs((s) => s.deskShots), { t } = useT(), close = () => { battle()?.guide(false); usePrefs.getState().set({ deskShots: 2 }); };
   if (!guide && (shots >= 2 || !myTurn)) return null;
   const more = [['gKeys', 'gKeysS'], ['gShell', 'gShellS'], ['gView', 'gViewS'], ['gBack', 'gBackS']] as const;
   return <div className={`guide ${guide ? 'full' : ''}`} data-hit={guide || undefined}>
-    <ol><li><span><kbd>A</kbd><kbd>D</kbd></span><b>{t('g1')}</b><small>{t('g1s')}</small></li><li><span><Mouse part="move" /></span><b>{t('g2')}</b><small>{t('g2s')}</small></li><li><span><Mouse part="left" /></span><b>{t('g3')}</b><small>{t('g3s')}</small></li><li><span><kbd>F</kbd><kbd>1</kbd><kbd>2</kbd></span><b>{t('g4')}</b><small>{t('g4s')}</small></li></ol>
+    <ol><li><span><kbd>A</kbd><kbd>D</kbd></span><b>{t('g1')}</b><small>{t('g1s')}</small></li><li><span><Mouse /></span><b>{t('g2')}</b><small>{t('g2s')}</small></li><li><span className="g-force"><kbd>−</kbd><i /><kbd>+</kbd></span><b>{t('g5')}</b><small>{t('g5s')}</small></li><li><span><kbd>{t('space')}</kbd></span><b>{t('g3')}</b><small>{t('g3s')}</small></li><li><span><kbd>F</kbd><kbd>1</kbd><kbd>2</kbd></span><b>{t('g4')}</b><small>{t('g4s')}</small></li></ol>
     {guide && <dl>{more.map(([a, b]) => <div key={a}><dt>{t(a)}</dt><dd>{t(b)}</dd></div>)}</dl>}
     <footer>{!guide && <Cap label={t('gMore')} className="wide" onClick={() => battle()?.guide(true)}>{t('gMore')}</Cap>}<Cap label={t('gOk')} className="wide lit" onClick={close}>{t('gOk')}</Cap></footer>
   </div>;
@@ -245,7 +255,7 @@ export function Hud() {
   const mates = h.tanks.filter((k) => k.id !== left.id && k.team === left.team), foes = h.tanks.filter((k) => k.team !== left.team).sort((a, b) => +b.alive - +a.alive);
   // opposite you stands the rival whose turn it is, otherwise the first one still in the fight
   const rival = foes.find((k) => k.id === h.current && k.alive) ?? foes[0], rest = h.tanks.filter((k) => k.team !== left.team && k !== rival);
-  const watch = !h.mine.length, dock = h.myTurn || h.charging ? 'dock' : 'dock away';
+  const watch = !h.mine.length, dock = h.myTurn ? 'dock' : 'dock away';
   // upright, both leave the thumb rows: one stands beside the mini map, the other shares the line of the fuel gauge
   const home = h.free && <Cap label={t('recenter')} className="lit back" onClick={() => scene?.recenter()}><Icon n="target" /><Key k="C" /></Cap>;
   return <div className={`hud ${touch ? 'touch' : ''} ${watch ? '' : dock.endsWith('away') ? 'idle' : ''}`}>

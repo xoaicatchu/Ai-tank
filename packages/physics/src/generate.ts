@@ -9,10 +9,18 @@ export const HAZARD_DEPTH = 80;
 export const BAY = 64, FLOOR = 48;
 
 /** Most room each hero feature takes, px */
-const HERO: Record<MapHero, number> = { gorge: 500, arch: 540, ridge: 680, volcano: 860, highway: 520, basin: 700 };
+const HERO: Record<MapHero, number> = { gorge: 500, arch: 540, ridge: 680, volcano: 860, highway: 520, basin: 700, temple: 640, pier: 640, drumbridge: 520, skyline: 620 };
 
 /** Features of one row give about the same cover, so one side may get another member than the other. */
-const COVER: MapFeature[][] = [['knoll', 'ledge', 'terrace', 'cave', 'mesa', 'crag', 'shelf', 'wall'], ['building', 'collapsed'], ['arch', 'pillars', 'ruins'], ['bowl', 'crater', 'rille', 'channel']];
+const COVER: MapFeature[][] = [['knoll', 'ledge', 'terrace', 'cave', 'mesa', 'crag', 'shelf', 'wall'], ['building', 'collapsed', 'rooftops'], ['pagoda'], ['arch', 'pillars', 'ruins'], ['bowl', 'crater', 'rille', 'channel']];
+
+/** Half the width of a pagoda at each height from its tip: a spire, then for every storey a roof that spreads downwards and a wall. */
+export function pagodaHalf(v: number) {
+  if (v < 14) return 2.5;
+  if (v < 26) return 5 + (v - 14) * 0.5;
+  const s = Math.min(2, Math.floor((v - 26) / FLOOR)), q = v - 26 - s * FLOOR, wall = 25 + s * 8, u = q / 15;
+  return q >= 20 ? wall : u >= 1 ? wall + 12 : wall - 13 + 25 * u * Math.sqrt(u);
+}
 
 /** Level ground kept free around a spawn, and where it has blended back into the land. */
 const FLAT = 58, PAD = 104;
@@ -28,7 +36,7 @@ interface Slot { c: number; w: number; s: 1 | -1; h: number; seed: number }
 export function generateMap(mapId: MapId, seed: number, width: number, players: number, height = WORLD_HEIGHT): GeneratedMap {
   const def = MAPS[mapId], s = def.shape, rng = new Rng(seed), hazardY = height - HAZARD_DEPTH;
   const top = new Float64Array(width); // surface y per column
-  const n1 = rng.int(1, 1e9), icy = mapId === 'FROZEN_MOUNTAIN', city = mapId === 'DESTROYED_CITY';
+  const n1 = rng.int(1, 1e9), icy = mapId === 'FROZEN_MOUNTAIN', neon = mapId === 'NEON_CITY', soft = mapId === 'SAKURA_HILL' || mapId === 'CORAL_BAY' || mapId === 'JUNGLE_TEMPLE', city = mapId === 'DESTROYED_CITY' || neon;
   const t = new Terrain(width, height), m = t.mask, late: (() => void)[] = [];
   const cols = (a: number, b: number, f: (x: number) => void) => { for (let x = Math.max(0, Math.ceil(a)); x < Math.min(width, b); x++) f(x); };
   const at = (x: number) => top[clamp(Math.round(x), 0, width - 1)];
@@ -132,14 +140,23 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
     block('house', x, g - floors * FLOOR, bays * BAY, floors * FLOOR + 14, sd);
     const y0 = g - floors * FLOOR, W = bays * BAY, H = floors * FLOOR;
     // the upper floors have come down on one side: a ragged stair instead of a flat roof
+    if (neon) return; // a living city: whole roofs
     if (fallen) fill(x, x + W, y0 - 20, g - FLOOR * 0.8, AIR, (px, py) => { const u = fallen > 0 ? (px - x) / W : 1 - (px - x) / W, q = Math.floor(u * bays * 2 + 0.35) / (bays * 2); return py < y0 + H * 0.86 * q * q + (noise2(px / 8, 3, sd) - 0.4) * 22 * (u > 0.12 ? 1 : 0); });
     else hole(x + W * rng.range(0.1, 0.9), y0 + 2, rng.range(12, 20));
+  };
+
+  /** A small tower with flared roofs, one storey of 48 px on the other. Its front is one picture, drawn to this outline. */
+  const pagoda = (c: number, storeys: number) => {
+    const W = 128, x = Math.floor(c - W / 2), g = Math.min(at(x + 14), at(x + W - 14)) + 4, low = Math.max(at(x + 8), at(x + W - 8)), H = storeys * FLOOR + 26, y0 = Math.floor(g - H);
+    if (low > g) fill(x + 8, x + W - 8, g, low + 16, SOIL, () => true);
+    block('house', x, y0, W, H + 14, 0);
+    fill(x, x + W, y0, y0 + H + 14, AIR, (px, py) => py < at(px) && Math.abs(px + 0.5 - x - W / 2) > pagodaHalf(Math.min(py - y0, H - 1)));
   };
 
   // ================================================================ features in the slots
   const tall = (q: Slot) => Math.min(1, 0.35 + q.w / 170); // narrow slots get lower forms, not spikes
   const place: Record<MapFeature, (q: Slot) => void> = {
-    knoll: (q) => hill(q.c, q.w, (74 + 50 * q.h) * tall(q), q.s * 0.7),
+    knoll: (q) => hill(q.c, q.w, (74 + 50 * q.h) * tall(q), soft ? 0 : q.s * 0.7),
     bowl: (q) => { const d = Math.min(70 + 60 * q.h, q.w * 0.85); hill(q.c, q.w, -d); hill(q.c + q.s * q.w * 0.1, q.w * 0.22, 24); },
     terrace: (q) => { if (city) steps(q.c, q.w, 34 + 22 * q.h, 2, -q.s * 0.7); else steps(q.c, q.w, (74 + 46 * q.h) * tall(q), q.w > 90 ? 3 : 2, -q.s); },
     ledge: (q) => {
@@ -167,9 +184,15 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
       peak(q.c - q.s * q.w * 0.3, q.w * 0.68, (112 + 40 * q.h) * tall(q), 0);
       late.push(() => { const x = q.c - q.s * q.w * 0.22, y = at(x) + 34; shelf(x, y, Math.min(140, q.w * 0.95), 19, q.s, q.seed, ICE, 20); });
     },
-    channel: (q) => { hill(q.c, q.w, 34); const w = Math.min(48, q.w * 0.42); cut(q.c, w, 420, 20); late.push(() => { undercut(q.c + q.s * (w + 8), at(q.c + q.s * (w + 26)) + 62, q.s, 17); chew(q.c, w, at(q.c + q.s * (w + 30)) + 40, q.seed); }); },
+    channel: (q) => { hill(q.c, q.w, 34); const w = Math.min(48, q.w * 0.42); cut(q.c, w, 420, neon ? 8 : 20); if (!neon) late.push(() => { undercut(q.c + q.s * (w + 8), at(q.c + q.s * (w + 26)) + 62, q.s, 17); chew(q.c, w, at(q.c + q.s * (w + 30)) + 40, q.seed); }); },
     building: (q) => { const bays = q.w > 118 ? 3 : q.w > 75 ? 2 : 1; late.push(() => house(q.c - (bays * BAY) / 2, bays, q.h > 0.5 ? 3 : 2, q.seed, 0)); },
     collapsed: (q) => { const bays = q.w > 118 ? 3 : q.w > 75 ? 2 : 1; late.push(() => house(q.c - (bays * BAY) / 2, bays, 3, q.seed, q.s)); },
+    rooftops: (q) => {
+      // one bay beside the other, each with its own number of floors; the tallest one never stands next to the tank it faces
+      const n = q.w > 118 ? 4 : q.w > 90 ? 3 : q.w > 62 ? 2 : 1, plan = [[2], [1, 3], [1, 3, 2], [1, 2, 4, 2]][n - 1], tallest = q.h > 0.5 ? 0 : 1;
+      late.push(() => { for (let i = 0; i < n; i++) house(q.c - (n * BAY) / 2 + i * BAY, 1, Math.max(1, plan[q.s > 0 ? n - 1 - i : i] - (plan[i] > 2 ? tallest : 0)), q.seed + i * 3, 0); });
+    },
+    pagoda: (q) => { hill(q.c, q.w, 30, 0, 0.04); if (q.w < 72) return; cols(q.c - 84, q.c + 84, (x) => { top[x] = lerp(top[x], at(q.c), smooth(clamp((84 - Math.abs(x - q.c)) / 20, 0, 1))); }); late.push(() => pagoda(q.c, q.w > 120 && q.h > 0.35 ? 3 : 2)); },
     crater: (q) => crater(q.c, q.w * 0.6, Math.min(56 + 34 * q.h, q.w * 0.42), 22 * tall(q)),
     rille: (q) => { cut(q.c, Math.min(34, q.w * 0.3), 150 + 40 * q.h, 26); late.push(() => undercut(q.c - q.s * 30, at(q.c) - 46, -q.s, 18)); },
     wall: (q) => { steps(q.c, q.w * 0.6, 64 + 34 * q.h, 2, q.s); late.push(() => shelf(q.c + q.s * q.w * 0.1, at(q.c + q.s * q.w * 0.1) + 5, Math.min(90, q.w * 0.7), 18, -q.s, q.seed)); },
@@ -225,6 +248,65 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
         });
         break;
       }
+      case 'temple': {
+        // a stepped pyramid on level ground. A passage as high as a tank runs through its foot, moss and grass grow on every step
+        const w = Math.min(120 + 118 * k, L / 2 - 34), n = k > 0.7 ? 5 : k > 0.5 ? 4 : 3, tier = 31, base = (at(c - w - 40) + at(c + w + 40)) / 2 - 10;
+        cols(c - w - 70, c + w + 70, (x) => { top[x] = lerp(top[x], base, smooth(clamp((w + 70 - Math.abs(x - c)) / 66, 0, 1))); });
+        late.push(() => {
+          const y = Math.floor(base) + 3, half = (i: number) => Math.round(w * (1 - i * (n > 4 ? 0.165 : 0.2)));
+          for (let i = 0; i < n; i++) block('stone', c - half(i), y - (i + 1) * tier - (i ? 0 : 27), half(i) * 2, tier + (i ? 0 : 40), 0);
+          // the lowest step is higher than the others because the passage runs through it
+          for (let i = 1; i < n; i++) block('stone', c - half(i), y - 27 - (i + 1) * tier, half(i) * 2, tier + 2, 0);
+          const roof = y - 27 - n * tier, s = Math.round(half(n - 1) * 0.72), hall = 40;
+          for (const d of [-1, 0, 1]) block('stone', c + d * (s - 9) - 8, roof - hall, 16, hall + 2, 0);
+          block('stone', c - s - 8, roof - hall - 14, s * 2 + 16, 15, 0); block('stone', c - s + 10, roof - hall - 26, s * 2 - 20, 13, 0);
+          fill(c - w - 4, c + w + 4, y - 50, y - 1, AIR, (x, py) => py > y - 44 - 5 * noise2(x / 14, 2, sd)); cave(c - w + 5, y - 62, c + w - 5, y + 6);
+          // turf on the steps, torn open where the stone is bare
+          const green = (a: number, b: number, yy: number, salt: number) => fill(a, b, yy - 6, yy, SOIL, (x, py) => { const v = noise2(x / 26, salt, sd) * 7 + 2.2 * smooth(clamp(Math.min(x - a, b - x) / 9, 0, 1)); return v > 4 && yy - py < v; });
+          for (let i = 0; i < n; i++) for (const d of [-1, 1]) { const o = half(i), e = i < n - 1 ? half(i + 1) : s + 4; green(d < 0 ? c - o : c + e, d < 0 ? c - e : c + o, y - 27 - (i + 1) * tier, i * 2 + d); }
+          green(c - s + 10, c + s - 10, roof - hall - 26, 40);
+          hole(c + (rng.chance(0.5) ? 1 : -1) * half(1), y - 24 - 2 * tier, 11 + 5 * k); // one corner has crumbled
+        });
+        break;
+      }
+      case 'pier': {
+        // a lagoon with sandy banks; a pier on posts crosses it and carries a hut
+        const w = Math.min(96 + 104 * k, L / 2 - 86), sand = 30 + 26 * k, edge = w + sand + 26, bank = (at(c - edge) + at(c + edge)) / 2 - 8;
+        cols(c - edge - 70, c + edge + 70, (x) => { top[x] = lerp(top[x], bank, smooth(clamp((edge + 70 - Math.abs(x - c)) / 62, 0, 1))); }); cut(c, w - 14, 420, 14); cols(c - w - sand, c + w + sand, (x) => { top[x] += 34 * smooth(clamp((w + sand - Math.abs(x - c)) / sand, 0, 1)); });
+        late.push(() => {
+          const a = Math.floor(c - w - sand - 26), b = Math.ceil(c + w + sand + 26), y = Math.floor(Math.min(at(a), at(b))) - 2, n = Math.max(2, Math.round((b - a) / 84));
+          for (let i = 0; i <= n; i++) { const x = Math.round(lerp(a + 12, b - 12, i / n)); if (at(x) > y + 34) block('span', x - 7, y + 12, 14, Math.min(height, at(x) + 26) - y - 12, 2); if (i < n && at(x) > hazardY && at(x + (b - a - 24) / n) > hazardY) for (const d of [0, 1]) fill(x, x + (b - a - 24) / n, y + 14, y + 74, STRUCT, (px, py) => { const u = (px - x) / ((b - a - 24) / n), v = (py - y - 16) / 54; return Math.abs((d ? 1 - u : u) - v) < 0.045; }); }
+          const hut = k > 0.5 ? 128 : 0, hx = Math.floor(c + (rng.chance(0.5) ? 1 : -1) * w * 0.12 - 64);
+          if (hut) { block('house', hx, y - 94, hut, 108, 0); fill(hx, hx + hut, y - 94, y, AIR, (px, py) => { const e = Math.abs(px + 0.5 - hx - 64), v = py - y + 94; return v < 46 ? e > 26 + v * 0.84 : e > 52; }); }
+          block('span', a, y, b - a, 14, 0);
+        });
+        break;
+      }
+      case 'drumbridge': {
+        // a pond in a hollow of the hills and a high arched bridge of red wood
+        const w = Math.min(74 + 84 * k, L / 2 - 80), rise = 16 + 42 * k; hill(c - w - 70, 110, 22); hill(c + w + 70, 110, 22); cut(c, w, 420, 30);
+        late.push(() => {
+          const e = w + 44, a = c - e, b = c + e, yl = at(a), yr = at(b), deck = (x: number) => lerp(yl, yr, (x - a) / (b - a)) - 3 - rise * (1 - ((x - c) * (x - c)) / (e * e)), y0 = Math.floor(Math.min(yl, yr) - rise - 8);
+          t.blocks.push({ kind: 'span', x: Math.floor(a), y: y0, w: Math.ceil(b - a), h: height - y0, seed: 0 });
+          for (const d of [-1, 1]) { const x = Math.round(c + d * w * 0.5); fill(x - 6, x + 6, deck(x) + 8, height, STRUCT, () => true); fill(x - 19, x + 19, deck(x) + 34, deck(x) + 42, STRUCT, () => true); t.blocks.push({ kind: 'span', x: x - 19, y: Math.floor(deck(x) + 20), w: 38, h: height, seed: 2 }); }
+          fill(a, b, y0, Math.max(yl, yr) + 24, STRUCT, (x, y) => y >= deck(x) && y < deck(x) + 17);
+        });
+        break;
+      }
+      case 'skyline': {
+        // the canal with a tower on an island of concrete; walkways lead over from streets lined with lower houses
+        const bays = k > 0.75 ? 2 : 1, w = Math.min(62 + 78 * k, L / 2 - 60); cut(c, w, 420, 6);
+        late.push(() => {
+          const g = Math.floor(Math.min(at(c - w - 14), at(c + w + 14))) - 3, x = Math.floor(c - (bays * BAY) / 2), W = bays * BAY, floors = 3, side = rng.chance(0.5) ? 1 : -1;
+          for (const d of bays > 1 ? [-1, 1] : [0]) block('span', c + d * (W / 2 - 18) - 15, g + 14, 30, height - g - 14, 2);
+          block('span', x - 6, g + 14, W + 12, 18, 1); if (bays > 1) for (let y = g + 116; y < hazardY - 20; y += 104) block('span', x + 4, y, W - 8, 13, 1);
+          block('house', x, g - floors * FLOOR, W, floors * FLOOR + 14, rng.int(0, 7));
+          if (bays > 1) block('house', side > 0 ? x : x + BAY, g - (floors + 1) * FLOOR, BAY, FLOOR + 14, rng.int(0, 7));
+          for (const d of [-1, 1]) { const p = d < 0 ? c - w - 30 : c + W / 2 - 1, q = d < 0 ? c - W / 2 + 1 : c + w + 30; block('span', p, g, q - p, 16, 0); }
+          if (L / 2 - w > 150) for (const d of [-1, 1]) { const h = d === side ? 1 : 2; house(d < 0 ? c - w - 44 - BAY : c + w + 44, 1, h, rng.int(1, 1e6), 0); }
+        });
+        break;
+      }
       case 'basin': {
         const w = 268 * k; crater(c, w, Math.min(70 + 52 * k, w * 0.5), 26 + 16 * k); if (k > 0.6) hill(c, w * 0.42, 34 + 22 * k);
         late.push(() => { for (const d of [-1, 1]) { const x = c + d * w * 1.02; shelf(x, at(x) + 5, 54 + 56 * k, 21, -d, sd + d); } });
@@ -245,7 +327,8 @@ export function generateMap(mapId: MapId, seed: number, width: number, players: 
   for (let i = 0; i < Math.ceil(slots.length / 2); i++) {
     // counted from the middle, so the two duellists always look at the first kinds of the shuffled list
     const a = Math.ceil(slots.length / 2) - 1 - i, h = rng.next(), kind = kinds[i % kinds.length], twin = rng.pick(COVER.find((c) => c.includes(kind))!.filter((f) => def.features.includes(f)));
-    for (const j of new Set([a, slots.length - 1 - a])) { const q = slots[j]; q.h = h; q.s = q.c < width / 2 ? 1 : -1; q.seed = rng.int(1, 1e9); place[j === a ? kind : twin](q); }
+    // behind the outer tanks there is no open channel on the newer maps: a heavy shell could push a healthy tank into it
+    for (const j of new Set([a, slots.length - 1 - a])) { const q = slots[j]; q.h = h; q.s = q.c < width / 2 ? 1 : -1; q.seed = rng.int(1, 1e9); const f = j === a ? kind : twin; place[(q.c < spawnX[0] || q.c > spawnX[players - 1]) && f === 'channel' && (neon || soft) ? 'terrace' : f](q); }
   }
 
   // --- pads: level ground around every spawn so nobody starts on a cliff or under water

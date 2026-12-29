@@ -10,11 +10,13 @@ import { buildProp, buildScene, LIQUID_W, propScale, propWidth } from './texture
 type Img = Phaser.GameObjects.Image;
 interface Prop { img: Img; cloth: Phaser.GameObjects.Rope | null; x: number; y: number; name: string; vy: number; falling: boolean; sway: number; lean: number }
 /** Props that grow and give way to the wind, and how much. */
-const SOFT: Record<string, number> = { tree: 1, pine: 0.8, bush: 1.5, deadtree: 0.5 };
+const SOFT: Record<string, number> = { tree: 1, pine: 0.8, bush: 1.5, deadtree: 0.5, jungletree: 0.6, palm: 1.2, sakura: 0.9, bamboo: 1.3, fern: 1.4, bloom: 1.8, azalea: 1.2 };
 /** Tall props stay upright, the others lie on the slope. */
-const UPRIGHT = new Set(['tree', 'pine', 'cactus', 'deadtree', 'lamp', 'dome', 'dish', 'banner']);
+const UPRIGHT = new Set(['tree', 'pine', 'cactus', 'deadtree', 'lamp', 'dome', 'dish', 'banner', 'jungletree', 'palm', 'sakura', 'bamboo', 'idol', 'lantern', 'torii', 'neonsign', 'vending', 'aerial', 'tank']);
+/** Things on one trunk or pole: only that has to stand on the ground. */
+const POLE = new Set(['tree', 'pine', 'deadtree', 'banner', 'jungletree', 'palm', 'sakura', 'neonsign', 'aerial', 'bloom', 'fern']);
 /** Stacked by hand, so only on nearly level ground. */
-const BUILT = new Set(['crates', 'sandbag', 'pod', 'dome', 'dish', 'trap']);
+const BUILT = new Set(['crates', 'sandbag', 'pod', 'dome', 'dish', 'trap', 'idol', 'lantern', 'torii', 'boat', 'casks', 'vending', 'cooler', 'tank']);
 /** The scenery is composed around the line on which the battle stands, this share of a landscape picture from its top. */
 const LINE = 0.58;
 /** An upright phone sees a narrow, high picture: there the ranges stand higher behind one another (shares of the picture height). */
@@ -61,7 +63,7 @@ export class Backdrop {
         const y = terrain.scanDown(x, 0), half = Math.min(26, w * 0.32); if (y > this.hazardY - 14 || terrain.get(x, y) === 3) return;
         const a = terrain.scanDown(x - half, y - 40), b = terrain.scanDown(x + half, y - 40), up = UPRIGHT.has(name), slope = Math.atan2(b - a, half * 2);
         if (Math.abs(slope) > (up ? 0.75 : BUILT.has(name) ? 0.3 : 0.6) || this.props.some((p) => Math.abs(p.x - x) < 13)) return;
-        const back = i > 0 && !up ? 0 : i, s = name === 'banner' ? 1 : r.range(0.84, 1.1) * (up && i ? 0.86 : 1), lean = up ? 0 : slope * 0.85, base = w * (name === 'tree' || name === 'pine' || name === 'deadtree' || name === 'banner' ? 0.1 : 0.42);
+        const back = i > 0 && !up ? 0 : i, s = name === 'banner' ? 1 : r.range(0.84, 1.1) * (up && i ? 0.86 : 1), lean = up ? 0 : slope * 0.85, base = w * (POLE.has(name) ? 0.1 : 0.42);
         // it sinks in until no part of its flat base hangs over a slope; where that would bury it, nothing stands
         let gap = 0; for (let k = -1; k <= 1; k += 0.25) gap = Math.max(gap, terrain.scanDown(Phaser.Math.Clamp(x + k * base, 0, terrain.width - 1), y - 40) - y - Math.tan(lean) * k * base);
         if (gap > (up ? 14 : 8)) return;

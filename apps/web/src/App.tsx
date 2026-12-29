@@ -11,6 +11,7 @@ import { Garage } from './ui/Garage';
 import { Hud } from './ui/Hud';
 import { Arsenal, Create, History, Home, Join, Leaderboard, Queue, Settings, Solo } from './ui/Menus';
 import { Result } from './ui/Result';
+import { Quests } from './ui/Upgrade';
 import { Room } from './ui/Room';
 import { Backdrop } from './ui/Stage';
 
@@ -37,7 +38,7 @@ export function App() {
   useEffect(() => { if (screen !== 'battle' && game) setGame(null); }, [screen, game]);
   return <>
     {screen === 'battle' && game ? <Battle key={game.key} session={game.session} play={(s) => setGame({ session: s, make: game.make, key: Date.now() })} again={game.make ? (won) => play(game.make!, won) : undefined} />
-      : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home play={play} />}
+      : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'quests' ? <Quests /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home play={play} />}
     {room && !['room', 'battle'].includes(screen) && <button type="button" className="btn btn-fire to-room" onClick={() => go('room')}>{t('toRoom')} {room.code}</button>}
     {notice && <div role="status" className="notice cut panel">{notice}</div>}
   </>;

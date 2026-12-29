@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { BOT_NAMES, botPerks, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stageTough, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
+import { armorMul, BOT_NAMES, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePower, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -88,6 +88,8 @@ const met = (): string[] => { try { const v: unknown = JSON.parse(localStorage.g
 const pick = <T,>(from: readonly T[]) => from[Math.floor(Math.random() * from.length)];
 const seed = () => Math.floor(Math.random() * 1e9);
 const me = (id: string, team: number): PlayerSetup => ({ id, name: usePrefs.getState().name, team, ...myLoadout() });
+/** The player with everything bought so far: only against bots and in practice, never online or against a friend on the same screen. */
+const grown = (): PlayerSetup => { const p = usePrefs.getState(), u = p.ups[p.tank]; return { ...me('me', 0), tough: armorMul(u?.armor ?? 0), power: gunMul(u?.gun ?? 0), shells: p.shells, level: tankLevel(u) }; };
 export const botSetup = (i: number, team: number, level: BotLevel): PlayerSetup => {
   const old = met(), type = pick(TANK_IDS.filter((t) => t !== usePrefs.getState().tank && !old.slice(0, 4).includes(t))), name = pick(BOT_NAMES.filter((n) => !old.includes(n)));
   try { localStorage.setItem(MET, JSON.stringify([name, type, ...old].slice(0, 24))); } catch { /* private mode: only the memory of the last opponents is lost */ }
@@ -96,7 +98,8 @@ export const botSetup = (i: number, team: number, level: BotLevel): PlayerSetup 
 
 export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, stage: number, turnSeconds = 25) {
   const n = mode === 'ffa' ? 5 : MODE_SLOTS[mode];
-  const players = [me('me', 0), ...Array.from({ length: n - 1 }, (_, i) => ({ ...botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, stageLevel(stage)), stage })).map((b) => (b.team ? { ...b, tough: stageTough(stage) } : b))];
+  const boss = isBoss(stage), vi = usePrefs.getState().lang === 'vi';
+  const players = [grown(), ...Array.from({ length: n - 1 }, (_, i) => ({ ...botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, stageLevel(stage)), stage, level: stage })).map((b, i) => (b.team ? { ...b, tough: stageTough(stage), power: stagePower(stage), ...(boss && !i ? { name: `${vi ? 'Trùm' : 'Boss'} ${b.name}` } : {}) } : b))];
   return new LocalSession({ mode, map, seed: seed(), turnSeconds, items: true, friendlyFire: true, crates: true, ranked: false, stage }, players, ['me']);
 }
 const otherMap = (m: MapId) => pick(MAP_IDS.filter((x) => x !== m));
@@ -123,6 +126,6 @@ export function hotseat(map: MapId, second = otherTank()) {
   return new LocalSession({ mode: '1v1', map, seed: seed(), turnSeconds: 40, items: true, friendlyFire: true, crates: true, ranked: false }, [me('me', 0), p2], ['me', 'p2']);
 }
 export function practice(map: MapId, gravity: number) {
-  const players = [me('me', 0), ...[0, 1, 2].map((i) => ({ ...botSetup(i, 1, 'dummy'), name: `${usePrefs.getState().lang === 'vi' ? 'Bia' : 'Target'} ${i + 1}` }))];
+  const players = [grown(), ...[0, 1, 2].map((i) => ({ ...botSetup(i, 1, 'dummy'), name: `${usePrefs.getState().lang === 'vi' ? 'Bia' : 'Target'} ${i + 1}` }))];
   return new LocalSession({ mode: 'practice', map, seed: seed(), turnSeconds: 0, items: true, friendlyFire: true, crates: false, ranked: false, practice: { gravity, wind: 0 } }, players, ['me']);
 }

@@ -37,7 +37,6 @@ export function buildAtlas(scene: Phaser.Scene) {
   const visuals = new Set<string>(['fly']);
   for (const w of Object.values(WEAPONS)) {
     visuals.add(w.projectile.visual);
-    if (w.behavior.type === 'cluster') visuals.add(w.behavior.child.visual);
     for (const i of w.impact) if ('child' in i) visuals.add(i.child.visual);
   }
   const cut = (key: string, im: CanvasImageSource, sx: number, sy: number, w: number, h: number) => ({ key, w, h, draw: (c: CanvasRenderingContext2D) => { c.drawImage(im, sx, sy, w, h, 0, 0, w, h); } });

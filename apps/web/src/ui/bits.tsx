@@ -37,9 +37,9 @@ export function Head({ title, back = 'home', onBack, children }: { title: string
   const go = useApp((s) => s.go), { t } = useT();
   return <header className="head"><Btn className="btn-back" aria-label={t('back')} title={t('back')} onClick={onBack ?? (() => go(back))}><Icon n="back" /></Btn><h1>{title}</h1><i className="head-line" aria-hidden />{children}</header>;
 }
-export function Page({ title, children, back = 'home', wide, map, foot }: { map?: MapId | 'RANDOM'; title: string; children: ReactNode; back?: Screen; wide?: boolean; foot?: ReactNode }) {
+export function Page({ title, children, back = 'home', wide, map, foot, head }: { head?: ReactNode; map?: MapId | 'RANDOM'; title: string; children: ReactNode; back?: Screen; wide?: boolean; foot?: ReactNode }) {
   return <>{map && map !== 'RANDOM' ? <MapWall id={map} /> : <Backdrop kind={map ? 'key' : 'hangar'} dim />}<div className="screen page">
-    <Head title={title} back={back} />
+    <Head title={title} back={back}>{head}</Head>
     <main data-scroll className={wide ? 'wide' : ''}>{children}</main>{foot}
   </div></>;
 }

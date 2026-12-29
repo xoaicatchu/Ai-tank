@@ -1,6 +1,6 @@
 # Tank Legends
 
-Game bắn xe tăng 2D đấu lượt trên trình duyệt, chơi online thật giữa máy tính và điện thoại. Địa hình phá được từng pixel, 15 loại đạn, 6 xe, 6 bản đồ.
+Game bắn xe tăng 2D đấu lượt trên trình duyệt, chơi online thật giữa máy tính và điện thoại. Địa hình phá được từng pixel, 15 loại đạn, 6 xe, 10 bản đồ.
 
 ![Trận đấu](docs/screenshots/battle-1366x768.png)
 
@@ -40,7 +40,7 @@ Không có `DATABASE_URL` và `REDIS_URL` thì server vẫn chạy đủ tính n
 
 ## Điều khiển
 
-Chơi bằng chuột: di chuột để ngắm, giữ chuột trái để nạp lực, thả ra để bắn. Chuột phải hoặc Esc hủy phát đang nạp. Bấm H trong trận để xem mọi phím.
+Bấm hoặc kéo chuột trái trên màn chơi để ngắm, bấm vào thanh lực để chọn lực, rồi bấm BẮN. Thanh lực giữ nguyên mức đó cho lượt sau. Ai thích thì giữ nút BẮN cho lực chạy, thả ra là bắn; Esc hoặc kéo ra khỏi nút để hủy. Bấm H trong trận để xem mọi phím.
 
 | Phím | Việc |
 |---|---|
@@ -49,13 +49,14 @@ Chơi bằng chuột: di chuột để ngắm, giữ chuột trái để nạp l
 | X | Đổi hướng |
 | F | Bay: phát bắn kế tiếp đưa xe tới chỗ rơi |
 | 1, 2 | Dùng 2 skill đã chọn |
-| SPACE | Giữ để nạp lực, thả để bắn |
+| − + | Giảm, tăng lực (kèm Shift: 0,1) |
+| SPACE | Bấm là bắn theo lực trên thanh; giữ thì lực chạy, thả là bắn |
 | Q / E | Chọn đạn |
 | R / C | Xem phát trước / Đưa camera về xe |
 | Kéo chuột phải / cuộn | Camera / Zoom |
 | ENTER / ESC | Chat / Menu |
 
-Điện thoại: cầm ngang hay cầm dọc đều chơi được, xoay máy giữa trận cũng được. Kéo quanh xe để ngắm, kéo thanh lực hoặc giữ nút BẮN, hai ngón để zoom.
+Điện thoại: cầm ngang hay cầm dọc đều chơi được, xoay máy giữa trận cũng được. Kéo quanh xe để ngắm, chọn lực trên thanh rồi bấm BẮN (giữ BẮN thì lực chạy), hai ngón để zoom.
 
 ## Tài liệu
 

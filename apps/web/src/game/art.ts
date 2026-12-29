@@ -44,12 +44,15 @@ export const loadMap = (map: MapId) => loadAll(small(map));
 export const sceneReady = (map: MapId) => lands(map).every(hasArt);
 export const loadScene = (map: MapId) => loadAll(lands(map));
 /** The liquid at the bottom of each map. */
-export const LIQUID: Record<MapId, string> = { GREEN_VALLEY: 'water', DESERT_WAR: 'quicksand', FROZEN_MOUNTAIN: 'icewater', VOLCANO_ISLAND: 'lava', DESTROYED_CITY: 'toxic', MOON_BASE: 'void' };
+export const LIQUID: Record<MapId, string> = { GREEN_VALLEY: 'water', DESERT_WAR: 'quicksand', FROZEN_MOUNTAIN: 'icewater', VOLCANO_ISLAND: 'lava', DESTROYED_CITY: 'toxic', MOON_BASE: 'void', JUNGLE_TEMPLE: 'river', CORAL_BAY: 'lagoon', SAKURA_HILL: 'pond', NEON_CITY: 'electric' };
 /** Everything a battle on this map with these tanks draws. */
 export const loadBattle = (map: MapId, tanks: TankTypeId[]) => { const p = new Set([...THEMES[map].props, LIQUID[map], ...(THEMES[map].props.includes('banner') ? ['cloth'] : [])]); return loadAll([...new Set([...lands(map), ...(THEMES[map].cloud.count ? clouds3 : []), ...names(/^(fx|shell|gear)-/), ...[...new Set(tanks)].flatMap((t) => names(tankRe(t))), `cap-${map}`, ...tilesOf(map), ...names(/^prop-/).filter((n) => p.has(n.split('-')[1]))])]); };
 /** The ground pictures of a map: soil, rock, and only the walls and ice that really stand on it. */
-export const tilesOf = (map: MapId) => ['soil', 'rock'].map((k) => `tile-${GROUND[map]}_${k}`).concat(map === 'DESTROYED_CITY' ? ['tile-CITY_house', 'tile-CITY_span'] : map === 'FROZEN_MOUNTAIN' ? ['tile-ice'] : map === 'GREEN_VALLEY' || map === 'DESERT_WAR' ? ['tile-brick'] : []);
-export const GROUND: Record<MapId, string> = { GREEN_VALLEY: 'GREEN', DESERT_WAR: 'DESERT', FROZEN_MOUNTAIN: 'FROZEN', VOLCANO_ISLAND: 'VOLCANO', DESTROYED_CITY: 'CITY', MOON_BASE: 'MOON' };
+export const tilesOf = (map: MapId) => ['soil', 'rock'].map((k) => `tile-${GROUND[map]}_${k}`).concat(WALLS[map] ?? []);
+const built = (g: string) => [`tile-${g}_house`, `tile-${g}_span`];
+/** Pictures of walls: `_house` for fronts, `_span` for decks and posts, `brick` for masonry, `ice`. */
+const WALLS: Partial<Record<MapId, string[]>> = { GREEN_VALLEY: ['tile-brick'], DESERT_WAR: ['tile-brick'], FROZEN_MOUNTAIN: ['tile-ice'], DESTROYED_CITY: built('CITY'), JUNGLE_TEMPLE: ['tile-JUNGLE_brick'], CORAL_BAY: built('CORAL'), SAKURA_HILL: built('SAKURA'), NEON_CITY: built('NEON') };
+export const GROUND: Record<MapId, string> = { GREEN_VALLEY: 'GREEN', DESERT_WAR: 'DESERT', FROZEN_MOUNTAIN: 'FROZEN', VOLCANO_ISLAND: 'VOLCANO', DESTROYED_CITY: 'CITY', MOON_BASE: 'MOON', JUNGLE_TEMPLE: 'JUNGLE', CORAL_BAY: 'CORAL', SAKURA_HILL: 'SAKURA', NEON_CITY: 'NEON' };
 export const hasArt = (name: string) => images.has(name);
 export function art(name: string) { const i = images.get(name); if (!i) throw new Error(`missing picture ${name}`); return i; }
 
