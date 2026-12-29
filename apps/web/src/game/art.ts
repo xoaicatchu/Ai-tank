@@ -11,7 +11,7 @@ async function source(n: string) {
   if (!import.meta.env.VITE_OFFLINE) return urls[n];
   const g = packOf(n); if (!g) return urls[n];
   let p = packs.get(g); if (!p) packs.set(g, (p = fetch(`assets/pack-${g}.json`).then((r) => { if (!r.ok) throw new Error(`${r.status} ${g}`); return r.json(); }))); 
-  try { return `data:image/webp;base64,${(await p)[n]}`; } catch (e) { packs.delete(g); throw e; }
+  try { const d = (await p)[n]; if (!d) throw new Error(`${n} is not in pack ${g}`); return `data:image/webp;base64,${d}`; } catch (e) { packs.delete(g); throw e; }
 }
 function fetchArt(n: string) {
   let p = loading.get(n);

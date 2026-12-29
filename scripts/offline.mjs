@@ -17,8 +17,10 @@ const page = `<!DOCTYPE html>
 <body><div id="root"></div><script type="module">${js}</script></body></html>
 `;
 writeFileSync(`${out}index.html`, page);
-const packs = {};
-for (const f of readdirSync(`${out}assets`)) { const n = f.replace(/-[\w-]{8}\.webp$/, ''), g = packOf(n); if (!g) continue; (packs[g] ??= {})[n] = readFileSync(`${out}assets/${f}`, 'base64'); unlinkSync(`${out}assets/${f}`); }
+// Names come from the art folder, not from the build: Vite writes identical pictures only once, under one of their names, and the others would be lost
+const packs = {}, art = `${web}src/art/`;
+for (const f of readdirSync(art)) { const n = f.slice(0, -5), g = f.endsWith('.webp') && packOf(n); if (g) (packs[g] ??= {})[n] = readFileSync(art + f, 'base64'); }
+for (const f of readdirSync(`${out}assets`)) if (packOf(f.replace(/-[\w-]{8}\.webp$/, ''))) unlinkSync(`${out}assets/${f}`);
 for (const [g, all] of Object.entries(packs)) writeFileSync(`${out}assets/pack-${g}.json`, JSON.stringify(all));
 const pics = readdirSync(`${out}assets`);
 console.log(`${out}index.html`, (page.length / 1e6).toFixed(2), 'MB,', pics.length, 'files', (pics.reduce((n, f) => n + statSync(`${out}assets/${f}`).size, 0) / 1e6).toFixed(2), 'MB');
