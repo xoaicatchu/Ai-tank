@@ -211,17 +211,17 @@ function Thumbs({ self, dock }: { self: HudTank; dock: string }) {
   </div>;
 }
 
-/** Mouse and keyboard: one console, read from left to right in the order of a turn: drive, aim, choose the shell and the force, skills, fire. */
+/** Mouse and keyboard: one console, read from left to right in the order of a turn: skills, drive, choose the shell and the force, aim, fire. */
 function Deck({ self, dock }: { self: HudTank; dock: string }) {
   const h = usePick((s) => ({ myTurn: s.myTurn, angle: s.angle, last: s.last, weapon: s.weapon, fuel: Math.max(0, s.fuel) })), { t, l } = useT(), scene = battle(), gun = WEAPONS[h.weapon], dmg = useDamage(h.weapon, self);
   const tilt = (d: 1 | -1) => scene?.holdAngle(d);
   return <><div className={`hud-bc deck ${dock}`} data-hit>
+    <section className="dk-perks"><h4>{t('dkPerks')}</h4><Support self={self} /></section>
     <section className="dk-drive"><h4>{t('dkDrive')}</h4><div className="keys"><Hold label="\u2190" className="cap big" disabled={!h.myTurn} down={() => scene?.setMove(-1)} up={() => scene?.setMove(0)}><Icon n="left" /><kbd>A</kbd></Hold><Hold label="\u2192" className="cap big" disabled={!h.myTurn} down={() => scene?.setMove(1)} up={() => scene?.setMove(0)}><kbd>D</kbd><Icon n="right" /></Hold></div>
       <div className={`fuel ${h.fuel > 30 ? '' : 'low'}`} title={t('fuel')}><Icon d={ITEM_PATHS.FUEL} /><div><i style={{ width: `${Math.min(100, h.fuel)}%` }} /></div><span className="num">{Math.round(h.fuel)}</span></div></section>
+    <section className="dk-gun"><h4>{t('dkShell')}: <strong>{l(gun.name)}</strong><span className="num">{t('damage')} {dmg}{gun.count ? ` x${gun.count}` : ''}</span></h4><Shells self={self} /><PowerBar named /></section>
     <section className="dk-aim"><h4>{t('dkAim')}</h4><div><b className="num stencil">{h.angle.toFixed(1)}°</b><div><Hold label={`${t('angle')} +`} disabled={!h.myTurn} down={() => tilt(1)} up={() => scene?.holdAngle(0)}><Icon n="up" /><kbd>W</kbd></Hold><Hold label={`${t('angle')} -`} disabled={!h.myTurn} down={() => tilt(-1)} up={() => scene?.holdAngle(0)}><Icon n="down" /><kbd>S</kbd></Hold></div></div>
       <p className="num">{h.last ? `${t('lastShot')}: ${h.last.angle.toFixed(1)}°, ${t('power').toLowerCase()} ${h.last.power.toFixed(0)}` : ''}</p></section>
-    <section className="dk-gun"><h4>{t('dkShell')}: <strong>{l(gun.name)}</strong><span className="num">{t('damage')} {dmg}{gun.count ? ` x${gun.count}` : ''}</span></h4><Shells self={self} /><PowerBar named /></section>
-    <section className="dk-perks"><h4>{t('dkPerks')}</h4><Support self={self} /></section>
     <section className="dk-fire"><Fire /><p>{t('dkFire')}</p></section>
   </div><Guide /></>;
 }

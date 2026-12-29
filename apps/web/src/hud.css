@@ -319,7 +319,7 @@
 .side-lv { flex: none; min-width: 19px; padding: 0 5px; text-align: center; font: 800 13px/16px var(--font-stencil); color: #2a1200; background: #ffc24a; border-radius: 5px; box-shadow: 0 0 0 1px #05080d; }
 /* ---------------------------------------------------------------- thumbs, mirrored
    Two big round controls of one size on one line, two small ones on an arc over each, a plate between them and the ruler under all of it.
-   Left everything that moves or loads (drive and aim, fly, shell), right everything that is spent (fire and the two skills). */
+   Left the stick with the two skills over it, right the fire button with the shell and the jump over it. */
 .hud.touch { --s: 1; --e: 12px; --lift: calc(58px + var(--sb)); --main: calc(118px * var(--s)); --d: calc(56px * var(--s)); --ax: calc(8px * var(--s)); --ay: calc(98px * var(--s)); --bx: calc(77px * var(--s)); --by: calc(60px * var(--s));
   --l0: calc(var(--e) + var(--sl) + var(--main) / 2); --r0: calc(var(--e) + var(--sr) + var(--main) / 2); --b0: calc(var(--lift) + var(--main) / 2); }
 @media (min-width: 700px) and (min-height: 700px) { .hud.touch { --s: 1.3; --e: 20px; } }
@@ -328,10 +328,10 @@
 .touch .stick { left: calc(var(--e) + var(--sl)); bottom: var(--lift); width: var(--main); height: var(--main); }
 .touch .thumbs .fire { right: calc(var(--e) + var(--sr)); bottom: var(--lift); width: var(--main); height: var(--main); font-size: calc(35px * var(--s)); }
 .touch .loaded, .touch .sup.sup { width: var(--d); height: var(--d); right: auto; left: auto; }
-.touch .sup.sup.sup-fly { left: calc(var(--l0) - var(--d) / 2 + var(--ax)); bottom: calc(var(--b0) + var(--ay) - var(--d) / 2); }
-.touch .thumbs .loaded { left: calc(var(--l0) - var(--d) / 2 + var(--bx)); bottom: calc(var(--b0) + var(--by) - var(--d) / 2); }
-.touch .support .sup.sup.sup.sup:nth-child(2) { right: calc(var(--r0) - var(--d) / 2 + var(--bx)); bottom: calc(var(--b0) + var(--by) - var(--d) / 2); }
-.touch .support.two .sup.sup.sup.sup:nth-child(3) { right: calc(var(--r0) - var(--d) / 2 + var(--ax)); bottom: calc(var(--b0) + var(--ay) - var(--d) / 2); }
+.touch .support .sup.sup.sup.sup:nth-child(2) { left: calc(var(--l0) - var(--d) / 2 + var(--ax)); bottom: calc(var(--b0) + var(--ay) - var(--d) / 2); }
+.touch .support .sup.sup.sup.sup:nth-child(3) { left: calc(var(--l0) - var(--d) / 2 + var(--bx)); bottom: calc(var(--b0) + var(--by) - var(--d) / 2); }
+.touch .thumbs .loaded { right: calc(var(--r0) - var(--d) / 2 + var(--bx)); bottom: calc(var(--b0) + var(--by) - var(--d) / 2); }
+.touch .support .sup.sup.sup.sup-fly { right: calc(var(--r0) - var(--d) / 2 + var(--ax)); bottom: calc(var(--b0) + var(--ay) - var(--d) / 2); }
 /* one family: a dark face, one clear ring, the name on the lower edge */
 .touch .thumbs .sup, .touch .thumbs .loaded { border: 0; background: #131c28; box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--hue) 82%, #fff), 0 0 0 2px #05080dcc; } .touch .thumbs .sup .pic, .touch .thumbs .loaded .pic { width: 74%; height: 74%; margin-top: -5px; } .touch .thumbs :is(.sup, .loaded) .ico:not(.pic) { width: 60%; height: 60%; margin-top: -5px; }
 .touch .thumbs .sup b, .touch .thumbs .loaded b { display: block; position: absolute; inset: auto auto -5px 50%; translate: -50% 0; margin: 0; padding: 0 7px; font: 700 12.5px/17px var(--font-stencil); white-space: nowrap; color: #fff; background: #05080d; border-radius: 9px; -webkit-text-stroke: 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 60%, #fff6); }
@@ -360,10 +360,10 @@
   .touch .teach { bottom: calc(118px + var(--sb)); } .touch .picker { bottom: calc(60px + var(--sb)); }
 }
 /* the console of the computer: what stands left of the shells is as wide as what stands right of them */
-.dk-drive { width: 204px; } .dk-aim { width: 244px; } .dk-perks { width: 304px; } .dk-perks .support { justify-content: space-between; } .dk-fire { width: 144px; } .deck .dk-drive .cap { flex: 1; } .deck .keys { display: flex; } .deck .dk-aim .cap { width: 74px; } .deck .dk-gun { width: min(470px, 31vw); } .deck .support.many { grid-template-columns: repeat(5, 52px); } .deck .many .sup { width: 52px; } .deck .many .sup b { width: 52px; }
-@media (max-width: 1340px) and (min-width: 1241px) { .deck { zoom: .92; } }
+.dk-perks { width: 280px; } .dk-drive { width: 188px; } .dk-aim { width: 274px; } .dk-fire { width: 194px; } .dk-perks .support { justify-content: space-between; } .deck .two .sup-fly { order: 9; } .deck .dk-drive .cap { flex: 1; } .deck .keys { display: flex; } .deck .dk-aim .cap { width: 74px; } .deck .dk-gun { width: min(470px, 31vw); } .deck .support.many { grid-template-columns: repeat(5, 52px); } .deck .many .sup { width: 52px; } .deck .many .sup b { width: 52px; }
+@media (max-width: 1420px) and (min-width: 1241px) { .deck { zoom: .92; } }
 .touch .thumbs { isolation: isolate; } .side-lv { -webkit-text-stroke: 0; text-shadow: none; paint-order: normal; } .dk-fire p { text-align: center; }
-/* practice brings every skill: the others stand in a row above the right thumb */
-.touch .support.many .sup.sup.sup.sup:nth-child(n+3) { --d: calc(46px * var(--s)); width: var(--d); height: var(--d); left: auto; right: calc(var(--e) + var(--sr) + var(--j) * (var(--d) + 14px)); bottom: calc(var(--b0) + var(--ay) - 10px * var(--s) + var(--h, 0px)); } .touch .support.many .sup.sup:nth-child(n+3) b { display: block; font-size: 11px; line-height: 14px; }
-.touch .support.many .sup:nth-child(3) { --j: 0; } .touch .support.many .sup:nth-child(4) { --j: 1; } .touch .support.many .sup:nth-child(5) { --j: 0; --h: 62px; } .touch .support.many .sup:nth-child(6) { --j: 1; --h: 62px; } .touch .support.many .sup:nth-child(7) { --j: 0; --h: 124px; }
-@media (orientation: landscape) { .touch .support.many .sup:nth-child(7) { --j: 2; --h: 62px; } }
+/* practice brings every skill: the others stand in rows above the left thumb */
+.touch .support.many .sup.sup.sup.sup:nth-child(n+4) { --d: calc(46px * var(--s)); width: var(--d); height: var(--d); right: auto; left: calc(var(--e) + var(--sl) + var(--j) * (var(--d) + 14px)); bottom: calc(var(--b0) + var(--ay) + 38px * var(--s) + var(--h, 0px)); } .touch .support.many .sup.sup:nth-child(n+4) b { display: block; font-size: 11px; line-height: 14px; }
+.touch .support.many .sup:nth-child(4) { --j: 0; } .touch .support.many .sup:nth-child(5) { --j: 1; } .touch .support.many .sup:nth-child(6) { --j: 0; --h: 62px; } .touch .support.many .sup:nth-child(7) { --j: 1; --h: 62px; }
+@media (orientation: landscape) { .touch .support.many .sup:nth-child(6) { --j: 2; --h: 0px; } .touch .support.many .sup:nth-child(7) { --j: 3; --h: 0px; } }
