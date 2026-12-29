@@ -3,8 +3,8 @@
 import { execSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { packOf } from '../apps/web/src/game/packs.ts';
-// the online server (apps/worker); empty until it is up
-const SERVER = '';
+// the online server (apps/worker); set to an empty string for a build without online play
+const SERVER = 'https://tank-legends-server.spiderpark120.workers.dev';
 const web = new URL('../apps/web/', import.meta.url).pathname, out = `${web}dist-offline/`;
 execSync('npx vite build', { cwd: web, stdio: 'inherit', env: { ...process.env, VITE_OFFLINE: '1', VITE_SERVER: process.env.VITE_SERVER ?? SERVER } });
 const file = (ext) => { const f = readdirSync(`${out}assets`).filter((n) => n.endsWith(ext)); if (f.length !== 1) throw new Error(`expected one ${ext}, got ${f}`); const t = readFileSync(`${out}assets/${f[0]}`, 'utf8'); unlinkSync(`${out}assets/${f[0]}`); return t; };
