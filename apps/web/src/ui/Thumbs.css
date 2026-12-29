@@ -15,7 +15,7 @@
 .tk-art { left: 0; right: 0; top: 6%; height: 62%; display: grid; place-items: center; } .tk-art .ico { width: calc(38px * var(--s)); height: calc(38px * var(--s)); object-fit: contain; fill: currentColor; } .sup-fly .tk-art .ico { scale: 1.2; } .tk-tile:has(.tk-n) .tk-art { left: -5px; top: 9%; }
 .tk-tile > b { left: 0; right: 0; bottom: 3.5%; height: 26%; display: grid; place-items: center; font-size: calc(13px * var(--s)); line-height: 1; font-weight: 800; white-space: nowrap; }
 
-.tk-tile > b.long { font-size: calc(11.5px * var(--s)); letter-spacing: -.1px; }
+.tk-tile > b.long { font-size: max(12px, calc(12px * var(--s))); letter-spacing: -.2px; }
 .tk-n { right: 6px; top: 4px; font-size: calc(16px * var(--s)); line-height: 1.1; font-weight: 800; font-style: normal; paint-order: stroke fill; -webkit-text-stroke: 3.5px var(--dk-ink); }
 .tk-tile .dk-perks-ring { width: calc(33px * var(--s)); height: calc(33px * var(--s)); } .tk-lock { width: calc(26px * var(--s)); height: calc(26px * var(--s)); fill: var(--dk-dim); }
 .sup-fly { --light: var(--dk-blue); }
@@ -26,13 +26,13 @@
 /* cannot be used: dark, the picture steps back, the foot says why */
 .tk-tile[aria-disabled='true'] { --face: #18212e; --shade: #141c27; --foot: #0b1018; --light: #ffffff17; color: #a3b1c7; } .tk-tile[aria-disabled='true'] .ico { opacity: .42; } .tk-tile[data-state='spent'] .ico { filter: grayscale(1); }
 .tk-tile:not([data-state='ready'], [data-state='wait'], [data-state='fly'], [data-state='cool']) > b { color: var(--dk-warm); }
-.tk-more { left: 9px; top: 9px; width: 11px; height: 8px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoin: miter; } .loaded.on .tk-more { rotate: 180deg; }
+.loaded.tk-tile .tk-art { left: 1px; top: 12%; } .tk-more { left: 7px; top: 6px; width: 10px; height: 7px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoin: miter; } .loaded.on .tk-more { rotate: 180deg; }
 
 .touch .support { inset: 0; }
 .support .sup:nth-child(2) { left: calc(var(--l0) + var(--ax)); bottom: calc(var(--b0) + var(--ay)); } .support .sup:nth-child(3) { left: calc(var(--l0) + var(--bx)); bottom: calc(var(--b0) + var(--by)); }
 .touch .thumbs > .loaded { right: calc(var(--r0) + var(--bx)); bottom: calc(var(--b0) + var(--by)); } .support .sup-fly { right: calc(var(--r0) + var(--ax)); bottom: calc(var(--b0) + var(--ay)); }
 /* practice brings every skill: the others stand in a row over the left thumb */
-.support .small { --k: .86; width: calc(var(--d) * var(--k)); height: calc(var(--dh) * var(--k)); left: calc(var(--e) + var(--sl) + var(--i) * (var(--d) * var(--k) + 6px)); bottom: calc(var(--top) + 8px + var(--j) * (var(--dh) * var(--k) + 6px)); } .support .small > b { font-size: calc(11.5px * var(--s)); } .support .small > .long { font-size: calc(10.5px * var(--s)); } .support .small .ico { width: calc(31px * var(--s)); height: calc(31px * var(--s)); }
+.support .small { --k: .86; width: calc(var(--d) * var(--k)); height: calc(var(--dh) * var(--k)); left: calc(var(--e) + var(--sl) + var(--i) * (var(--d) * var(--k) + 6px)); bottom: calc(var(--top) + 8px + var(--j) * (var(--dh) * var(--k) + 6px)); } .support .small > b { font-size: 12px; } .support .small > .long { font-size: calc(10.5px * var(--s)); } .support .small .ico { width: calc(31px * var(--s)); height: calc(31px * var(--s)); }
 
 /* ---- the stick: fuel on the rim, exactly as the force stands around the fire button */
 .stick { left: calc(var(--e) + var(--sl)); bottom: var(--lift); width: var(--main); height: var(--main); display: grid; place-items: center; border-radius: 50%; touch-action: none; cursor: pointer; }
@@ -75,7 +75,7 @@
 .teach span { display: flex; align-items: center; gap: 7px; } .teach svg { width: 17px; height: 17px; flex: none; fill: var(--dk-gold); } .teach .ok { color: #a9ee8a; } .teach .ok svg { fill: #7ee85c; } .teach small { font-size: 13.5px; line-height: 17px; color: var(--dk-warm); }
 
 /* ---- the six shells, over the two big buttons, which rest meanwhile: the tanks stay in sight */
-.picker-out { position: fixed !important; inset: 0; z-index: 4; } .touch .picker { z-index: 5; left: 50%; translate: -50% 0; bottom: calc(var(--lift) - 4px); width: min(calc(324px * var(--s)), 100vw - 16px); padding: 9px; border: 1px solid transparent; border-image: var(--dk-tile-off) 16 fill / 16px / 1.5px; animation: tk-in .12s ease-out; }
+.touch .picker { z-index: 5; left: 50%; translate: -50% 0; bottom: calc(var(--lift) - 4px); width: min(calc(324px * var(--s)), 100vw - 16px); padding: 9px; border: 1px solid transparent; border-image: var(--dk-tile-off) 16 fill / 16px / 1.5px; animation: tk-in .12s ease-out; }
 .picker .shells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
 .shell-btn { --f: var(--dk-tile); position: relative; height: calc(80px * var(--s)); color: var(--dk-text); cursor: pointer; border: 1px solid transparent; border-image: var(--f) 16 fill / var(--dk-corner) / 1.5px; transition: transform .06s; } .shell-btn > * { position: absolute; pointer-events: none; }
 .shell-btn .ico { left: 50%; top: 9%; width: calc(43px * var(--s)); height: calc(43px * var(--s)); margin-left: calc(-21.5px * var(--s)); } .shell-name { left: 2px; right: 2px; bottom: 9%; text-align: center; font-size: calc(13.5px * var(--s)); line-height: 1.1; font-weight: 700; white-space: nowrap; }
@@ -96,9 +96,14 @@
 
 @media (orientation: portrait) {
   /* a calm ground, so that lava, sea and neon never shine through the controls */
-  .touch .thumbs.dock::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(180deg, transparent, #0b1018b0 32%, #0b1018eb 60%, #0b1018); }
+  .touch .thumbs.dock::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(180deg, transparent, #0b1018cc 16%, #0b1018f2 44%, #0b1018); }
 }
+/* no room for a second label over the jump: gold tile and blue button say it is on */
+@media (max-height: 720px) { .touch .tk-tag { display: none; } .touch .thumbs:has(.tk-tag) .tk-stack { bottom: calc(var(--top) + 4px); } }
 @media (orientation: landscape) {
+  /* the same calm ground behind both thumbs, and behind the figures of the ruler */
+  .touch .thumbs.dock::before { content: ''; position: absolute; z-index: -1; inset: 0; background: radial-gradient(ellipse calc(230px * var(--s)) calc(205px * var(--s)) at 0 100%, #0b1018c4 58%, transparent), radial-gradient(ellipse calc(230px * var(--s)) calc(205px * var(--s)) at 100% 100%, #0b1018c4 58%, transparent); }
+  .force-scale::before { content: ''; position: absolute; inset: -4px -13px -2px; background: var(--dk-ink); border-radius: 0 0 6px 6px; }
   .hud.touch { --lift: calc(14px + var(--sb)); }
   .touch .thumbs > .force { left: calc(var(--l0) + var(--bx) + var(--d) + 12px); right: calc(var(--r0) + var(--bx) + var(--d) + 12px); }
   .mid { left: calc(50% + (var(--sl) - var(--sr)) / 2); right: auto; translate: -50% 0; bottom: calc(58px + var(--sb)); max-width: none; display: flex; align-items: center; padding: 3px 12px 4px; white-space: nowrap; } .mid p { display: flex; } .mid p span { grid-auto-flow: column; align-items: baseline; gap: 5px; padding-right: 10px; } .mid p span + span { padding-left: 10px; } .mid b { font-size: 20px; line-height: 24px; min-width: 30px; text-align: left; } .mid small { display: flex; align-items: baseline; gap: 6px; min-height: 0; margin: 0; padding-left: 10px; font-size: 14px; border-left: 1.5px solid var(--dk-ink); }

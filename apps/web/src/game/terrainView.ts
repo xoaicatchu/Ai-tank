@@ -139,7 +139,7 @@ export class TerrainView {
     this.cols = Math.ceil(w / C); this.rows = Math.ceil(h / C);
     this.edge = distance(pm, w, h); this.burn = new Uint8Array(w * h); this.cap = new Uint16Array(w * h); this.along = new Uint16Array(w); this.wall = new Uint8Array(w * h);
     const worn = noise(); // bends lines that would be straight
-    const depth = new Uint16Array(w * h), caves = this.blocks.filter((b) => b.kind === 'cave');
+    const late = new Float32Array(w * h), depth = new Uint16Array(w * h), caves = this.blocks.filter((b) => b.kind === 'cave');
     const tops: { y: number; top: number; cos: number; up: boolean }[][] = Array.from({ length: w }, () => []);
     /** Height of the surface near (x, y), at most 16 px up or down. */
     const surf = (x: number, y: number) => { if (x < 0 || x >= w) return y; for (let k = Math.max(0, y - 16); k < Math.min(h, y + 16); k++) if (pm[k * w + x]) return k; return y + 16; };
@@ -157,7 +157,7 @@ export class TerrainView {
           const notch = !first && !inner && gap <= 45; if (first) { run += 1 / Math.max(0.5, cos); this.along[x] = run * D; first = false; }
           if (rowed) tops[x].push({ y, top, cos: cos / (Math.min(1, (cos - 0.3) / 0.35) * Math.min(1, (gap - 36) / 30)), up: gap > 58 });
           rocky = ledge || (m === 2 && gap > 900); d = rocky ? 130 : notch ? last : 0; // a notch in a cliff does not start new soil
-          if (gap < 130 && caves.length && caves.some((b) => x >= b.x && x < b.x + b.w && y > b.y && ceil < b.y + b.h)) for (let k = 1; k <= gap; k++) this.wall[i - k * w] = 1;
+          if (gap < 130 && caves.length && caves.some((b) => x >= b.x && x < b.x + b.w && y > b.y && ceil < b.y + b.h)) { const R = Math.min(gap / 2, 46); for (let k = 1; k <= gap; k++) { const q = Math.max(0, R - Math.min(k, gap - k)); this.wall[i - k * w] = 1; late[i - k * w] = R - Math.sqrt(R * R - q * q); } } // how much later it begins there: its mouth is as round as its end
                   }
         if (rocky && m !== 2 && y < h * 0.765 - 30 * (worn[100 * N + (x & 511)] / 255) + 12) { rocky = false; d = 0; if (tops[x].at(-1)?.y === y) tops[x].pop(); } // the foot of a rock, standing in soil
         d = Math.min(255, d + 1); depth[i] = d * 16;
@@ -181,7 +181,7 @@ export class TerrainView {
         const u = y - s, back = x - s; let v = d[i]; if (back >= 0 && back < bw) v = Math.min(v, d[i - s] + 3); if (u >= 0 && u < bh) { v = Math.min(v, d[i - s * bw] + 3); if (x > 0) v = Math.min(v, d[i - s * bw - 1] + 4); if (x < bw - 1) v = Math.min(v, d[i - s * bw + 1] + 4); } d[i] = v;
       } };
       pass(0, bh, 1); pass(bh - 1, -1, -1);
-      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const g = (y + ay) * w + x + ax; if (wall[g]) wall[g] = Phaser.Math.Clamp((d[y * bw + x] / 3 - 9 - wave[((y * 2) & 511) * N + ((x * 2) & 511)] / 34) * 7, 1, 150); }
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const g = (y + ay) * w + x + ax; if (wall[g]) wall[g] = Phaser.Math.Clamp((d[y * bw + x] / 3 - 9 - late[g] - wave[((y * 2) & 511) * N + ((x * 2) & 511)] / 34) * 7, 1, 150); }
     }
     this.piers = piersOf(map, this.blocks);
     for (const q of this.piers) for (let y = Math.max(0, q.y); y < h; y++) for (let x = q.x; x < q.x + q.w; x++) if (!pm[y * w + x] && inPier(q, x, y)) wall[y * w + x] = 150;

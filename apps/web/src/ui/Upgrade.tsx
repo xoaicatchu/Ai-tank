@@ -32,17 +32,17 @@ export function ShellUp({ id, pic, tank }: { id: WeaponId; pic?: boolean; tank: 
 /** Five steps, the last one is the boss; the stages behind you are filled. */
 export const RoadBar = ({ stage }: { stage: number }) => <span className="road-bar" role="img" aria-label={`${(stage - 1) % 5}/5`}>{[0, 1, 2, 3, 4].map((i) => <i key={i} className={i < (stage - 1) % 5 ? 'done' : i === (stage - 1) % 5 ? 'here' : ''} />)}</span>;
 /** The goal further on: the next boss, how far it is, and what beating it brings. `won`: the paint this very battle has unlocked. */
-export function BossRoad({ won }: { won?: number }) {
-  const { t, l } = useT(), stage = usePrefs((s) => s.stage), n = nextBoss(stage), b = bossOf(n), got = won === undefined ? null : BOSSES[won];
+export function BossRoad({ won, tank }: { won?: number; tank?: TankTypeId }) {
+  const { t, l } = useT(), stage = usePrefs((s) => s.stage), n = nextBoss(stage), b = bossOf(n), got = won === undefined ? null : BOSSES[won], paints = usePrefs((s) => s.paints), on = !!got && !!tank && paints[tank] === got.paint;
   return <div className="boss-road"><TankPic type={b.type} paint={b.paint} w={54} /><div><b><Icon n="crown" />{t('bossStage')} {n}: {l(b.name)}</b><RoadBar stage={stage} />
-    <small>{got ? <>{t('gotPaint')} {l(got.name)} <i style={{ background: got.paint }} /></> : <>{t('prize')}: {n === paintStage(BOSSES.indexOf(b)) && <>{t('newPaint')} <i style={{ background: b.paint }} />, </>}+200 {t('coins')}</>}</small></div></div>;
+    <small>{got ? <>{t('gotPaint')} {l(got.name)} <i style={{ background: got.paint }} /></> : <>{t('prize')}: {n === paintStage(BOSSES.indexOf(b)) && <>{t('newPaint')} <i style={{ background: b.paint }} />, </>}+200 {t('coins')}</>}</small></div>{got && tank && <button type="button" className="up-go paint-now" disabled={on} onClick={() => { click(); usePrefs.getState().set({ paints: { ...paints, [tank]: got.paint } }); }}>{on ? <><Icon n="check" />{t('painted')}</> : t('paintNow')}</button>}</div>;
 }
 /** What the battle brought, and the three upgrades that make sense now, without leaving the result. */
 export function Pay({ e, tank }: { e: Earned; tank: TankTypeId }) {
   const { t } = useT(), { pay } = e, d = daily(usePrefs((s) => s.daily)), list: [Key, number][] = [['payBase', pay.base], ['damage', pay.damage], ['payBoss', pay.boss], ['payStreak', pay.streak]];
   return <div className="pay"><div className="pay-sum panel cut"><b className="num"><Coin />+{pay.total}</b><ul>{list.filter(([, n]) => n > 0).map(([k, n]) => <li key={k}>{t(k)}{k === 'payStreak' ? ` x${e.streak}` : ''}<span className="num">+{n}</span></li>)}</ul>
     <ul className="pay-jobs">{missionsOf(d.day).map((m) => { const n = Math.min(m.goal, d.done[m.kind] ?? 0), ok = n >= m.goal, got = d.claimed.includes(m.kind); return <li key={m.kind} className={ok ? 'ok' : ''}><span>{t(`m_${m.kind}`)} {n}/{m.goal}</span>{got ? <Icon n="check" /> : ok ? <button type="button" onClick={() => { click(); takeMission(m.kind); }}><Coin />+{m.coins}</button> : <span className="num"><Coin />{m.coins}</span>}</li>; })}</ul></div>
-    <div className="pay-ups panel cut"><BossRoad won={e.paint} /><h3>{t('stronger')}<Coins /></h3><div className="pay-cards"><TankUps tank={tank} /><ShellUp id={e.shell} tank={tank} /></div></div></div>;
+    <div className="pay-ups panel cut"><BossRoad won={e.paint} tank={tank} /><h3>{t('stronger')}<Coins /></h3><div className="pay-cards"><TankUps tank={tank} /><ShellUp id={e.shell} tank={tank} /></div></div></div>;
 }
 
 /** Gift of the day and the three jobs of the day. */

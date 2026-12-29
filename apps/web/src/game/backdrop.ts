@@ -4,7 +4,7 @@ import type { MapId } from '@tl/shared';
 import { Rng, type Terrain } from '@tl/physics';
 import { usePrefs } from '../store';
 import { Air, Atmosphere, buildAir } from './air';
-import { hasArt, RANGES, SKY_FIT } from './art';
+import { art, hasArt, RANGES, SKY_FIT } from './art';
 import { buildProp, buildScene, LIQUID_W, propScale, propWidth } from './textures';
 
 type Img = Phaser.GameObjects.Image;
@@ -28,7 +28,7 @@ export class Backdrop {
   private layers: Img[][] = []; 
   private clouds: { img: Img; x: number; y: number; s: number; k: number }[] = [];
   private props: Prop[] = [];
-  private sea: { img: Img; back: boolean }[] = []; private glints: Img[] = []; private deep!: Phaser.GameObjects.Rectangle; private bands: Phaser.GameObjects.Graphics | null = null;
+  private sea: { img: Img; back: boolean }[] = []; private glints: Img[] = []; private deep!: Phaser.GameObjects.Rectangle; private bed: Phaser.GameObjects.TileSprite | null = null; private bands: Phaser.GameObjects.Graphics | null = null;
   private air: Air; private sky: Atmosphere; private floor: Phaser.GameObjects.Rectangle;
   private t = 0;
   constructor(private scene: Phaser.Scene, private map: MapId, private terrain: Terrain, private hazardY: number, seed: number, low: boolean, private spawns: { x: number }[], private onPropLost: (x: number, y: number) => void) {
@@ -82,6 +82,8 @@ export class Backdrop {
     if (!scene.textures.exists(key)) { this.bands = scene.add.graphics().setDepth(7); return; }
     for (let i = 0; i < 10; i++) { const back = i >= 5; this.sea.push({ img: scene.add.image(0, 0, key).setOrigin(0).setDepth(back ? -0.6 : 7).setTint(back ? 0xb9c4d0 : 0xffffff), back }); }
     this.deep = scene.add.rectangle(0, 0, 10, 10, hexNum(h.deep)).setOrigin(0).setDepth(7);
+    // the moon has no liquid to go on with: its rock does, down to the edge of the screen
+    if (map === 'MOON_BASE') { const k = 'moon-bed'; if (!scene.textures.exists(k)) scene.textures.addImage(k, art('tile-MOON_rock')); this.bed = scene.add.tileSprite(0, 0, 10, 10, k).setOrigin(0).setDepth(7.05).setTint(0x7683b4); }
     if (!scene.textures.exists(`${key}-glint`)) return;
     for (let i = 0; i < 5; i++) this.glints.push(scene.add.image(0, 0, `${key}-glint`).setOrigin(0).setDepth(7.1).setBlendMode(Phaser.BlendModes.ADD));
   }
@@ -163,6 +165,7 @@ export class Backdrop {
     run(this.sea.filter((s) => !s.back).map((s) => s.img), this.t * 9 * slow, y);
     run(this.sea.filter((s) => s.back).map((s) => s.img), -this.t * 5 * slow + 310, y - 9 + Math.sin(this.t * 0.9 + 2) * 1.2);
     run(this.glints, -this.t * 14 * slow + 120, y + 0.5); for (const g of this.glints) g.setAlpha(0.42 + 0.16 * Math.sin(this.t * 1.3));
+    if (this.bed) { const top = this.hazardY + 34, W = x1 - x0; this.bed.setVisible(bottom > top).setPosition(x0, top).setSize(W, Math.max(1, bottom - top)).setTileScale(512 / this.bed.texture.getSourceImage().width); this.bed.setTilePosition((x0 / 512) * this.bed.texture.getSourceImage().width, 0); }
     this.deep.setVisible(on).setPosition(x0, y + h - 8).setSize(x1 - x0, Math.max(1, bottom - y - h + 10));
   }
   /** Used only while the rendered strip of this map is missing. */

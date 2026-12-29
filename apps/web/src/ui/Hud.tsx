@@ -5,7 +5,7 @@ import { FLY_COOLDOWN, HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, WEAPONS, type Ite
 import { along, battle, CHARGE_SECONDS } from '../game/BattleScene';
 import { teamColor } from '../game/hudInk';
 import { click } from '../game/sound';
-import { useT } from '../i18n';
+import { news, useT } from '../i18n';
 import { rooms } from '../net/client';
 import { useApp, useHud, usePrefs, type HudTank } from '../store';
 import { Btn, Icon, ItemIcon, SkillIcon, TankPic } from './bits';
@@ -39,7 +39,7 @@ const Side = memo(function Side({ t, right, turn }: { t: HudTank; right?: boolea
   return <div className={`side ${right ? 'side-r' : ''} ${t.boss ? 'side-boss' : ''} ${t.alive ? '' : 'opacity-50 grayscale'}`} style={css({ '--t': teamColor(t.team) })}>
     <Face t={t} right={right} turn={turn} />
     <div className="side-main">
-      <div className="side-name">{t.boss && <Icon n="crown" className="side-crown" />}<b className="truncate">{t.name}</b>{t.level !== undefined && <em className="side-lv num">{t.level}</em>}<Status t={t} />{!t.connected && <span className="side-lost">{tr('left')}</span>}</div>
+      <div className="side-name">{t.boss && <Icon n="crown" className="side-crown" />}<b className="truncate">{t.boss ? t.name.replace(/^(Trùm|Boss) /, '') : t.name}</b>{t.level !== undefined && <em className="side-lv num">{t.level}</em>}<Status t={t} />{!t.connected && <span className="side-lost">{tr('left')}</span>}</div>
       <div className={`life ${q > 0 && q <= 0.25 ? 'life-low' : ''}`} role="meter" aria-label={`${tr('hp')} ${t.name}`} aria-valuenow={t.hp} aria-valuemin={0} aria-valuemax={t.maxHp} style={css({ ...hpInk(q), '--n': `${(HP_NOTCH / t.maxHp) * 100}%` })}>
         <div className="life-tube"><i className="lost" style={{ width: `${q * 100}%` }} /><i className="now" style={{ width: `${q * 100}%` }} />{t.shield > 0 && <i className="guard" style={{ width: `${Math.min(1, t.shield / t.maxHp) * 100}%` }} />}<u /></div>
         <span className="num">{t.hp}<small>/{t.maxHp}</small></span>
@@ -134,12 +134,12 @@ function Practice() {
       <Cap label={t('place')} className="wide" onClick={() => useHud.setState((s) => ({ placing: !s.placing }))}><Icon n="target" />{t('place')}</Cap></>}</div>;
 }
 export function Chat({ inRoom }: { inRoom?: boolean }) {
-  const chat = useApp((s) => s.chat), opened = useHud((s) => s.chatOpen), open = inRoom || opened, { t } = useT(), [v, set] = useState(''), box = useRef<HTMLDivElement>(null), [, tick] = useState(0);
+  const chat = useApp((s) => s.chat), opened = useHud((s) => s.chatOpen), open = inRoom || opened, { t, lang } = useT(), [v, set] = useState(''), box = useRef<HTMLDivElement>(null), [, tick] = useState(0);
   useEffect(() => { box.current?.scrollTo(0, 1e6); const i = setTimeout(() => tick((n) => n + 1), 6100); return () => clearTimeout(i); }, [chat.length, open]);
   const list = open ? chat : chat.filter((m) => Date.now() - m.at < 6000).slice(-2);
   return <div className={inRoom ? 'flex h-full flex-col' : 'w-[220px]'} data-hit={open || undefined}>
     {!inRoom && <Cap label={t('chat')} className="mb-1" onClick={() => useHud.setState({ chatOpen: !open })}><Icon n="chat" /></Cap>}
-    {(open || list.length > 0) && <div ref={box} data-scroll className={`${open ? 'panel' : ''} ${inRoom ? 'min-h-0 flex-1' : 'max-h-[104px]'} cut overflow-y-auto px-3 py-1.5 text-sm leading-snug`}>{list.map((m) => <p key={m.id} className="[text-shadow:0_1px_2px_#000]">{m.system ? <i className="text-steel">{m.text}</i> : <><b className="text-amber">{m.name}: </b>{m.text}</>}</p>)}</div>}
+    {(open || list.length > 0) && <div ref={box} data-scroll className={`${open ? 'panel' : ''} ${inRoom ? 'min-h-0 flex-1' : 'max-h-[104px]'} cut overflow-y-auto px-3 py-1.5 text-sm leading-snug`}>{list.map((m) => <p key={m.id} className="[text-shadow:0_1px_2px_#000]">{m.system ? <i className="text-steel">{news(m.text, lang)}</i> : <><b className="text-amber">{m.name}: </b>{m.text}</>}</p>)}</div>}
     {open && <form className="mt-1 flex gap-1" onSubmit={(e) => { e.preventDefault(); if (v.trim()) void rooms.chat(v); set(''); if (!inRoom) useHud.setState({ chatOpen: false }); }}><input className="field cut !min-h-9 !text-base" autoFocus={!inRoom} maxLength={160} value={v} placeholder={t('chat')} aria-label={t('chat')} onChange={(e) => set(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && useHud.setState({ chatOpen: false })} /><Btn type="submit" className="!min-h-9 !px-3">{t('send')}</Btn></form>}
   </div>;
 }

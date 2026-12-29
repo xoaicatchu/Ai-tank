@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TANKS, WEAPONS } from '@tl/shared';
 import { settle } from '../src/growth';
-import { practice, resume, stageRun, type LocalSession } from '../src/game/session';
+import { practice, ReplaySession, resume, stageRun, type LocalSession } from '../src/game/session';
 import { clean, usePrefs } from '../src/store';
 
 const box = new Map<string, string>();
@@ -40,4 +40,11 @@ it('damaged settings go back to their defaults one by one', () => {
   expect(c).toMatchObject({ lang: 'vi', music: 1, name: d.name, tank: d.tank, coins: d.coins, stage: 12, loadout: ['SHIELD'], ups: { RANGER: { armor: 10, gun: 0 } }, shells: { HEAVY: 3 }, daily: { day: 0, claimed: [] }, gift: { day: 0, row: 0 } });
   for (const t of Object.values(TANKS)) expect(c.paints[t.id]).toMatch(/^#/); expect(Object.keys(c.shells).every((k) => k in WEAPONS)).toBe(true); for (const v of [null, 5, 'x', []]) expect(clean(v, d).name).toBe(d.name);
   expect(clean({ lang: 'en', name: 'Pháo thủ 7048' }, d).name).toBe('Gunner 7048');
+});
+it('a replay cuts the thinking time from the clock of the turn as well', () => {
+  const s = stageRun('1v1')(), at = 1000, turn = (at: number) => ({ type: 'turn:start', at, seq: at, endsAt: at + 25000 }), r = new ReplaySession({ version: '', start: { ...s.snapshot(), serverTime: at }, events: [turn(2000), turn(80000), turn(200000)] } as never);
+  for (let i = 0; i < 100; i++) r.update(250); const all = r.drain(); expect(all).toHaveLength(3); for (const e of all) expect((e as { endsAt: number }).endsAt - e.at).toBe(25000);
+});
+it('the first two stages bring only tanks with little health and nothing that heals', () => {
+  for (const tank of ['RANGER', 'FALCON'] as const) for (let i = 0; i < 12; i++) { usePrefs.getState().set({ stage: 1 + (i % 2), tank }); const p = stageRun('1v1')().players[1]; expect(['RANGER', 'FALCON', 'PHANTOM', 'THUNDER']).toContain(p.type); expect(p.loadout.some((x) => ['REPAIR', 'SHIELD', 'SKILL'].includes(x))).toBe(false); }
 });

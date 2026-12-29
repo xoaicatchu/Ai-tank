@@ -55,13 +55,13 @@ export interface Hud {
   ready: boolean; config: MatchConfig | null; mine: string[]; team: number | null; kind: 'local' | 'online' | 'replay';
   tanks: HudTank[]; current: string | null; round: number; turnId: number; wind: number; phase: Phase; endsAt: number; left: number;
   /** the tank the panel shows: mine, or whichever local player has the turn */
-  self: string | null; myTurn: boolean; fuel: number; angle: number; power: number; dir: 1 | -1; /** the fire button is held and the force runs */ charging: boolean; last: { angle: number; power: number } | null;
+  self: string | null; myTurn: boolean; fuel: number; angle: number; power: number; dir: 1 | -1; /** the fire button is held and the force runs */ charging: boolean; /** the finger has slid off the fire button: letting go takes the shot back */ out: boolean; last: { angle: number; power: number } | null;
   weapon: WeaponId; ammo: Partial<Record<WeaponId, number>>; items: Partial<Record<ItemId, number>>; itemUsed: boolean; flying: boolean; teleporting: boolean; placing: boolean;
   free: boolean; result: MatchResult | null; /** who ended in the water, the lava, the chasm */ fallen: string[]; eloDelta: Record<string, { before: number; delta: number }>; menu: boolean; /** the page that explains mouse and keyboard */ guide: boolean; /** the tank's own skill would reach nobody */ far: boolean; chatOpen: boolean; banner: { text: string; sub?: string; key: number; /** the red band that announces a boss */ boss?: boolean } | null; /** the turns of the others run at double speed */ fast: boolean; gravity: number;
 }
 export const emptyHud: Hud = {
   ready: false, config: null, mine: [], team: null, kind: 'local', tanks: [], current: null, round: 1, turnId: 0, wind: 0, phase: 'aiming', endsAt: 0, left: 0, self: null, myTurn: false,
-  fuel: 100, angle: 45, power: 50, dir: 1, charging: false, last: null, weapon: 'STANDARD', ammo: {}, items: {}, itemUsed: false, flying: false, teleporting: false, placing: false, free: false,
+  fuel: 100, angle: 45, power: 50, dir: 1, charging: false, out: false, last: null, weapon: 'STANDARD', ammo: {}, items: {}, itemUsed: false, flying: false, teleporting: false, placing: false, free: false,
   result: null, fallen: [], eloDelta: {}, menu: false, guide: false, far: false, chatOpen: false, banner: null, fast: false, gravity: 1,
 };
 export const useHud = create<Hud>(() => ({ ...emptyHud }));

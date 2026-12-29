@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { armorMul, bossOf, BOT_NAMES, BOT_NAMES_EN, ENGINE_VERSION, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
+import { armorMul, bossOf, BOT_NAMES, BOT_NAMES_EN, ENGINE_VERSION, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTanks, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -95,7 +95,7 @@ export class ReplaySession implements Session {
     this.events = [...data.events].sort((a, b) => a.at - b.at || a.seq - b.seq).map((e) => {
       const gap = e.at - prev; prev = e.at;
       if (gap > 1100) shift += gap - 1100;
-      return { ...e, at: e.at - shift };
+      return { ...e, at: e.at - shift, ...(e.type === 'turn:start' && e.endsAt ? { endsAt: e.endsAt - shift } : {}) } as GameEvent;
     });
   }
   now() { return this.clock; }
@@ -117,8 +117,8 @@ const seed = () => Math.floor(Math.random() * 1e9);
 const me = (id: string, team: number): PlayerSetup => ({ id, name: usePrefs.getState().name, team, ...myLoadout() });
 /** The player with everything bought so far: only against bots and in practice, never online or against a friend on the same screen. */
 const grown = (): PlayerSetup => { const p = usePrefs.getState(), u = p.ups[p.tank]; return { ...me('me', 0), tough: armorMul(u?.armor ?? 0), power: gunMul(u?.gun ?? 0), shells: p.shells, level: tankLevel(u) }; };
-export const botSetup = (i: number, team: number, level: BotLevel): PlayerSetup => {
-  const old = met(), type = pick(TANK_IDS.filter((t) => t !== usePrefs.getState().tank && !old.slice(0, 4).includes(t))), name = pick(BOT_NAMES.filter((n) => !old.includes(n)));
+export const botSetup = (i: number, team: number, level: BotLevel, from: readonly TankTypeId[] = TANK_IDS): PlayerSetup => {
+  const old = met(), other = from.filter((t) => t !== usePrefs.getState().tank), fresh = other.filter((t) => !old.slice(0, 4).includes(t)), type = pick(fresh.length ? fresh : other), name = pick(BOT_NAMES.filter((n) => !old.includes(n)));
   try { localStorage.setItem(MET, JSON.stringify([name, type, ...old].slice(0, 24))); } catch { /* private mode: only the memory of the last opponents is lost */ }
   return { id: `bot${i}`, name: usePrefs.getState().lang === 'vi' ? name : BOT_NAMES_EN[BOT_NAMES.indexOf(name)], team, type, paint: TANKS[type].color, loadout: botPerks(type), bot: level };
 };
@@ -128,7 +128,7 @@ export function vsAi(mode: Exclude<GameMode, 'practice'>, map: MapId, stage: num
   const boss = isBoss(stage), vi = usePrefs.getState().lang === 'vi', chief = bossOf(stage);
   // the boss of a stage is always the same tank, so a second try meets the same opponent
   const grade = (b: PlayerSetup, i: number): PlayerSetup => { const p = boss && !i ? { ...b, type: chief.type, paint: chief.paint, name: `${vi ? 'Trùm' : 'Boss'} ${chief.name[vi ? 'vi' : 'en']}`, boss: true } : b, n = boss && i ? stage - 1 : stage /* those beside a boss are ordinary tanks */; return { ...p, loadout: stagePerks(n, p.type), tough: stageTough(n), power: stagePower(n) }; };
-  const players = [grown(), ...Array.from({ length: n - 1 }, (_, i) => ({ ...botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, stageLevel(stage)), stage, level: stage })).map((b, i) => (b.team ? grade(b, i) : b))];
+  const players = [grown(), ...Array.from({ length: n - 1 }, (_, i) => ({ ...botSetup(i, mode === 'ffa' ? i + 1 : (i + 1) % 2, stageLevel(stage), stageTanks(stage)), stage, level: stage })).map((b, i) => (b.team ? grade(b, i) : b))];
   return new LocalSession({ mode, map, seed: seed(), turnSeconds, items: true, friendlyFire: true, crates: true, ranked: false, stage }, players, ['me']);
 }
 const otherMap = (m: MapId) => pick(MAP_IDS.filter((x) => x !== m));

@@ -36,10 +36,12 @@ function Support({ self }: { self: HudTank }) {
 function Loaded({ self }: { self: HudTank }) {
   const { weapon, ammo, myTurn, flying } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, myTurn: s.myTurn, flying: s.flying })), { l, t } = useT(), ref = useRef<HTMLButtonElement>(null), [open, set] = useState(false), w = WEAPONS[weapon], n = ammo[weapon] ?? w.ammo;
   useEffect(() => { if (!myTurn || flying) set(false); }, [myTurn, flying]);
+  // a touch anywhere else closes it and still does what it was meant for
+  useEffect(() => { if (!open) return; const f = (e: PointerEvent) => { if (!(e.target as Element).closest?.('.picker, .loaded')) set(false); }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, [open]);
   const go = () => { if (flying) { complain('shells', l({ vi: 'Đang bật Bay, tắt Bay để chọn đạn', en: 'Fly is on, cancel it to pick a shell' })); sound()?.sfx('error'); shake(ref.current); } else { click(); set(!open); } };
   return <><button ref={ref} type="button" {...press} className={`tk-tile loaded ${open ? 'on' : ''}`} data-state={flying ? 'fly' : 'ready'} disabled={!myTurn} aria-disabled={flying || undefined} aria-expanded={open} aria-label={`${t('shells')}: ${l(w.name)}`} onClick={go}>
     <Plate w={60} h={62} foot={43} /><svg className="tk-more" viewBox="0 0 12 8" aria-hidden><path d="M2 6.500L6 2L10 6.500" /></svg><span className="tk-art"><ShellIcon id={weapon} className="ico" /></span><i className="tk-n num">{n < 0 ? '\u221e' : n}</i><b>{t('dkShell')}</b></button>
-    {open && <><div className="picker-out" data-hit onPointerDown={() => set(false)} /><div className="picker" data-hit><Shells self={self} picked={() => set(false)} /></div></>}</>;
+    {open && <div className="picker" data-hit><Shells self={self} picked={() => set(false)} /></div>}</>;
 }
 /** Only the shells this tank carries, with the rounds that are left. */
 function Shells({ self, picked }: { self: HudTank; picked: () => void }) {
@@ -60,9 +62,9 @@ function Mid({ self }: { self: HudTank }) {
 }
 /** One line over the controls: how to finish or take back what has begun, or why a press did nothing. */
 function Line() {
-  const text = useNote((s) => (s.place ? s.text : '')), key = useNote((s) => s.key), now = useHud((s) => (!s.myTurn ? null : s.charging ? 'charge' : s.flying ? 'fly' : null)), { l } = useT();
-  return <div className="tk-line" aria-live="polite">{text && now !== 'charge' ? <p key={key} className="bad"><svg viewBox="0 0 16 16" aria-hidden><circle cx="8" cy="8" r="7" /><path d="M8 4.3v4.2M8 11.4v.1" /></svg>{text}</p>
-    : now && <p key={now}>{now === 'charge' ? l({ vi: 'Thả để bắn, kéo ra ngoài để huỷ', en: 'Let go to fire, slide off to cancel' }) : l({ vi: 'Ngắm rồi bắn: xe bay tới chỗ rơi', en: 'Aim and fire: the tank flies there' })}</p>}</div>;
+  const text = useNote((s) => (s.place ? s.text : '')), key = useNote((s) => s.key), now = useHud((s) => (!s.myTurn ? null : s.out ? 'out' : s.charging ? 'charge' : s.flying ? 'fly' : null)), { l } = useT();
+  return <div className="tk-line" aria-live="polite">{text && now !== 'charge' && now !== 'out' ? <p key={key} className="bad"><svg viewBox="0 0 16 16" aria-hidden><circle cx="8" cy="8" r="7" /><path d="M8 4.3v4.2M8 11.4v.1" /></svg>{text}</p>
+    : now && <p key={now}>{now === 'out' ? l({ vi: 'HUỶ: thả tay là không bắn', en: 'CANCEL: let go and nothing is fired' }) : now === 'charge' ? l({ vi: 'Thả để bắn, kéo ra ngoài để huỷ', en: 'Let go to fire, slide off to cancel' }) : l({ vi: 'Ngắm rồi bắn: xe bay tới chỗ rơi', en: 'Aim and fire: the tank flies there' })}</p>}</div>;
 }
 /** The first turn on a phone: the stick has no labels, so say once what it does. Gone when both ways were tried, at a tap, or with the shot. */
 function Teach() {

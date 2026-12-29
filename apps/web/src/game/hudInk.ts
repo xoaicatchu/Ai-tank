@@ -98,6 +98,16 @@ export function drawSight(g: G, x: number, y: number, u: number, color: number, 
   for (const [e, w, c] of [[0.56 + 1.9 / r, 3.3, INKS.ink], [0.56, 1.5, color]] as const) for (let i = 0; i < 4; i++) arc((i + 0.5) * 1.5708, e, w, c);
   dot(g, x, y, 4.6 * u, INKS.ink); dot(g, x, y, 2.7 * u, color);
 }
+/** The sight on a tank: four corners around it, `w` and `h` from its middle, and a small dot where the shell meets it. */
+export function drawCorners(g: G, x: number, y: number, w: number, h: number, u: number, color: number, at: P) {
+  const L = 10 * u, bar = (e: number, c: number) => { for (const a of [-1, 1]) for (const b of [-1, 1]) { const X = x + a * w, Y = y + b * h, t = 1.4 * u + e, box = (x0: number, y0: number, x1: number, y1: number) => g.fillStyle(c, 1).fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); box(X + a * t, Y + b * t, X - a * (L + e), Y - b * t); box(X + a * t, Y + b * t, X - a * t, Y - b * (L + e)); } };
+  bar(1.8 * u, INKS.ink); bar(0, color); dot(g, at.x, at.y, 4 * u, INKS.ink); dot(g, at.x, at.y, 2.3 * u, color);
+}
+/** A small arrow that turns back: the place lies behind the tank. */
+export function drawBack(g: G, x: number, y: number, u: number, color: number) {
+  g.fillStyle(color, 1).fillRect(x - 3 * u, y - 5.5 * u, 8 * u, 2.4 * u).fillRect(x + 2.6 * u, y - 5.5 * u, 2.4 * u, 9.2 * u).fillRect(x - 2 * u, y + 1.3 * u, 7 * u, 2.4 * u);
+  g.fillTriangle(x - 6 * u, y + 2.5 * u, x - 1 * u, y - 2 * u, x - 1 * u, y + 7 * u);
+}
 /** The flag of a rival: a short pole on the back of the hull and a swallow-tailed cloth that waves away from the gun. */
 export function drawFlag(g: G, x: number, y: number, u: number, color: number, way: number, time: number) {
   const h = 25 * u, w = 19 * u, t = 11 * u, top = y - h, n = 5, wave = (f: number) => Math.sin(time * 5 - f * 4) * 1.6 * f * u, cloth = (e: number): P[] => {

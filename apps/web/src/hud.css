@@ -99,8 +99,8 @@
 }
 
 /* rival outside the picture of an upright screen */
-.edge { left: 0; display: flex; align-items: center; height: 44px; min-width: 52px; margin-top: -22px; padding: 0; font: 800 17px/26px var(--font-stencil); color: #fff; cursor: pointer; transition: top .15s linear; } .edge > span { display: flex; align-items: center; gap: 2px; padding: 0 9px 0 3px; background: linear-gradient(#26354a 50%, #1e2a3b 50%); border: 2px solid #0b1018; border-left: 0; border-radius: 0 5px 5px 0; } .edge svg { width: 17px; height: 17px; scale: -1 1; fill: var(--t); stroke: #05080d; stroke-width: 1.5; animation: nudge .8s ease-in-out infinite alternate; }
-.edge-r { left: auto; right: 0; justify-content: flex-end; } .edge-r > span { flex-direction: row-reverse; padding: 0 3px 0 9px; border: 2px solid #0b1018; border-right: 0; border-radius: 5px 0 0 5px; } .edge-r svg { scale: 1 1; } @keyframes nudge { to { transform: translateX(3px); } }
+.edge { left: 8px; display: flex; align-items: center; height: 44px; min-width: 52px; margin-top: -22px; padding: 0; font: 800 17px/26px var(--font-stencil); color: #fff; cursor: pointer; transition: top .15s linear; } .edge > span { display: flex; align-items: center; gap: 2px; padding: 0 9px 0 3px; background: linear-gradient(#26354a 50%, #1e2a3b 50%); border: 2px solid #0b1018; border-radius: 5px; } .edge svg { width: 17px; height: 17px; scale: -1 1; fill: var(--t); stroke: #05080d; stroke-width: 1.5; animation: nudge .8s ease-in-out infinite alternate; }
+.edge-r { left: auto; right: 8px; justify-content: flex-end; } .edge-r > span { flex-direction: row-reverse; padding: 0 3px 0 9px; } .edge-r svg { scale: 1 1; } @keyframes nudge { to { transform: translateX(3px); } }
 
 /* Screens held upright. Top: both sides next to each other, clock and wind under them. For the bottom
    see ui/Thumbs.css. */
@@ -135,10 +135,10 @@
 /* upright, the mini map, the clock and the settings key share one line; with four on a side the names need that room and the map moves down */
 @media (orientation: portrait) and (max-width: 599px) {
   .hud.touch { --side: 43px; --tc: 0px; --clock: 168px; --mini: calc(50vw - 84px - var(--g) - 6px); } .hud.touch:has(.mate) { --tc: 70px; --clock: 196px; --mini: 112px; }
-  .touch .side-face { width: 47px; height: 38px; } .touch .side-main { margin-left: -9px; padding-top: 0; } .touch .side-r .side-main { margin: 0 -9px 0 0; } .touch .side-name { font-size: 12px; line-height: 14px; padding: 0 3px 2px 12px; } .touch .side-r .side-name { padding: 0 12px 2px 3px; } .touch .life { height: 15px; margin-bottom: 6px; } .touch .life > span { font-size: 15px; line-height: 15px; } .touch .life small { font-size: 11.5px; } .touch .life-tube { box-shadow: 0 0 0 1px; }
+  .touch .side-face { width: 47px; height: 38px; } .touch .side-main { margin-left: -9px; padding-top: 0; } .touch .side-r .side-main { margin: 0 -9px 0 0; } .touch .side-name { font-size: 12px; line-height: 14px; padding: 0 3px 2px 12px; } .touch .side-r .side-name { padding: 0 12px 2px 3px; } .touch .life { height: 15px; margin-bottom: 6px; } .touch .life > span { font-size: 15px; line-height: 15px; } .touch .life small { font-size: 12px; } .touch .life-tube { box-shadow: 0 0 0 1px; }
   .touch .life::after { bottom: -6px; height: 2px; }
   .touch .clock { height: 48px; } .touch .wind { inset: 9px 0 auto; } .touch .vane { height: 29px; padding: 0 27px 0 7px; } .touch .vane-r { padding: 0 7px 0 27px; } .touch .vane svg { width: 26px; height: 11px; } .touch .vane b { font-size: 18px; } .touch .clock-c { width: 48px; height: 48px; margin-left: -24px; font-size: 22px; }
-  .touch .whose { margin-top: -5px; padding: 0 8px; font-size: 13px; line-height: 17px; max-width: 168px; } .touch .whose span { font-size: 11.5px; }
+  .touch .whose { margin-top: -5px; padding: 0 8px; font-size: 13px; line-height: 17px; max-width: 176px; } .touch .whose span { font-size: 12px; }
   .touch .cap.back { position: static; } .touch .under .lab { top: 68px; } .touch .tip { top: calc(var(--g) + var(--st) + var(--side) + var(--tc) + 74px); }
 }
 @media (orientation: landscape) { .touch .cap.back { position: static; } .touch .tip { top: 92px; }
@@ -157,6 +157,6 @@
 .boss-in { left: 0; right: 0; top: 30%; z-index: 5; display: grid; justify-items: center; gap: 2px; padding: 12px 0 14px; text-align: center; color: #fff; background: linear-gradient(180deg, #ffc53d 4px, #05080d 4px 7px, #c21626 7px 50%, #a30f1e 50% calc(100% - 7px), #05080d calc(100% - 7px) calc(100% - 4px), #ffc53d calc(100% - 4px)); animation: boss-in 2.6s cubic-bezier(.2, .9, .2, 1) both; pointer-events: none; }
 .boss-in b { display: flex; align-items: center; gap: .3em; font: 800 clamp(44px, 10vh, 84px)/1 var(--font-stencil); text-transform: uppercase; color: #ffd45e; paint-order: stroke fill; -webkit-text-stroke: 6px #05080d; } .boss-in .icon { width: .62em; height: .62em; fill: #ffc53d; } .boss-in span { font: 800 clamp(20px, 4.2vh, 34px)/1.15 var(--font-stencil); paint-order: stroke fill; -webkit-text-stroke: 4px #05080d; }
 @keyframes boss-in { 0% { opacity: 0; clip-path: inset(0 50%); } 14%, 84% { opacity: 1; clip-path: inset(0 0); } 100% { opacity: 0; clip-path: inset(0 0); } }
-.side-crown.side-crown { flex: none; width: 19px; height: 19px; fill: #ffc53d; } .hud.hud .side-boss .life-tube { box-shadow: 0 0 0 2px #05080d, 0 0 0 4px #f7303c, 0 0 0 5.5px #05080d; } .hud.hud .side-boss .side-name b { color: #ffd45e; } .hud.hud .side-boss .side-face .f1 { fill: #b51524; }
+.side-crown.side-crown { flex: none; margin-inline: -3px; width: 19px; height: 19px; fill: #ffc53d; } .hud.hud .side-boss .life-tube { box-shadow: 0 0 0 2px #05080d, 0 0 0 4px #f7303c, 0 0 0 5.5px #05080d; } .hud.hud .side-boss .side-name b { color: #ffd45e; } .hud.hud .side-boss .side-face .f1 { fill: #b51524; }
 .hud.hud .fast { min-height: 44px; gap: 8px; }
 .hud.hud.hud .fast .key { position: static; } .hud.hud.hud .fast { padding: 0 16px; }

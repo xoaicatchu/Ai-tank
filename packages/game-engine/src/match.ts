@@ -84,8 +84,8 @@ export class Match implements World {
     const teams = [...new Set(this.tanks.map((t) => t.team))];
     this.rng.shuffle(teams);
     if (config.mode === 'practice') teams.sort((a, b) => a - b);
-    // the first stages teach: the player always opens
-    if (config.stage && config.stage <= 3) { const own = setups.find((p) => !p.bot)?.team; teams.sort((a, b) => +(b === own) - +(a === own)); }
+    // the first stages teach: the player always opens, also against the first boss
+    if (config.stage && (config.stage <= 3 || config.stage === 5)) { const own = setups.find((p) => !p.bot)?.team; teams.sort((a, b) => +(b === own) - +(a === own)); }
     const byTeam = teams.map((k) => this.tanks.filter((t) => t.team === k && t.bot !== 'dummy'));
     for (let i = 0; i < Math.max(...byTeam.map((g) => g.length)); i++) for (const g of byTeam) if (g[i]) this.order.push(g[i].id);
     for (const p of setups) if (p.bot && p.bot !== 'dummy') this.brains.set(p.id, new AiBrain(p.bot, this.rng.int(1, 1e9), p.stage));
