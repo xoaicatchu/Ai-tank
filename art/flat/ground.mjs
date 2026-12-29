@@ -1,36 +1,31 @@
 // The ground: quiet flat tiles (512 game px, 2 px each), the bold strip on its surface, walls.  node ground.mjs DEST
-import { curve, f1, grad, mix, rng, round, save, svg } from './lib.mjs';
+import { curve, f1, mix, rng, round, save, svg } from './lib.mjs';
 const M = 1024, out = [];
 /** Repeats a shape across the seams of the tile. */
 const wrap = (x, y, r, draw) => { let s = ''; for (const dx of [-M, 0, M]) for (const dy of [-M, 0, M]) if (x + dx > -r && x + dx < M + r && y + dy > -r && y + dy < M + r) s += `<g transform="translate(${f1(x + dx)} ${f1(y + dy)})">${draw}</g>`; return s; };
 const blob = (r, R, n = 8, sq = 0.6, j = 0.22) => curve(Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.2832, q = R * (1 - j + r() * j * 2); return [Math.cos(a) * q, Math.sin(a) * q * sq]; }), true);
 const band = (r, y, h, amp) => { const a = r() * 6.28, b = r() * 6.28, f = (x, o) => y + o + amp * Math.sin((x / M) * 6.2832 + a) + amp * 0.5 * Math.sin((x / M) * 12.566 + b + o); const p = [], q = []; for (let x = -64; x <= M + 64; x += 64) { p.push([x, f(x, 0)]); q.unshift([x, f(x, h)]); } return `${curve(p)}L${q[0]}${curve(q).replace(/^M[^C]*/, '')}Z`; };
-const stone = (r, R, c, lite, dark) => { const n = 7, a0 = r() * 6, pts = Array.from({ length: n }, (_, i) => { const a = a0 + (i / n) * 6.2832, q = R * (0.84 + r() * 0.3); return [Math.cos(a) * q, Math.sin(a) * q * 0.76, R * 0.3]; }), d = round(pts), id = `s${Math.floor(r() * 1e9)}`; return `<clipPath id="${id}"><path d="${d}"/></clipPath><path d="${d}" fill="${c}"/><g clip-path="url(#${id})"><path d="${d}" fill="${lite}" transform="translate(${f1(-R * 0.16)} ${f1(-R * 0.36)})"/></g><path d="${d}" fill="none" stroke="${dark}" stroke-width="${f1(Math.max(3, R * 0.16))}"/>`; };
-/** Soil: one colour, two soft bands, a few stones. */
-function soil(name, seed, base, { stones = 9, tone = ['#a99c8f', '#cabfb2'], dark = 0.16, extra = () => '' } = {}) {
+// The tiles repeat every 512 game px, so they hold only what nobody can count: calm colour, bands and faint patches that close over all four edges.
+// Stones, plates, cracks, lava, shells and the like are placed once each by apps/web/src/game/terrainMarks.ts, which uses the same colours.
+/** Soil: one colour, soft bands, faint patches. */
+function soil(name, seed, base, { dark = 0.16 } = {}) {
   const r = rng(seed), lo = mix(base, '#1c1030', dark), hi = mix(base, '#fff2d8', 0.09); let s = `<rect width="${M}" height="${M}" fill="${base}"/>`;
   s += `<path d="${band(r, 180, 150, 26)}" fill="${lo}" opacity=".55"/><path d="${band(r, 640, 190, 30)}" fill="${lo}" opacity=".55"/><path d="${band(r, 430, 70, 24)}" fill="${hi}" opacity=".7"/>`;
   for (let i = 0; i < 16; i++) { const x = r() * M, y = r() * M; s += wrap(x, y, 60, `<path d="${blob(r, 14 + r() * 26, 7, 0.42)}" fill="${i % 3 ? lo : hi}" opacity=".7"/>`); }
-  for (let i = 0; i < stones; i++) { const x = r() * M, y = r() * M, R = 13 + r() ** 2 * 26; s += wrap(x, y, 60, stone(r, R, tone[0], tone[1], mix(base, '#120a18', 0.45))); }
-  out.push([`tile-${name}`, M, M, svg(M, M, s + extra(r))]);
+  out.push([`tile-${name}`, M, M, svg(M, M, s)]);
 }
-/** Rock: one calm colour, large slanted planes in close tones, some rounded plates, a few cracks. */
-function rock(name, seed, base, { vary = 0.07, plates = 15, veins = null, flat = 0.62 } = {}) {
-  const r = rng(seed), lo = mix(base, '#0c0818', 0.13), hi = mix(base, '#ffffff', 0.07), joint = mix(base, '#0c0818', 0.36); let s = `<rect width="${M}" height="${M}" fill="${base}"/><path d="${band(r, 90, 210, 34)}" fill="${lo}" opacity=".7"/><path d="${band(r, 560, 240, 40)}" fill="${lo}" opacity=".7"/>`;
-  for (let i = 0; i < plates; i++) {
-    const w = 90 + r() * 130, h = w * flat * (0.7 + r() * 0.4), t = (r() - 0.4) * 2 * vary, c = t > 0 ? mix(base, '#ffffff', t) : mix(base, '#0c0818', -t * 1.4), k = () => (r() - 0.5) * 0.24, d = round([[w * (0.12 + k()), h * 0.08], [w * (0.62 + k()), 0], [w, h * (0.34 + k())], [w * 0.9, h * (0.82 + k() * 0.5)], [w * (0.4 + k()), h], [0, h * (0.66 + k())]], 22), id = `r${Math.floor(r() * 1e9)}`;
-    s += wrap(((i % 4) / 4) * M + r() * 170, ((Math.floor(i / 4) + 0.5 * (i % 2) + r() * 0.3) / 4) * M, 260, `<clipPath id="${id}"><path d="${d}"/></clipPath><path d="${d}" fill="${joint}" opacity=".55" transform="translate(3 9)"/><path d="${d}" fill="${c}"/><g clip-path="url(#${id})"><path d="${d}" fill="none" stroke="${mix(c, '#ffffff', 0.13)}" stroke-width="13" transform="translate(4 7)"/><path d="M0 ${f1(h * 0.7)}L${f1(w)} ${f1(h * 0.58)}V${f1(h)}H0Z" fill="${mix(c, '#0c0818', 0.13)}"/></g>`);
-  }
-  for (let i = 0; i < 6; i++) s += wrap(r() * M, r() * M, 90, `<path d="M0 0l22 18l-8 20l24 18l-4 18" fill="none" stroke="${joint}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`);
-  if (veins) for (const p of [[[90, -20], [140, 120], [80, 260], [170, 400], [150, 520]], [[620, 200], [700, 330], [650, 470], [760, 600], [720, 760], [800, 900]], [[330, 640], [420, 720], [380, 860], [470, 960]]]) { const d = curve(p); s += `<path d="${d}" fill="none" stroke="#7a1c10" stroke-width="34" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#ff5a1c" stroke-width="20" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#ffc83e" stroke-width="7" stroke-linecap="round"/>`; }
+/** Rock: one calm colour, two bands, faint slanted patches. */
+function rock(name, seed, base) {
+  const r = rng(seed), lo = mix(base, '#0c0818', 0.13), hi = mix(base, '#ffffff', 0.05); let s = `<rect width="${M}" height="${M}" fill="${base}"/><path d="${band(r, 90, 210, 34)}" fill="${lo}" opacity=".7"/><path d="${band(r, 560, 240, 40)}" fill="${lo}" opacity=".7"/>`;
+  for (let i = 0; i < 18; i++) { const x = r() * M, y = r() * M; s += wrap(x, y, 90, `<path d="${blob(r, 24 + r() * 42, 7, 0.36)}" fill="${i % 3 ? lo : hi}" opacity=".55"/>`); }
   out.push([`tile-${name}`, M, M, svg(M, M, s)]);
 }
 soil('GREEN_soil', 3, '#9a5f34'); rock('GREEN_rock', 4, '#6a5560');
-soil('DESERT_soil', 5, '#dc9a4c', { tone: ['#c07c3e', '#e8b26e'], dark: 0.12 }); rock('DESERT_rock', 6, '#a8552f', { flat: 0.4 });
-soil('FROZEN_soil', 7, '#a6cdea', { tone: ['#7fa9d0', '#dff1fc'], dark: 0.13 }); rock('FROZEN_rock', 8, '#5a83b8');
-soil('VOLCANO_soil', 9, '#5c4148', { tone: ['#7c5c62', '#99777b'], dark: 0.24 }); rock('VOLCANO_rock', 10, '#43303c', { veins: true });
-soil('CITY_soil', 11, '#7b6557', { tone: ['#9c9a9c', '#c3c1c1'], stones: 12, extra: (r) => Array.from({ length: 7 }, () => wrap(r() * M, r() * M, 60, `<rect x="-22" y="-12" width="44" height="22" rx="4" fill="#b8553c" stroke="#4d2a26" stroke-width="4" transform="rotate(${f1(r() * 90 - 45)})"/>`)).join('') }); rock('CITY_rock', 12, '#58525c');
-soil('MOON_soil', 13, '#b9bfd2', { tone: ['#969db6', '#dfe3ee'], dark: 0.12, extra: (r) => Array.from({ length: 6 }, () => { const R = 26 + r() * 34; return wrap(r() * M, r() * M, 80, `<ellipse rx="${f1(R)}" ry="${f1(R * 0.62)}" fill="#dde1ec"/><ellipse cx="0" cy="${f1(R * 0.06)}" rx="${f1(R * 0.82)}" ry="${f1(R * 0.48)}" fill="#8d94ae"/><ellipse cx="${f1(R * 0.1)}" cy="${f1(R * 0.16)}" rx="${f1(R * 0.66)}" ry="${f1(R * 0.34)}" fill="#a3a9c0"/>`); }).join('') }); rock('MOON_rock', 14, '#7a81a0');
+soil('DESERT_soil', 5, '#dc9a4c', { dark: 0.12 }); rock('DESERT_rock', 6, '#a8552f');
+soil('FROZEN_soil', 7, '#a6cdea', { dark: 0.13 }); rock('FROZEN_rock', 8, '#5a83b8');
+soil('VOLCANO_soil', 9, '#5c4148', { dark: 0.24 }); rock('VOLCANO_rock', 10, '#43303c');
+soil('CITY_soil', 11, '#7b6557'); rock('CITY_rock', 12, '#58525c');
+soil('MOON_soil', 13, '#b9bfd2', { dark: 0.12 }); rock('MOON_rock', 14, '#7a81a0');
 
 // ---------------------------------------------------------------- walls
 {
@@ -38,10 +33,9 @@ soil('MOON_soil', 13, '#b9bfd2', { tone: ['#969db6', '#dfe3ee'], dark: 0.12, ext
   for (let j = 0; j < rows; j++) for (let i = 0; i < 9; i++) { const w = M / 8, x = i * w - (j % 2) * w * 0.5, t = r(), c = mix('#b9aa98', t > 0.5 ? '#ffffff' : '#5a4a50', Math.abs(t - 0.5) * 0.32), X = x + 4, Y = j * H + 4; if (i === 8 && !(j % 2)) continue; const cc = i === 8 ? null : c, col = cc ?? mix('#b9aa98', '#ffffff', 0.05); s += `<rect x="${f1(X)}" y="${Y}" width="${w - 8}" height="${H - 8}" rx="9" fill="${i === 0 && j % 2 ? mix('#b9aa98', '#ffffff', 0.05) : col}"/><rect x="${f1(X + 8)}" y="${Y + 5}" width="${w - 24}" height="7" rx="3.5" fill="#fff" opacity=".34"/><rect x="${f1(X + 5)}" y="${Y + H - 20}" width="${w - 18}" height="9" rx="4.5" fill="#2a1c28" opacity=".16"/>`; }
   out.push(['tile-brick', M, M, svg(M, M, s)]);
 }
-{ // ice: calm blue with a few slanted glints
+{ // ice: calm blue with slanted planes
   const r = rng(22); let s = `<rect width="${M}" height="${M}" fill="#7fd0f2"/>`;
   for (let i = 0; i < 9; i++) { const x = r() * M, y = r() * M, w = 60 + r() * 90, h = 180 + r() * 160; s += wrap(x, y, 400, `<path d="M0 0H${f1(w)}L${f1(w - h * 0.5)} ${f1(h)}H${f1(-h * 0.5)}Z" fill="${i % 3 ? '#a5e2fa' : '#5cb6e2'}" opacity=".6"/>`); }
-  for (let i = 0; i < 8; i++) s += wrap(r() * M, r() * M, 120, `<path d="M0 0L-34 68M22 6L2 46" stroke="#f2fcff" stroke-width="9" stroke-linecap="round"/>`);
   out.push(['tile-ice', M, M, svg(M, M, s)]);
 }
 { // concrete with joints and a few bolts
@@ -77,21 +71,12 @@ cap('DESTROYED_CITY', 35, { base: '#5d5b6b', lite: '#a5a4b2', dark: '#383544', t
 cap('MOON_BASE', 36, { base: '#e6e9f3', lite: '#ffffff', dark: '#8f97b4', thick: 22, hang: [6, 24], n: 26 });
 
 // ================================================================ the four maps of 29 December
-const W2 = (r, n, R, d) => Array.from({ length: n }, () => wrap(r() * M, r() * M, R, d(r))).join('');
-soil('JUNGLE_soil', 41, '#7d4c30', { tone: ['#84907a', '#b3bf9c'], stones: 10, dark: 0.2, extra: (r) => W2(r, 7, 190, (q) => { const l = 90 + q() * 80, d = `M0 0Q${f1(l * 0.4)} ${f1(-30 + q() * 60)} ${f1(l)} ${f1(10 + q() * 30)}M${f1(l * 0.45)} 0q30 30 54 30`; return `<path d="${d}" fill="none" stroke="#50301f" stroke-width="17" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#a8714a" stroke-width="8" stroke-linecap="round"/>`; }) });
-rock('JUNGLE_rock', 42, '#54665f');
-soil('CORAL_soil', 43, '#ecbf7c', { tone: ['#d8987a', '#ffe0c0'], stones: 5, dark: 0.1, extra: (r) => W2(r, 6, 60, (q) => `<g transform="rotate(${f1(q() * 360)}) scale(${f1(0.7 + q() * 0.5)})"><path d="${round(Array.from({ length: 10 }, (_, i) => { const a = i * 0.6283, k = i % 2 ? 15 : 36; return [Math.sin(a) * k, -Math.cos(a) * k, i % 2 ? 4 : 9]; }))}" fill="#f0835c" stroke="#a84f3c" stroke-width="5"/></g>`) + W2(r, 8, 60, (q) => `<g transform="rotate(${f1(q() * 120 - 60)})"><path d="M0 20L-28 -8Q-20 -28 0 -28Q20 -28 28 -8Z" fill="#fff3de" stroke="#b98558" stroke-width="5" stroke-linejoin="round"/><path d="M0 16L-12 -22M0 16V-24M0 16L12 -22" stroke="#e0b48a" stroke-width="4"/></g>`) });
-{ // reef rock: calm plates with a few round corals grown into them
-  rock('CORAL_rock', 44, '#c8736a', { flat: 0.7 }); const t = out.at(-1), r = rng(144);
-  t[3] = t[3].replace('</svg>', W2(r, 9, 90, (q) => { const R = 22 + q() * 26, n = 7, c = q() > 0.5 ? '#e79a86' : '#dd8a8a'; return `<circle r="${f1(R)}" fill="${c}"/>${Array.from({ length: n }, (_, i) => `<circle cx="${f1(Math.cos(i * 0.8976) * R * 0.6)}" cy="${f1(Math.sin(i * 0.8976) * R * 0.6)}" r="${f1(R * 0.17)}" fill="#a4534f"/>`).join('')}<circle r="${f1(R * 0.2)}" fill="#a4534f"/>`; }) + '</svg>');
-}
-soil('SAKURA_soil', 45, '#91604f', { tone: ['#a99aa8', '#d2c4cc'], dark: 0.17 }); rock('SAKURA_rock', 46, '#6f6484');
-{ // under the neon city: concrete panels, service pipes and two light lines
+soil('JUNGLE_soil', 41, '#7d4c30', { dark: 0.2 }); rock('JUNGLE_rock', 42, '#54665f');
+soil('CORAL_soil', 43, '#ecbf7c', { dark: 0.1 }); rock('CORAL_rock', 44, '#c8736a');
+soil('SAKURA_soil', 45, '#91604f', { dark: 0.17 }); rock('SAKURA_rock', 46, '#6f6484');
+{ // under the neon city: concrete panels
   const r = rng(47), c0 = '#6169ab'; let s = `<rect width="${M}" height="${M}" fill="${c0}"/>`;
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const x = i * 256 + (j % 2) * 128, c = mix(c0, r() > 0.5 ? '#ffffff' : '#1a1440', r() * 0.1); for (const X of x > 768 ? [x, x - M] : [x]) s += `<rect x="${X + 5}" y="${j * 256 + 5}" width="246" height="246" rx="10" fill="${c}"/><path d="M${X + 18} ${j * 256 + 13}h220" stroke="#aab4f2" stroke-width="6" stroke-linecap="round" opacity=".6"/><path d="M${X + 18} ${j * 256 + 242}h220" stroke="#2c2c66" stroke-width="9" stroke-linecap="round" opacity=".45"/>`; }
-  for (const [y, w, c, l] of [[176, 34, '#474c8c', '#8d97de'], [700, 26, '#474c8c', '#8d97de']]) s += `<rect y="${y - 5}" width="${M}" height="${w + 10}" fill="#33356e"/><rect y="${y}" width="${M}" height="${w}" fill="${c}"/><rect y="${y + 5}" width="${M}" height="6" fill="${l}"/>` + [120, 460, 800].map((x) => `<rect x="${x}" y="${y - 9}" width="30" height="${w + 18}" rx="6" fill="#7680c6"/>`).join('');
-  s += `<rect y="426" width="${M}" height="22" fill="#33356e"/><rect y="433" width="${M}" height="8" fill="#4fe3f5"/><rect y="938" width="${M}" height="22" fill="#33356e"/><rect y="945" width="${M}" height="8" fill="#f067c8"/>`;
-  for (let i = 0; i < 5; i++) { const x = 40 + i * 200, y = [300, 560, 820, 40, 560][i]; s += `<rect x="${x}" y="${y}" width="86" height="56" rx="8" fill="#3b3e7c"/>${[0, 1, 2].map((k) => `<rect x="${x + 11}" y="${y + 11 + k * 14}" width="64" height="6" rx="3" fill="#7680c6"/>`).join('')}`; }
   out.push(['tile-NEON_soil', M, M, svg(M, M, s)]);
 }
 rock('NEON_rock', 48, '#474b8a');

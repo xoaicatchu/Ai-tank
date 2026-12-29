@@ -7,7 +7,7 @@ import { click } from '../game/sound';
 import { errText, useT, type Key } from '../i18n';
 import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
 import { useApp, usePrefs } from '../store';
-import { Btn, Choice, Icon, ItemPic, Page, Paint, Row, ShellPic, SkillPic, TankPic, Toggle, useMap, useScene, WeaponPic, type IconName } from './bits';
+import { Btn, Choice, Icon, ItemPic, Page, Paint, Row, SkillPic, TankPic, Toggle, useMap, useScene, WeaponPic, type IconName } from './bits';
 import { Coins, ShellUp, useWaiting } from './Upgrade';
 import { Backdrop, pic, RankBadge, rankPart } from './Stage';
 
@@ -108,7 +108,7 @@ export function Arsenal() {
   return <Page title={t('arsenal')} wide head={<Coins />}><h2 className="sub-title">{t('loadout')}<span className="num">{t('loadoutHint')}, {p.loadout.length}/{LOADOUT_SIZE}</span></h2>
     <div className="kit">{PERK_IDS.map((i) => { const on = p.loadout.includes(i), { name, desc, color } = perk(i, p.tank); return <button key={i} type="button" aria-pressed={on} aria-label={l(name)} className="kit-item cut" style={{ '--k': color } as CSSProperties} onClick={() => { click(); togglePerk(i); }}><span className="well"><PerkPic id={i} tank={p.tank} /></span><span><b>{l(name)}</b><small>{l(desc)}</small></span>{on && <em className="num">{p.loadout.indexOf(i) + 1}</em>}</button>; })}</div>
     <h2 className="sub-title">{t('allShells')}<span>{t('flyNote')}</span></h2>
-    <ul className="ammo">{[...TANKS[p.tank].shells, ...WEAPON_IDS.filter((x) => !TANKS[p.tank].shells.includes(x))].map((id) => { const w = WEAPONS[id]; return <li key={id} className="panel cut" style={{ '--k': w.colors[1] } as CSSProperties}><div className="ammo-pic"><WeaponPic id={id} fallback={<ShellPic id={id} w={92} />} /></div><div className="ammo-text"><b>{l(w.name)}</b><p>{l(w.desc)}</p><p className="ammo-by">{TANK_IDS.filter((k) => TANKS[k].shells.includes(id)).map((k) => <span key={k}>{TANKS[k].name}</span>)}</p></div>
+    <ul className="ammo">{[...TANKS[p.tank].shells, ...WEAPON_IDS.filter((x) => !TANKS[p.tank].shells.includes(x))].map((id) => { const w = WEAPONS[id]; return <li key={id} className="panel cut" style={{ '--k': w.colors[1] } as CSSProperties}><div className="ammo-pic"><WeaponPic id={id} /></div><div className="ammo-text"><b>{l(w.name)}</b><p>{l(w.desc)}</p><p className="ammo-by">{TANK_IDS.filter((k) => TANKS[k].shells.includes(id)).map((k) => <span key={k}>{TANKS[k].name}</span>)}</p></div>
       <dl className="num"><div><dt>{t('damage')}</dt><dd>{w.damage}{w.count ? ` x${w.count}` : id === 'CLUSTER_BOMB' ? ' + 7x55' : id === 'AIR_STRIKE' ? ' x8' : id === 'METEOR' ? ' x6' : ''}</dd></div><div><dt>{t('radius')}</dt><dd>{boom(w)}</dd></div><div><dt>{t('ammo')}</dt><dd>{w.ammo < 0 ? '∞' : w.ammo}</dd></div></dl><ShellUp id={id} /></li>; })}</ul></Page>;
 }
 

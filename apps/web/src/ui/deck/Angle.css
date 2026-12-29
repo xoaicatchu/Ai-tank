@@ -1,23 +1,23 @@
 /* A half ring that is taken by the hand, the figure under it, S and W at its feet. Box 200 x 106, centre of the ring at 100, 98. */
 .dk-angle { z-index: 1; /* at 0 degrees the needle reaches over the drive keys */ }
 .dk-angle > svg { position: absolute; inset: 0; width: 200px; height: 106px; overflow: visible; pointer-events: none; }
-.dk-angle-dome { fill: #0b1018; fill-opacity: .78; }
+.dk-angle-dome { fill: var(--dk-ink); }
 .dk-angle-bed { fill: var(--dk-ink); stroke: var(--dk-ink); stroke-width: 2.5; stroke-linejoin: round; }
 .dk-angle-ring { transition: opacity .12s; } .dk-angle.locked .dk-angle-ring { opacity: .5; }
 .dk-angle-ring .far { fill: #141c27; } .dk-angle-ring .near { fill: #2b3b52; } .dk-angle-ring .arc { fill: var(--dk-gold); }
 .dk-angle-ring .tick { fill: none; stroke: #f4f7ff; stroke-width: 1.5; } .dk-angle-ring .tick.far { fill: none; stroke: #f4f7ff; stroke-opacity: .32; }
 .dk-angle-ring .tick.ink { stroke: var(--dk-ink); }
 .dk-angle-ring .shine { fill: none; stroke: #fff; stroke-opacity: .2; stroke-width: 1.5; } .dk-angle-ring .edge { fill: none; stroke: var(--dk-ink); stroke-width: 2.5; stroke-linejoin: round; }
-.dk-angle-ring .last rect { fill: none; stroke: var(--dk-ink); stroke-width: 4.5; } .dk-angle-ring .last rect + rect { stroke: var(--dk-text); stroke-width: 1.75; }
+.dk-angle-ring .last path { fill: var(--dk-ink); stroke: var(--dk-ink); stroke-width: 4.6; stroke-linejoin: round; } .dk-angle-ring .last path + path { stroke: var(--dk-text); stroke-width: 1.8; }
 .dk-angle-ring .needle path { fill: var(--dk-text); stroke: var(--dk-ink); stroke-width: 2.5; stroke-linejoin: round; } .dk-angle-ring .needle path + path { stroke-width: 1.75; stroke-linecap: round; stroke-opacity: .55; }
 .dk-angle-ring .names text { font: 800 12px/1 var(--font-stencil); text-anchor: middle; fill: var(--dk-text); } .dk-angle-ring .names .far { fill: #8696ae; } .dk-angle-ring .names .ink { fill: var(--dk-ink); } .dk-angle-ring .names .under { opacity: 0; }
 .dk-angle .grip { fill: transparent; pointer-events: all; cursor: grab; outline: none; touch-action: none; } .dk-angle .grip:active { cursor: grabbing; } .dk-angle .grip[aria-disabled='true'] { cursor: default; }
 @media (hover: hover) { .dk-angle:not(.locked):has(.grip:hover) .near { fill: #3a4e6b; } .dk-angle:not(.locked):has(.grip:hover) .needle path:first-child, .dk-angle:has(.grip:active) .needle path:first-child { fill: #fff; } }
 .dk-angle:has(.grip:focus-visible) .edge { stroke: var(--dk-text); }
-.dk-angle > .stencil { position: absolute; left: 47px; top: 31px; width: 100px; height: 40px; text-align: center; font-size: 38px; font-weight: 800; line-height: 40px; color: #fff; contain: layout; pointer-events: none; }
-.dk-angle-key { position: absolute; top: 70px; width: 37px; height: 28px; gap: 3px; --dk-corner: 11px; } .dk-angle-key.less { left: 32px; } .dk-angle-key.more { left: 131px; }
-.dk-angle-key.dk-btn[data-down='true']:enabled { --f: var(--dk-tile-gold); color: var(--dk-ink); }
+.dk-angle > .stencil { position: absolute; left: 56px; top: 29px; width: 100px; height: 40px; text-align: center; /* the digits stand on the axis of the ring, the degree sign hangs outside */ font-size: 36px; font-weight: 800; line-height: 40px; color: #fff; contain: layout; pointer-events: none; }
+.dk-angle-key { position: absolute; top: 68px; width: 37px; height: 28px; gap: 3px; --dk-corner: 11px; } .dk-angle-key.less { left: 33px; } .dk-angle-key.more { left: 130px; }
+:is(.dk-angle-key.dk-btn[data-down='true'], .dk-angle[data-key='s'] .less.dk-btn, .dk-angle[data-key='w'] .more.dk-btn):enabled { --f: var(--dk-tile-gold); color: var(--dk-ink); }
 .dk-angle-key svg { width: 9px; height: 6px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .dk-angle-key .dk-kbd { min-width: 18px; height: 16px; padding: 0 3px; line-height: 16px; } .dk-angle-key:disabled .dk-kbd { opacity: .5; }
-.dk-angle-was { position: absolute; left: 69px; top: 76px; width: 62px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: 700; line-height: 16px; color: var(--dk-dim); }
-.dk-angle-was i { width: 5px; height: 11px; border: 1.5px solid var(--dk-text); border-radius: 2px; transform: rotate(35deg); /* tilted as on the ring, upright it reads as a nought */ }
+.dk-angle-was { position: absolute; left: 69px; top: 74px; width: 62px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: 700; line-height: 16px; color: var(--dk-dim); }
+.dk-angle-was svg { width: 12px; height: 10px; fill: none; stroke: var(--dk-text); stroke-width: 1.8; stroke-linejoin: round; }
 .dk-angle-key.dk-btn:disabled { --f: var(--dk-tile-off); transform: none; }

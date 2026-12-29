@@ -2,7 +2,7 @@
 .dk-drive-row { position: relative; display: grid; grid-template-columns: 66px 68px 66px; height: 44px; }
 .dk-drive-end { position: relative; width: 66px; height: 44px; padding: 0; color: var(--dk-text); cursor: pointer; border-radius: 2px 2px 2px 22px; } .dk-drive-end.d { border-radius: 2px 2px 22px 2px; }
 .dk-drive-end > svg { position: absolute; inset: 0; width: 66px; height: 44px; overflow: visible; } .dk-drive-end.d > svg { transform: scaleX(-1); }
-.dk-drive-track { position: absolute; inset: 0; width: 200px; height: 44px; overflow: visible; pointer-events: none; } .dk-drive-hull { fill: var(--dk-ink); } .dk-drive-belt { fill: none; stroke: #55657f; stroke-width: 5; stroke-dasharray: .82 .18; stroke-dashoffset: -.09; }
+.dk-drive-track { position: absolute; inset: 0; width: 200px; height: 44px; overflow: visible; pointer-events: none; } .dk-drive-hull { fill: var(--dk-ink); } .dk-drive-belt { fill: #55657f; }
 .dk-drive-plate { --lo: var(--dk-body); --hi: #26354a; --rim: #ffffff2e; transition: transform .06s; } .dk-drive-plate .lo { fill: var(--lo); } .dk-drive-plate .hi { fill: var(--hi); } .dk-drive-plate .rim { fill: none; stroke: var(--rim); stroke-width: 1.5; }
 .dk-drive-end > span { position: absolute; left: 12px; top: -2px; width: 48px; height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; transition: transform .06s; } .dk-drive-end.d > span { left: 6px; flex-direction: row-reverse; }
 .dk-drive-arrow, .dk-drive-lock { width: 12px; height: 14px; flex: none; } .dk-drive-arrow path { fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; } .dk-drive-end.d .dk-drive-arrow { transform: scaleX(-1); }

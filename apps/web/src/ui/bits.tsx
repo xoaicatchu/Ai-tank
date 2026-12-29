@@ -1,12 +1,12 @@
 import { ITEM_PATHS, SKILL_PATHS, UI_PATHS } from '@tl/assets';
 import type { ItemId, MapId, SkillId, TankTypeId, WeaponId } from '@tl/shared';
-import { WEAPONS } from '@tl/shared';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { hasArt, loadNamed, art, loadMap, loadTank, tankReady, mapReady, sceneReady, loadScene, paintMap, sheet, wholeTank } from '../game/art';
 import { click } from '../game/sound';
 import { useT } from '../i18n';
 import { useApp, type Screen } from '../store';
 import { iconUrl } from './icons';
+import { ShellIcon } from './shells';
 import { Backdrop } from './Stage';
 
 export type IconName = keyof typeof UI_PATHS;
@@ -18,17 +18,17 @@ export function Btn({ onClick, className = '', ...p }: ButtonHTMLAttributes<HTML
 
 export function Paint({ w, h, draw, deps, className }: { w: number; h: number; draw: (c: CanvasRenderingContext2D) => void; deps: unknown[]; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => { const c = ref.current!, k = Math.min(3, window.devicePixelRatio || 1); c.width = w * k; c.height = h * k; const x = c.getContext('2d')!; x.scale(k, k); draw(x); }, deps); // eslint-disable-line
+  useEffect(() => { const c = ref.current!, zoom = (c as unknown as { currentCSSZoom?: number }).currentCSSZoom ?? 1, k = Math.min(4, (window.devicePixelRatio || 1) * zoom); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d')!; x.scale(k, k); draw(x); }, deps); // eslint-disable-line
   return <canvas ref={ref} className={className} style={{ width: w, height: h }} />;
 }
 /** Draws a large picture small in halving steps, so that thin parts such as aerials survive. */
 function shrink(src: CanvasImageSource, sw: number, sh: number, w: number) { while (sw > w * 2) { const from = src, a = sw, b = sh; sw = Math.ceil(sw / 2); sh = Math.ceil(sh / 2); const to = sheet(sw, sh, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(from, 0, 0, a, b, 0, 0, sw, sh); }); src = to; } return src; }
 export const TankPic = ({ type, paint, w, flip, className }: { type: TankTypeId; paint: string; w: number; flip?: boolean; className?: string }) => { const ok = useLoaded(tankReady(type), () => loadTank(type), type); return <Paint w={w} h={w * 0.62} className={className} deps={[type, paint, w, flip, ok]} draw={(c) => { if (!ok) return; const im = wholeTank(type, paint), W = w, H = (W * im.height) / im.width; if (flip) { c.translate(w, 0); c.scale(-1, 1); } c.imageSmoothingQuality = 'high'; c.drawImage(shrink(im, im.width, im.height, W * 3), 0, (w * 0.62 - H) / 2, W, H); }} />; };
-export const ShellPic = ({ id, w, className }: { id: WeaponId; w: number; className?: string }) => { const pic = `shell-${WEAPONS[id].projectile.visual}`, ok = useLoaded(hasArt(pic), () => loadNamed(pic), pic); return <Paint w={w} h={w * 0.7} className={className} deps={[id, w, ok]} draw={(c) => { if (!ok) return; const v = WEAPONS[id].projectile.visual, im = art(`shell-${v}`), k = (w / (v === 'nuke' ? 135 : v === 'heavy' || v === 'drill' ? 112 : 96)) * (160 / im.width); c.translate(w / 2, w * 0.35); c.rotate(-0.35); c.scale(k, k); c.imageSmoothingQuality = 'high'; c.drawImage(im, -im.width / 2, -im.height / 2); }} />; };
 
-/** Drawn icons, with the shell render or the line icon while a picture is missing. */
+/** Drawn icons, with the line icon while a picture is missing. */
 const Drawn = ({ name, children }: { name: string; children: ReactNode }) => { const u = iconUrl(name); return u ? <img src={u} alt="" draggable={false} className="drawn" /> : <>{children}</>; };
-export const WeaponPic = ({ id, fallback }: { id: WeaponId; fallback: ReactNode }) => <Drawn name={`icon-w-${id}`}>{fallback}</Drawn>;
+/** Every shell has one flat picture, the same in the battle, the garage and the arsenal. */
+export const WeaponPic = ({ id }: { id: WeaponId }) => <ShellIcon id={id} className="drawn" />;
 export const ItemPic = ({ id }: { id: ItemId }) => <Drawn name={`icon-i-${id}`}><ItemIcon id={id} className="drawn fill-current" /></Drawn>;
 export const SkillPic = ({ id }: { id: SkillId }) => <Drawn name={`icon-s-${id}`}><SkillIcon id={id} className="drawn fill-current" /></Drawn>;
 

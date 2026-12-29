@@ -1,5 +1,5 @@
 /* The upper frame of a battle on a computer, in the material of the console: flat plates in two tones with an ink outline (see tokens.css, whose names end at the console).
-   Only paint. Places and sizes stay those of hud.css, and phones (.touch) never get here. */
+   Places and sizes are those of hud.css for a 1366 x 768 screen; --dk-k (set by Deck.tsx) makes the whole larger or smaller, together with the console. Phones (.touch) never get here. */
 .hud:not(.touch) {
   --steel: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><defs><linearGradient id='f' x2='0' y2='1'><stop offset='.5' stop-color='%2326354A'/><stop offset='.5' stop-color='%231E2A3B'/></linearGradient></defs><path d='M12 1.5H40Q46.5 1.5 46.5 8V36L36 46.5H8Q1.5 46.5 1.5 40V12Z' fill='url(%23f)' stroke='%230B1018' stroke-width='2.5' stroke-linejoin='round'/><path d='M12.8 3.6H39.6Q44.4 3.6 44.4 8.4V35.1L35.1 44.4H8.4Q3.6 44.4 3.6 39.6V12.8Z' fill='none' stroke='%23fff' stroke-opacity='.18' stroke-width='1.5' stroke-linejoin='round'/></svg>");
   --steel-r: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><defs><linearGradient id='f' x2='0' y2='1'><stop offset='.5' stop-color='%2326354A'/><stop offset='.5' stop-color='%231E2A3B'/></linearGradient></defs><g transform='matrix(-1 0 0 1 48 0)'><path d='M12 1.5H40Q46.5 1.5 46.5 8V36L36 46.5H8Q1.5 46.5 1.5 40V12Z' fill='url(%23f)' stroke='%230B1018' stroke-width='2.5' stroke-linejoin='round'/><path d='M12.8 3.6H39.6Q44.4 3.6 44.4 8.4V35.1L35.1 44.4H8.4Q3.6 44.4 3.6 39.6V12.8Z' fill='none' stroke='%23fff' stroke-opacity='.18' stroke-width='1.5' stroke-linejoin='round'/></g></svg>");
@@ -9,6 +9,9 @@
   --gold: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><defs><linearGradient id='f' x2='0' y2='1'><stop offset='.5' stop-color='%23FFC65C'/><stop offset='.5' stop-color='%23FFB52E'/></linearGradient></defs><path d='M12 1.5H40Q46.5 1.5 46.5 8V36L36 46.5H8Q1.5 46.5 1.5 40V12Z' fill='url(%23f)' stroke='%230B1018' stroke-width='2.5' stroke-linejoin='round'/><path d='M12.8 3.6H39.6Q44.4 3.6 44.4 8.4V35.1L35.1 44.4H8.4Q3.6 44.4 3.6 39.6V12.8Z' fill='none' stroke='%23fff' stroke-opacity='.55' stroke-width='1.5' stroke-linejoin='round'/></svg>");
   --ink: #0b1018; --plate: #1e2a3b; --plate-2: #26354a; --text: #f4f7ff; --dim: #b4c3d9;
 }
+/* ---- one measure with the console, so the frame covers the same part of the field on every screen */
+.hud:not(.touch) > :is(.hud-tl, .hud-tc, .hud-tr, .banner) { zoom: var(--dk-k, 1); }
+.hud:not(.touch) .side { --w: min(440px, (100vw / var(--dk-k, 1) - 340px) / 2 - 10px); }
 /* ---- portrait: ink, one plain rim that turns gold on the tank's turn, the team colour inside */
 .hud:not(.touch) .f0 { fill: var(--ink); stroke: none; }
 .hud:not(.touch) .f1 { fill: #40546f; stroke: none; }
@@ -23,15 +26,15 @@
 .hud:not(.touch) .side-lv { color: var(--ink); background: #ffb52e; border-radius: 4px; box-shadow: 0 0 0 1.5px var(--ink); -webkit-text-stroke: 0; }
 .hud:not(.touch) .side-status svg { filter: none; stroke: var(--ink); stroke-width: 3px; paint-order: stroke fill; overflow: visible; }
 .hud:not(.touch) .side-shield { color: #7fd0ff; }
-/* ---- health: the marks stay in the lower third, so nothing crosses the figures */
+/* ---- health: thin marks over the whole height, none behind the figures nor where the bar begins or ends */
 .hud:not(.touch) .life-tube { background: linear-gradient(180deg, #2a1a22 50%, #20131a 50%); border-radius: 4px; box-shadow: 0 0 0 3px var(--ink); animation: none; }
 .hud:not(.touch) .life-tube > .now { background: linear-gradient(180deg, color-mix(in srgb, var(--k) 84%, #fff) 50%, var(--k) 50%); box-shadow: 2.5px 0 0 var(--ink); }
 .hud:not(.touch) .side-r .life-tube > .now { box-shadow: -2.5px 0 0 var(--ink); }
 .hud:not(.touch) .life-tube > .lost { background: #ffe2a3; }
 .hud:not(.touch) .life-tube > .guard { height: 6px; background: #3fb8ff; box-shadow: 0 -2px 0 var(--ink); }
-.hud:not(.touch) .life-tube > u { border-radius: 4px; background: repeating-linear-gradient(90deg, transparent 0 calc(var(--n) - 2px), #0b1018 calc(var(--n) - 2px) var(--n)) 0 100% / 100% 5px no-repeat; box-shadow: inset 0 0 0 1.5px #ffffff2e; }
-.hud:not(.touch) .life > span { gap: 5px; font-size: 25px; color: #fff; -webkit-text-stroke: 5px var(--ink); }
-.hud:not(.touch) .life small { font-size: 16px; color: #dfe8f6; }
+.hud:not(.touch) .life-tube > u { border-radius: 4px; background: repeating-linear-gradient(90deg, #0b101866 0 1.5px, transparent 1.5px var(--n)); -webkit-mask: linear-gradient(90deg, #000 34%, transparent 0 66%, #000 0 calc(100% - 14px), transparent 0); mask: linear-gradient(90deg, #000 34%, transparent 0 66%, #000 0 calc(100% - 14px), transparent 0); box-shadow: none; }
+.hud:not(.touch) .life > span { top: 1px; gap: 5px; font-size: 23px; color: #fff; -webkit-text-stroke: 4.5px var(--ink); }
+.hud:not(.touch) .life small { font-size: 16px; letter-spacing: 1.5px; color: #dfe8f6; -webkit-text-stroke-width: 3.5px; }
 .hud:not(.touch) .life::after { left: 5px; bottom: -10px; background: var(--t); border-radius: 1.5px; box-shadow: 0 0 0 1.5px var(--ink); }
 .hud:not(.touch) .side-r .life::after { left: 34%; right: 5px; background: var(--t); }
 .hud:not(.touch) .life-low::before { content: ''; position: absolute; inset: -3px; transform: skewX(var(--skew)); border-radius: 6px; box-shadow: 0 0 0 2.5px #f7303c; animation: dk-top-low .6s ease-in-out infinite alternate; }
@@ -77,11 +80,15 @@
 .hud:not(.touch) .cap:not(.pad):has(.key) { padding-right: 24px; }
 .hud:not(.touch) .lab label { color: var(--dim); }
 /* ---- turn and kill banner: one slanted plate between two gold bars */
-.hud:not(.touch) .banner { left: 50%; right: auto; translate: -50% 0; width: max-content; min-width: min(640px, 56vw); max-width: 92vw; padding: 8px 76px 10px; background: none; animation-name: dk-top-banner; pointer-events: none; }
+.hud:not(.touch) .banner { left: 50%; right: auto; translate: -50% 0; width: max-content; min-width: 640px; max-width: 1200px; padding: 8px 76px 10px; background: none; animation-name: dk-top-banner; pointer-events: none; }
 .hud:not(.touch) .banner::before { z-index: -1; inset: -8px 0 -4px; height: auto; transform: skewX(-24deg); border-radius: 6px; background: linear-gradient(180deg, #ffb52e 3px, #1e2a3bf2 3px 50%, #18212ef2 50% calc(100% - 3px), #ffb52e calc(100% - 3px)); border: 2.5px solid var(--ink); }
 .hud:not(.touch) .banner::after { display: none; }
-.hud:not(.touch) .banner b { background: none; color: #ffc65c; filter: none; paint-order: stroke fill; -webkit-text-stroke: 5px var(--ink); }
-.hud:not(.touch) .banner span { color: var(--text); text-shadow: none; }
+.hud:not(.touch) .banner b { font-size: 58px; background: none; color: #ffc65c; filter: none; paint-order: stroke fill; -webkit-text-stroke: 5px var(--ink); }
+.hud:not(.touch) .banner span { font-size: 21px; color: var(--text); text-shadow: none; }
+/* a skill or item used in your own turn: you are aiming, so one small line under the clock is enough */
+.hud:not(.touch, .idle) .banner:has(span) { top: 122px; display: flex; align-items: baseline; gap: 10px; min-width: 0; margin: 0; padding: 2px 26px 3px; }
+.hud:not(.touch, .idle) .banner:has(span)::before { inset: 0; background: linear-gradient(180deg, #26354a 50%, #1e2a3b 50%); }
+.hud:not(.touch, .idle) .banner:has(span) b { padding: 0; font-size: 19px; line-height: 26px; -webkit-text-stroke: 0; } .hud:not(.touch, .idle) .banner:has(span) span { font-size: 15px; line-height: 26px; }
 @keyframes dk-top-banner { 0% { opacity: 0; transform: scale(.92); } 12%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-14px); } }
 @media (prefers-reduced-motion: reduce) { .hud:not(.touch) .life-low::before { opacity: 1; animation: none; } }
 .hud:not(.touch) .lab input::-webkit-slider-thumb { background: linear-gradient(180deg, #ffc65c 50%, #ffb52e 50%); border: 2.5px solid var(--ink); border-radius: 5px; box-shadow: none; }

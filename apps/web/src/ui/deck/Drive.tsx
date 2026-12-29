@@ -13,10 +13,18 @@ const BARS = Array.from({ length: 10 }, (_, i) => i), LEFT = ['KeyA', 'ArrowLeft
 /** 0 to 1 for each of the ten bars, so the last one that is lit drains smoothly */
 const part = (fuel: number, i: number) => Math.min(1, Math.max(0, fuel / 10 - i));
 
+/** The links of the belt: stiff plates of one size, set at equal steps along two sides, two round corners and the bottom, and turned with the belt. Dashes on a line would come out as wedges in the corners. */
+const LINKS = 31, R = 17.5, SIDE = 25.5, FLOOR = 152, BEND = (Math.PI * R) / 2, STEP = (2 * (SIDE + BEND) + FLOOR) / LINKS;
+const BELT = Array.from({ length: LINKS }, (_, i) => {
+  const s = (i + 0.5) * STEP, half = SIDE + BEND + FLOOR / 2, d = Math.min(s, 2 * half - s), right = s > half + 0.01;
+  const turn = Math.min(1, Math.max(0, (d - SIDE) / BEND)) * 90, a = (turn * Math.PI) / 180;
+  const x = 24 - R * Math.cos(a) + Math.max(0, d - SIDE - BEND), y = Math.min(d, SIDE) - 3.5 + R * Math.sin(a);
+  return `translate(${(right ? 200 - x : x).toFixed(2)} ${y.toFixed(2)}) rotate(${(right ? turn - 90 : 90 - turn).toFixed(1)})`;
+});
 /** The still part: dark hull and 31 equal links of a belt from the left foot of the half ring to the right one. It reaches 8 above its box, up to those feet. */
 const Track = () => <svg className="dk-drive-track" viewBox="0 0 200 44" aria-hidden>
   <path className="dk-drive-hull" d="M2 -8H198V22A22 22 0 0 1 176 44H24A22 22 0 0 1 2 22Z" />
-  <path className="dk-drive-belt" pathLength={31} d="M6.5 -3.5V22A17.5 17.5 0 0 0 24 39.5H176A17.5 17.5 0 0 0 193.5 22V-3.5" />
+  <g className="dk-drive-belt">{BELT.map((at) => <rect key={at} x={-3.4} y={-2.5} width={6.8} height={5} rx={1} transform={at} />)}</g>
 </svg>;
 /** The plate that is pressed. The right one is the same drawing mirrored. */
 const End = () => <svg viewBox="0 0 66 44" aria-hidden>

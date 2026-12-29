@@ -8,7 +8,7 @@ type Open = { body: TipBody; at: HTMLElement };
 const useOpen = create<{ tip: Open | null }>(() => ({ tip: null }));
 /** ms: before the first hint; how long it outlives the mouse, so that going from one tile to the next swaps the words without a blink */
 const WAIT = 250, GRACE = 90;
-let timer = 0, mx = -1, my = -1;
+let timer = 0, mx = -1, my = -1; // -1: the mouse has not moved since the battle began
 /** a tile that slid under a resting mouse; its hint waits until the mouse really moves */
 let still: Open | null = null;
 const hide = () => { clearTimeout(timer); still = null; if (useOpen.getState().tip) useOpen.setState({ tip: null }); };
@@ -18,7 +18,7 @@ const leave = () => { clearTimeout(timer); still = null; if (useOpen.getState().
  *  Pressing anything closes it; the window hears that too, so a part may put its own onPointerDown over this one. */
 export const useTip = () => tip;
 const tip = (body: TipBody) => ({
-  onPointerEnter: (e: React.PointerEvent<HTMLElement>) => { if (e.pointerType === 'touch' || e.buttons) return; const o = { body, at: e.currentTarget }; if (e.clientX === mx && e.clientY === my) still = o; else show(o); }, onPointerLeave: leave, onPointerDown: hide,
+  onPointerEnter: (e: React.PointerEvent<HTMLElement>) => { if (e.pointerType === 'touch' || e.buttons) return; const o = { body, at: e.currentTarget }; if (mx < 0 || (e.clientX === mx && e.clientY === my)) still = o; else show(o); }, onPointerLeave: leave, onPointerDown: hide,
   // the keyboard's focus shows it too, a click does not
   onFocus: (e: React.FocusEvent<HTMLElement>) => { if (e.currentTarget.matches(':focus-visible')) show({ body, at: e.currentTarget }); }, onBlur: leave,
 });
@@ -35,6 +35,7 @@ export const TipLayer = memo(function TipLayer() {
     at.setAttribute('aria-describedby', 'dk-tip'); return () => at.removeAttribute('aria-describedby');
   }, [open]);
   useEffect(() => {
+    mx = my = -1;
     const move = (e: PointerEvent) => { if (still && (e.clientX !== mx || e.clientY !== my)) show(still); mx = e.clientX; my = e.clientY; }, key = (e: KeyboardEvent) => { if (!e.repeat) hide(); };
     // the turn ends or the force runs: the console moves or needs the eye for something else
     const off = useHud.subscribe((s, was) => { if (s.myTurn !== was.myTurn || s.charging !== was.charging) hide(); });

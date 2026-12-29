@@ -2,7 +2,7 @@ import { armorMul, PAINTS, tankLevel, TANK_IDS, TANKS, WEAPONS } from '@tl/share
 import type { CSSProperties } from 'react';
 import { useT } from '../i18n';
 import { useApp, usePrefs } from '../store';
-import { Head, Icon, ShellPic, SkillPic, TankPic, WeaponPic } from './bits';
+import { Head, Icon, SkillPic, TankPic, WeaponPic } from './bits';
 import { click } from '../game/sound';
 import { Coins, TankUps } from './Upgrade';
 import { Backdrop, HeroPic } from './Stage';
@@ -16,7 +16,7 @@ export function Garage() {
     <Head title={t('garage')} back={room ? 'room' : 'home'}><Coins /></Head>
     <section data-scroll className="g-left"><p className="tag" style={{ '--k': paint } as CSSProperties}>{l(d.role)}</p><h2 className="g-name">{d.name}</h2><p className="g-desc">{l(d.desc)}</p>{skill}</section>
     <section data-scroll className="g-right panel cut"><h3>{t('upgrade')}<span className="num">{t('level')} {tankLevel(p.ups[p.tank])}</span></h3><TankUps tank={p.tank} /><p className="up-note">{t('upNote')}</p><h3>{t('stats')}</h3><Stat k={t('hp')} v={(d.hp * armorMul(p.ups[p.tank]?.armor ?? 0)) / 2100} n={Math.round((d.hp * armorMul(p.ups[p.tank]?.armor ?? 0)) / 10) * 10} /><Stat k={t('armor')} v={d.armor / 0.18} n={`${Math.round(d.armor * 100)}%`} /><Stat k={t('speed')} v={d.speed / 135} n={d.speed} />
-      <h3>{t('shells')}</h3><ul className="g-shells">{d.shells.map((id) => <li key={id} title={`${l(WEAPONS[id].name)}. ${l(WEAPONS[id].desc)}`} style={{ '--k': WEAPONS[id].colors[1] } as CSSProperties}><WeaponPic id={id} fallback={<ShellPic id={id} w={58} />} /><span>{l(WEAPONS[id].name)}</span>{!!p.shells[id] && <em className="num">+{p.shells[id]}</em>}<b className="num">{WEAPONS[id].ammo < 0 ? '∞' : WEAPONS[id].ammo}</b></li>)}</ul>{skill}</section>
+      <h3>{t('shells')}</h3><ul className="g-shells">{d.shells.map((id) => <li key={id} title={`${l(WEAPONS[id].name)}. ${l(WEAPONS[id].desc)}`} style={{ '--k': WEAPONS[id].colors[1] } as CSSProperties}><WeaponPic id={id} /><span>{l(WEAPONS[id].name)}</span>{!!p.shells[id] && <em className="num">+{p.shells[id]}</em>}<b className="num">{WEAPONS[id].ammo < 0 ? '∞' : WEAPONS[id].ammo}</b></li>)}</ul>{skill}</section>
     <footer className="g-foot"><div className="chips" role="radiogroup" aria-label={t('paint')}>{PAINTS.map((c) => <button key={c} type="button" role="radio" aria-label={c} aria-checked={paint === c} style={{ '--k': c } as CSSProperties} onClick={() => { click(); p.set({ paints: { ...p.paints, [p.tank]: c } }); }}><i /></button>)}</div>
       <div className="racks">{TANK_IDS.map((id) => <button key={id} type="button" aria-pressed={p.tank === id} aria-label={TANKS[id].name} className="rack" onClick={() => { click(); p.set({ tank: id }); }}><TankPic type={id} paint={p.paints[id]} w={112} /><b>{TANKS[id].name}</b>{p.tank === id && <em><Icon n="check" />{t('selected')}</em>}</button>)}</div></footer>
   </div></>;

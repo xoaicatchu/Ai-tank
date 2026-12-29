@@ -1,20 +1,17 @@
 import './Guide.css';
-import { memo, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { battle } from '../../game/BattleScene';
 import { click } from '../../game/sound';
 import { useT } from '../../i18n';
 import { usePrefs } from '../../store';
-import { css, usePick } from './shared';
-
-/** the same measure as in Deck.tsx: the guide grows and shrinks with the console */
-const scale = () => Math.max(0.72, Math.min(1.38, innerWidth / 1366, innerHeight / 768));
-const watch = (f: () => void) => { addEventListener('resize', f); return () => removeEventListener('resize', f); };
+import { usePick } from './shared';
 
 const K = ({ children, down }: { children: ReactNode; down?: boolean }) => <kbd className={`dk-kbd ${down ? 'down' : ''}`}>{children}</kbd>;
 const TURN = { up: 0, right: 90, down: 180, left: 270 };
 const Arrow = ({ to }: { to: keyof typeof TURN }) => <K><svg viewBox="0 0 12 12" aria-hidden className="dk-guide-arrow" style={{ rotate: `${TURN[to]}deg` }}><path d="M6 1.500 10.500 6.500H7.400V10.500H4.600V6.500H1.500Z" /></svg></K>;
-/** Which part of the mouse to use is gold; the small arrows say that it is moved or turned. */
-const Mouse = ({ use }: { use: 'left' | 'right' | 'wheel' }) => <svg viewBox="0 0 44 36" aria-hidden className="dk-guide-mouse">
+/** Which part of the mouse to use is gold; the small arrows say that it is moved or turned. Each picture ends where its drawing ends, so that it lines up with the keys above it. */
+const BOX = { left: [9, 26], right: [1, 42], wheel: [9, 35] };
+const Mouse = ({ use }: { use: 'left' | 'right' | 'wheel' }) => <svg viewBox={`${BOX[use][0]} 0 ${BOX[use][1]} 36`} width={BOX[use][1]} height="36" aria-hidden className="dk-guide-mouse">
   <rect x="11" y="2" width="22" height="32" rx="11" className="body" />
   {use !== 'wheel' && <path className="lit" d="M22 2v13H11v-2A11 11 0 0 1 22 2Z" transform={use === 'right' ? 'matrix(-1 0 0 1 44 0)' : undefined} />}
   <path className="ln" d={use === 'wheel' ? 'M11 18h22' : 'M22 2v13M11 15h22'} />{use === 'wheel' && <rect x="19" y="5.500" width="6" height="10" rx="3" className="lit" />}
@@ -24,7 +21,7 @@ const Ruler = () => <svg viewBox="0 0 64 30" aria-hidden className="dk-guide-rul
 
 /** What mouse and keys do. Four steps stand above the console until two shots were fired; H or the question mark shows every key at any time. The keys are those of BattleScene.kd. */
 export const Guide = memo(function Guide() {
-  const { guide, myTurn } = usePick((s) => ({ guide: s.guide, myTurn: s.myTurn })), shots = usePrefs((s) => s.deskShots), { l, t } = useT(), k = css({ '--dk-k': useSyncExternalStore(watch, scale) });
+  const { guide, myTurn } = usePick((s) => ({ guide: s.guide, myTurn: s.myTurn })), shots = usePrefs((s) => s.deskShots), { l, t } = useT();
   const close = () => { click(); battle()?.guide(false); usePrefs.getState().set({ deskShots: 2 }); }, space = t('space');
   if (guide) {
     const parts: [string, [ReactNode, string][]][] = [
@@ -53,10 +50,10 @@ export const Guide = memo(function Guide() {
         [<K>C</K>, l({ vi: 'Đưa màn hình về xe', en: 'Back to your tank' })],
       ]],
     ];
-    return <div className="dk-guide full" style={k} role="dialog" aria-label={l({ vi: 'Bảng phím', en: 'Controls' })} data-hit>
+    return <><div className="dk-guide-veil" data-hit onClick={close} /><div className="dk-guide full" role="dialog" aria-label={l({ vi: 'Bảng phím', en: 'Controls' })} data-hit>
       <div className="dk-guide-cols">{parts.map(([name, rows]) => <section key={name}><h3>{name}</h3><dl>{rows.map(([sign, text]) => <div key={text}><dt>{sign}</dt><dd>{text}</dd></div>)}</dl></section>)}</div>
       <footer><button type="button" className="dk-btn wide lit" onClick={close}>{t('gOk')}</button><span><K>H</K>{l({ vi: 'mở lại bất cứ lúc nào', en: 'opens this at any time' })}</span></footer>
-    </div>;
+    </div></>;
   }
   if (shots >= 2 || !myTurn) return null;
   const steps: [string, ReactNode, string, string][] = [
@@ -65,8 +62,8 @@ export const Guide = memo(function Guide() {
     ['force', <Ruler />, l({ vi: 'Chọn lực', en: 'Set the force' }), l({ vi: 'Bấm lên thước', en: 'Click the ruler' })],
     ['fire', <K>{space}</K>, l({ vi: 'Bắn', en: 'Fire' }), l({ vi: 'Hoặc bấm nút cam', en: 'Or the orange button' })],
   ];
-  return <div className="dk-guide strip" style={k} data-hit>
-    <ol>{steps.map(([id, sign, name, how]) => <li key={id} className={id}><span>{sign}</span><p><b>{name}</b><small>{how}</small></p></li>)}</ol>
+  return <div className="dk-guide strip" data-hit>
+    <ol>{steps.map(([id, sign, name, how]) => <li key={id} className={`dk-step-${id}`}><span>{sign}</span><p><b>{name}</b><small>{how}</small></p></li>)}</ol>
     <button type="button" className="dk-btn wide" onClick={() => { click(); battle()?.guide(true); }}><K>H</K>{l({ vi: 'Đủ phím', en: 'All keys' })}</button>
     <button type="button" className="dk-btn shut" aria-label={t('gOk')} title={t('gOk')} onClick={close}><svg viewBox="0 0 16 16" aria-hidden><path d="M3 3l10 10M13 3 3 13" /></svg></button>
   </div>;

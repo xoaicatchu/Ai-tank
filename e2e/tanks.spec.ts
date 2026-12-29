@@ -7,7 +7,7 @@ import { packOf } from '../apps/web/src/game/packs';
 /** The page without a server (Vercel, play page). Once the pictures of one tank were lost while packing: it could be chosen, but nothing started any more. */
 const dir = new URL('../apps/web/', import.meta.url).pathname, base = 'http://offline.test/';
 test.describe('offline page', () => {
-  test.beforeAll(() => { test.setTimeout(120_000); execSync('node scripts/offline.mjs', { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore' }); });
+  test.beforeAll(() => { test.setTimeout(120_000); execSync('node scripts/offline.mjs', { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', env: { ...process.env, VITE_SERVER: '' } }); });
 
   test('every picture is in its pack and every tank starts the game and a battle', async ({ browser }) => {
     const packs: Record<string, Record<string, string>> = {};

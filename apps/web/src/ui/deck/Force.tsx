@@ -28,9 +28,9 @@ export const Force = memo(function Force() {
   return <section className={`dk-force force ${charging ? 'charging' : ''}`} onPointerDownCapture={(e) => { fine.current = e.shiftKey; }}>
     <div className="dk-force-row">
       <Step d={-1} off={off} name={t('power')} by={by} />
-      <span className="dk-force-side">{t('power')}</span>
+      <span className="dk-force-side of">{t('power')}</span>
       <span ref={num} className="dk-force-num force-num num" />
-      <span className="dk-force-side">{last && <>{l({ vi: 'Phát trước', en: 'Last shot' })} <b className="num">{force(last.power)}</b></>}</span>
+      <span className="dk-force-side">{last && <><svg viewBox="-7 -9.5 14 11" aria-hidden><path d="M-5.5-8H5.500L0 .5Z" /></svg>{l({ vi: 'Phát trước', en: 'Last shot' })} <b className="num">{force(last.power)}</b></>}</span>
       <Step d={1} off={off} name={t('power')} by={by} />
     </div>
     {/* with Shift the browser turns the wheel sideways, hence deltaX */}

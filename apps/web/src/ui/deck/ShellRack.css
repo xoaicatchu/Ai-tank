@@ -1,8 +1,10 @@
 /* 232 x 150: a line of 24 with the name and strength, 6 below it a grid of 3 x 2 tiles of 72 x 56, 8 apart */
-.dk-shells { font-family: var(--font-stencil); color: var(--dk-text); }
+/* --ring: ink of 2 around the words, from twelve sides; the stroke of a letter would leave spikes at the accents */
+.dk-shells { font-family: var(--font-stencil); color: var(--dk-text); --i: var(--dk-ink);
+  --ring: 2px 0 var(--i), 1.73px 1px var(--i), 1px 1.73px var(--i), 0 2px var(--i), -1px 1.73px var(--i), -1.73px 1px var(--i), -2px 0 var(--i), -1.73px -1px var(--i), -1px -1.73px var(--i), 0 -2px var(--i), 1px -1.73px var(--i), 1.73px -1px var(--i), 0 3px var(--i); }
 .dk-shells-line { display: flex; align-items: center; justify-content: space-between; height: 24px; margin-bottom: 6px; padding: 0 2px; } .dk-shells-line kbd { flex: none; }
 /* text lies on the scene itself, so it carries its own ink */
-.dk-shells-line p { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 9px; margin: 0; font: 800 17px/24px var(--font-stencil); white-space: nowrap; -webkit-text-stroke: 4px var(--dk-ink); paint-order: stroke fill; stroke-linejoin: round; }
+.dk-shells-line p { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 9px; margin: 0; font: 800 17px/24px var(--font-stencil); white-space: nowrap; text-shadow: var(--ring); }
 .dk-shells-line b { color: var(--dk-gold); } .dk-shells-line p[data-peek] b { color: var(--dk-text); } .dk-shells-line p .dk-shells-why, .dk-shells-line p[data-peek] .dk-shells-why { color: #ff8a8f; animation: dk-shells-why .12s ease-out; }
 .dk-shells-line span { display: inline-flex; align-items: center; gap: 4px; } .dk-shells-line small { font-size: 14px; color: var(--dk-dim); } .dk-shells-line .dk-shells-shut { color: var(--dk-dim); }
 .dk-shell-burst { width: 15px; height: 15px; overflow: visible; fill: var(--dk-text); stroke: var(--dk-ink); stroke-width: 4; paint-order: stroke; stroke-linejoin: round; } .dk-shell-key { width: 10px; height: 12px; flex: none; }
@@ -10,9 +12,9 @@
 
 .dk-shell { --f: var(--dk-tile); position: relative; width: 72px; height: 56px; padding: 0; color: var(--dk-text); cursor: pointer; border: 1px solid transparent; border-image: var(--f) 16 fill / var(--dk-corner) / 1.5px; transition: transform .06s; }
 .dk-shell > * { pointer-events: none; }
-.dk-shell-pic { position: absolute; left: 6px; top: 5px; width: 44px; height: 44px; overflow: visible; }
+.dk-shell-pic { position: absolute; left: 6px; top: 6px; width: 43px; height: 43px; }
 .dk-shell-n { position: absolute; right: 5px; bottom: 9px; width: 16px; text-align: center; font-size: 19px; line-height: 18px; font-weight: 800; }
-.dk-shell-inf { position: absolute; right: 5px; bottom: 13px; width: 17px; height: 10px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.dk-shell-inf { position: absolute; right: 5px; bottom: 11px; width: 20px; height: 11px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 3.6; }
 @media (hover: hover) { .dk-shell:enabled:hover { --f: var(--dk-tile-hot); } }
 .dk-shell:enabled:active { transform: translateY(2px); }
 .dk-shell:focus-visible { outline: 2px solid var(--dk-text); outline-offset: 2px; }
@@ -24,5 +26,7 @@
 .dk-shell[data-lock] { --f: var(--dk-tile-off); } .dk-shell[data-lock] .dk-shell-pic { left: 18px; top: 2px; width: 34px; height: 34px; opacity: .4; }
 .dk-shell-shut { position: absolute; left: 4px; right: 4px; bottom: 5px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 14px; line-height: 16px; font-weight: 800; color: var(--dk-text); }
 .dk-shell-shut .dk-shell-key { color: var(--dk-gold); }
+/* this turn the tank flies and no shell is used */
+.dk-shells[data-fly] .dk-shell { --f: var(--dk-tile-off); color: #8d9bb1; } .dk-shells[data-fly] .dk-shell > * { opacity: .45; } .dk-shells[data-fly] .dk-shell[data-on='true'] > * { opacity: .8; } .dk-shells[data-fly] p { opacity: .55; }
 @keyframes dk-shells-why { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .dk-shell { transition: none; } .dk-shells-line p .dk-shells-why, .dk-shells-line p[data-peek] .dk-shells-why { animation: none; } }

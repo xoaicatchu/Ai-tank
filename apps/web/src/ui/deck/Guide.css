@@ -11,13 +11,17 @@
 .dk-guide .shut { width: 36px; } .dk-guide .shut svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; }
 .dk-guide.strip .wide { font-size: 16px; padding: 0 13px 0 12px; gap: 8px; }
 
+/* the battle steps back while the sheet is open; a click beside the sheet closes it */
+.dk-guide-veil { z-index: 4; inset: 0; background: #0b101873; animation: dk-veil .14s ease-out; } @keyframes dk-veil { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dk-guide-veil { animation: none; } }
+
 /* every key: one flat tone, a tall plate would show the seam of the two-tone tile behind the text */
 .dk-guide.full { --dk-tile: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><path d='M12 1.5H40Q46.5 1.5 46.5 8V36L36 46.5H8Q1.5 46.5 1.5 40V12Z' fill='%231E2A3B' stroke='%230B1018' stroke-width='2.5' stroke-linejoin='round'/><path d='M12.8 3.6H39.6Q44.4 3.6 44.4 8.4V35.1L35.1 44.4H8.4Q3.6 44.4 3.6 39.6V12.8Z' fill='none' stroke='%23fff' stroke-opacity='.18' stroke-width='1.5' stroke-linejoin='round'/></svg>");
   z-index: 5; top: 50%; translate: 0 -50%; width: 720px; padding: 16px 10px 14px; }
 .dk-guide-cols { display: grid; grid-template-columns: repeat(3, 1fr); } .dk-guide-cols section { padding: 0 12px; } .dk-guide-cols section + section { border-left: 1.5px solid var(--dk-line); }
-.dk-guide h3 { padding-left: 2px; font: 800 20px/24px var(--font-stencil); color: var(--dk-gold); }
-.dk-guide dl { margin-top: 6px; } .dk-guide dl > div { display: grid; grid-template-columns: 68px 1fr; align-items: center; gap: 12px; height: 48px; }
-.dk-guide dt { display: flex; align-items: center; justify-content: center; gap: 7px; } .dk-guide dd { font: 700 15px/18px var(--font-stencil); color: var(--dk-text); text-wrap: balance; }
+.dk-guide h3 { font: 800 20px/24px var(--font-stencil); color: var(--dk-gold); }
+.dk-guide dl { margin-top: 6px; } .dk-guide dl > div { display: grid; grid-template-columns: 68px 1fr; align-items: center; gap: 14px; height: 48px; }
+.dk-guide dt { display: flex; align-items: center; gap: 7px; } .dk-guide dd { font: 700 15px/18px var(--font-stencil); color: var(--dk-text); text-wrap: balance; }
 .dk-guide footer { position: relative; display: flex; justify-content: center; margin-top: 12px; } .dk-guide footer .dk-btn { min-width: 128px; }
 .dk-guide footer span { position: absolute; right: 14px; top: 9px; display: flex; align-items: center; gap: 8px; font: 700 14px/18px var(--font-stencil); color: var(--dk-dim); }
 .dk-guide .dk-kbd.down { translate: 0 2px; background: var(--dk-gold); box-shadow: 0 0 0 1.5px var(--dk-ink); }
@@ -25,6 +29,6 @@
 .dk-guide-arrow { display: block; width: 12px; height: 12px; margin: 3px auto; fill: var(--dk-ink); }
 
 /* signs, drawn like the keys: ivory, ink line, gold for the part to use */
-.dk-guide-mouse { display: block; width: 44px; height: 36px; } .dk-guide-ruler { display: block; width: 64px; height: 30px; } .dk-guide li.aim > span { margin: 0 -8px; }
+.dk-guide-mouse { display: block; } .dk-guide-ruler { display: block; width: 64px; height: 30px; }
 .dk-guide-mouse .body { fill: #f3eddc; stroke: var(--dk-ink); stroke-width: 2.5; } .dk-guide-mouse .lit { fill: var(--dk-gold); stroke: var(--dk-ink); stroke-width: 2; stroke-linejoin: round; } .dk-guide-mouse .ln { fill: none; stroke: var(--dk-ink); stroke-width: 2; } .dk-guide-mouse .to { fill: #f3eddc; }
 .dk-guide-ruler .body { fill: #141c27; stroke: var(--dk-ink); stroke-width: 2.5; } .dk-guide-ruler .lit { fill: var(--dk-gold); } .dk-guide-ruler .ln { stroke: var(--dk-ink); stroke-width: 2; } .dk-guide-ruler .off { stroke: var(--dk-dim); } .dk-guide-ruler .needle { fill: var(--dk-text); stroke: var(--dk-ink); stroke-width: 1.5; }

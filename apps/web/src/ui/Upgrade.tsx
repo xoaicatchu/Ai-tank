@@ -4,7 +4,7 @@ import { daily, gift, takeGift, takeMission, upOf, upShell, upTank, waiting, typ
 import { click } from '../game/sound';
 import { useT, type Key } from '../i18n';
 import { usePrefs } from '../store';
-import { Icon, Page, ShellPic, WeaponPic } from './bits';
+import { Icon, Page, WeaponPic } from './bits';
 
 export const Coin = () => <svg viewBox="0 0 24 24" className="coin" aria-hidden><circle cx="12" cy="12" r="11" fill="#7a3d04" /><circle cx="12" cy="12" r="9.600" fill="#ffc53d" /><circle cx="12" cy="12" r="7" fill="#f09a1a" /><path d="m12 7 1.500 3.300 3.600.4-2.700 2.400.8 3.500-3.200-1.800-3.200 1.800.8-3.500-2.700-2.400 3.600-.4Z" fill="#fff3c4" /></svg>;
 export const Coins = () => { const n = usePrefs((s) => s.coins), { t } = useT(); return <span className="coins num" aria-label={`${n} ${t('coins')}`}><Coin />{n.toLocaleString('de-DE')}</span>; };
@@ -25,7 +25,7 @@ export function TankUps({ tank }: { tank: TankTypeId }) {
 }
 export function ShellUp({ id, pic }: { id: WeaponId; pic?: boolean }) {
   const l = usePrefs((s) => s.shells[id] ?? 0), { t, l: tx } = useT(), w = WEAPONS[id], dmg = (n: number) => `${Math.round(w.damage * shellMul(n))}`, plus = w.ammo > 0 && shellExtra(l + 1) > shellExtra(l) && l < UP_MAX;
-  return <Up name={tx(w.name)} level={l} now={`${t('damage')} ${dmg(l)}`} next={dmg(l + 1)} more={plus ? `, ${t('upRound')}` : undefined} buy={() => upShell(id)} pic={pic && <WeaponPic id={id} fallback={<ShellPic id={id} w={44} />} />} />;
+  return <Up name={tx(w.name)} level={l} now={`${t('damage')} ${dmg(l)}`} next={dmg(l + 1)} more={plus ? `, ${t('upRound')}` : undefined} buy={() => upShell(id)} pic={pic && <WeaponPic id={id} />} />;
 }
 
 /** What the battle brought, and the three upgrades that make sense now, without leaving the result. */

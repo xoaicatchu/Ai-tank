@@ -8,7 +8,8 @@ import { click } from '../game/sound';
 import { useT } from '../i18n';
 import { rooms } from '../net/client';
 import { useApp, useHud, usePrefs, type HudTank } from '../store';
-import { Btn, Icon, ItemIcon, ShellPic, SkillIcon, TankPic } from './bits';
+import { Btn, Icon, ItemIcon, SkillIcon, TankPic } from './bits';
+import { ShellIcon } from './shells';
 import { Deck } from './deck/Deck';
 import { Cap, cap, css, Hold, Key, Pic, useDamage, usePick, type Vars } from './deck/shared';
 import { SettingsBody } from './Menus';
@@ -111,7 +112,7 @@ function PowerBar({ named }: { named?: boolean }) {
 /** Only the shells this tank carries, with the rounds that are left. */
 function Shells({ self, picked, named }: { self: HudTank; picked?: () => void; named?: boolean }) {
   const { weapon, ammo, round, config, myTurn } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, round: s.round, config: s.config, myTurn: s.myTurn })), { l, t } = useT(), phone = ['low', 'tall-s'].includes(useShape());
-  return <div className="shells"><Key k="Q" />{TANKS[self.type].shells.map((id) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} data-lock={lock || undefined} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className="shell-btn" style={css({ '--a': w.colors[0], '--b': w.colors[1] })} onClick={() => { click(); if (myTurn) battle()?.select(id); picked?.(); }}><Pic name={`icon-w-${id}`}><ShellPic id={id} w={phone ? 42 : 56} className="ico" /></Pic>{lock ? <span className="shell-lock"><Icon n="lock" />{t('round')} {w.unlockRound}</span> : <span className={`shell-n num ${n === 0 ? 'none' : ''}`}>{n < 0 ? '\u221e' : `x${n}`}</span>}{named && <b className="shell-name">{l(w.name)}</b>}</button>; })}<Key k="E" /></div>;
+  return <div className="shells"><Key k="Q" />{TANKS[self.type].shells.map((id) => { const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && config?.mode !== 'practice'; return <button key={id} type="button" data-on={id === weapon} data-lock={lock || undefined} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} title={`${l(w.name)}. ${l(w.desc)}`} className="shell-btn" style={css({ '--a': w.colors[0], '--b': w.colors[1] })} onClick={() => { click(); if (myTurn) battle()?.select(id); picked?.(); }}><ShellIcon id={id} className="ico pic" />{lock ? <span className="shell-lock"><Icon n="lock" />{t('round')} {w.unlockRound}</span> : <span className={`shell-n num ${n === 0 ? 'none' : ''}`}>{n < 0 ? '\u221e' : `x${n}`}</span>}{named && <b className="shell-name">{l(w.name)}</b>}</button>; })}<Key k="E" /></div>;
 }
 /** iOS shows :active late or not at all; the finger sets the pressed look itself. */
 const press = { onPointerDown: (e: PE) => { (e.currentTarget as HTMLElement).dataset.down = ''; }, onPointerUp: (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; }, onPointerLeave: (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; }, onPointerCancel: (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; } };
@@ -180,7 +181,7 @@ function Teach() {
 function Loaded({ self }: { self: HudTank }) {
   const { weapon, ammo, myTurn } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, myTurn: s.myTurn })), { l, t } = useT(), [open, set] = useState(false), w = WEAPONS[weapon], n = ammo[weapon] ?? w.ammo;
   useEffect(() => { if (!myTurn) set(false); }, [myTurn]);
-  return <><button type="button" {...press} className={`loaded ${open ? 'on' : ''}`} disabled={!myTurn} aria-expanded={open} aria-label={`${t('shells')}: ${l(w.name)}`} style={css({ '--b': w.colors[1] })} onClick={() => { click(); set(!open); }}><Pic name={`icon-w-${weapon}`}><ShellPic id={weapon} w={44} className="ico" /></Pic><b>{t('dkShell')}</b><i className="n num">{n < 0 ? '\u221e' : n}</i><u /></button>
+  return <><button type="button" {...press} className={`loaded ${open ? 'on' : ''}`} disabled={!myTurn} aria-expanded={open} aria-label={`${t('shells')}: ${l(w.name)}`} style={css({ '--b': w.colors[1] })} onClick={() => { click(); set(!open); }}><ShellIcon id={weapon} className="ico pic" /><b>{t('dkShell')}</b><i className="n num">{n < 0 ? '\u221e' : n}</i><u /></button>
     {open && <><div className="picker-out" data-hit onPointerDown={() => set(false)} /><div className="picker" data-hit><Shells self={self} named picked={() => set(false)} /></div></>}</>;
 }
 const Thumbs = memo(function Thumbs({ self, dock }: { self: HudTank; dock: string }) {

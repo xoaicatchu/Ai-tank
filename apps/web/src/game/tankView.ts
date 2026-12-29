@@ -35,6 +35,7 @@ export class TankView {
   private shadow: Phaser.GameObjects.Image; private bubble: Phaser.GameObjects.Image; private ice: Phaser.GameObjects.Image;
   /** The aim gauge takes the place of the name while this tank is aiming. */
   aiming = false;
+  /** top of the name above the tank */ crown = 0;
   private label: Phaser.GameObjects.Text; private plate: Phaser.GameObjects.Graphics;
   private recoil = 0; private kick = 0; private rock = 0; private rockV = 0; private speed = 0; private wear = 0; private readonly key: string; private sus = 0; private susV = 0; private dist = 0; private lastX = 0; private lastY = 0; private shownHp: number; private flash = 0; private vis = 1;
   private lost: { img: Phaser.GameObjects.Image; vx: number; vy: number; vr: number; still: boolean } | null = null;
@@ -138,9 +139,9 @@ export class TankView {
     this.plate.clear(); this.label.setVisible(show);
     if (!show) return;
     const u = (dpr / zoom) * Phaser.Math.Clamp((zoom / dpr) * 1.3, 0.72, 1), by = this.y - 6 - 58 * g - 10 * u; // smaller when the view is wide, or a row of tanks hides behind its own bars
-    this.label.setPosition(this.x + 5 * u, by - 3 * u).setScale(0.26 * u).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffc4c8' : '#ffffff');
+    this.crown = by - 19 * u; this.label.setPosition(this.x, by - 3 * u).setScale(0.26 * u).setAlpha(this.aiming ? 0 : this.vis).setColor(icons.ally === false ? '#ffc4c8' : '#ffffff');
     // the dial says it all while aiming; the bar would only stand in its way
-    if (!this.aiming) drawPlate(this.plate, this.x, by, u, { hp: this.hp / this.maxHp, shown: this.shownHp / this.maxHp, step: HP_NOTCH / this.maxHp, shield: this.shield / 350, team: this.s.team, bob: current ? Math.sin(time * 6) : null });
+    if (!this.aiming) drawPlate(this.plate, this.x - 1.8 * u /* the slant leans right */, by, u, { hp: this.hp / this.maxHp, shown: this.shownHp / this.maxHp, step: HP_NOTCH / this.maxHp, shield: this.shield / 350, team: this.s.team, bob: current ? Math.sin(time * 6) : null });
   }
   private fallV = 0;
   /** 0..1 while the shot is being charged: the barrel draws back and the tank trembles */

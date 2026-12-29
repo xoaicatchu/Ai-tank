@@ -3,7 +3,9 @@
 .dk-force-row { display: flex; align-items: center; height: 36px; }
 .dk-force-step { flex: none; width: 36px; height: 36px; } .dk-force-step svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3.4; }
 .dk-force-num, .dk-force-side, .dk-force-scale { paint-order: stroke fill; -webkit-text-stroke: 3px var(--dk-ink); }
-.dk-force-side { flex: 1 1 0; text-align: center; font-size: 15px; line-height: 20px; font-weight: 700; color: var(--dk-dim); white-space: nowrap; } .dk-force-side b { margin-left: 2px; color: var(--dk-text); }
+.dk-force-side { flex: 1 1 0; display: flex; align-items: center; gap: 5px; font-size: 16px; line-height: 20px; font-weight: 700; color: var(--dk-text); white-space: nowrap; } .dk-force-side.of { justify-content: flex-end; }
+/* the same hollow mark as on the ruler */
+.dk-force-side svg { width: 14px; height: 11px; overflow: visible; fill: var(--dk-ink); stroke: var(--dk-text); stroke-width: 1.8; stroke-linejoin: round; } .dk-force-side b { font-weight: 800; }
 /* the box has a fixed size and keeps its layout to itself: the running figure disturbs nothing else */
 .dk-force-num { flex: none; width: 92px; height: 36px; contain: layout style; text-align: center; font-size: 40px; line-height: 35px; font-weight: 800; -webkit-text-stroke-width: 5px; }
 /* exactly as wide as 0 to 100; the area for the mouse reaches a little further, so that both ends are easy to hit */
@@ -14,7 +16,6 @@
 .dk-force-frame { position: absolute; left: -3px; top: -1px; width: 386px; height: 40px; fill: none; pointer-events: none; }
 .dk-force-frame .tick { stroke: var(--dk-ink); stroke-width: 2; } .dk-force-frame .lit { stroke: #fff; stroke-opacity: .18; stroke-width: 1.5; } .dk-force-frame .ink { stroke: var(--dk-ink); stroke-width: 2.5; stroke-linejoin: round; }
 .dk-force-hit:focus-visible .dk-force-frame .lit { stroke-opacity: 1; }
-.dk-force-scale { position: absolute; inset: 41px 0 0; pointer-events: none; } .dk-force-scale span { position: absolute; translate: -50% 0; font-size: 14px; line-height: 14px; font-weight: 700; color: var(--dk-dim); }
-.dk-force-scale span:last-child { translate: -70% 0; }
+.dk-force-scale { position: absolute; inset: 41px 0 0; pointer-events: none; } .dk-force-scale span { position: absolute; translate: -50% 0; font-size: 14px; line-height: 14px; font-weight: 700; color: var(--dk-text); }
 .dk-force-last { position: absolute; top: -9px; pointer-events: none; } .dk-force-last svg { position: absolute; left: -9px; width: 18px; height: 48px; fill: var(--dk-ink); stroke: var(--dk-text); stroke-width: 1.8; stroke-linejoin: round; } .dk-force-last .ink { stroke: var(--dk-ink); stroke-width: 4.6; }
 .dk-force-now { position: absolute; inset: 0 0 auto; height: 38px; pointer-events: none; will-change: transform; } .dk-force-now i { position: absolute; inset: 0 auto 0 -2px; width: 4px; border-radius: 1px; background: var(--dk-text); box-shadow: 0 0 0 2px var(--dk-ink); }

@@ -3,7 +3,7 @@
 .dk-fire-key { --cap: var(--dk-fire); --top: #ff8237; --side: #a83606; --fill: var(--dk-gold); --beat: 1.8s;
   position: relative; display: block; width: 150px; height: 150px; border-radius: 50%; cursor: pointer; touch-action: none !important; user-select: none; }
 .dk-fire-key > svg, .dk-fire-half, .dk-fire-half svg, .dk-fire-cap svg { position: absolute; inset: 0; width: 100%; height: 100%; } .dk-fire-key > * { pointer-events: none; }
-.dk-fire-key.flying { --cap: #1f9bea; --top: var(--dk-blue); --side: #125a91; --fill: var(--dk-blue); } .dk-fire-key.charging { --fill: var(--dk-fire); }
+.dk-fire-key.flying { --cap: #1f9bea; --top: var(--dk-blue); --side: #125a91; --fill: var(--dk-blue); } .dk-fire-key.charging { --fill: var(--dk-fire); --cap: #c9470a; --top: #dd5a17; --side: #7e2904; } .dk-fire-key.charging.flying { --fill: var(--dk-blue); --cap: #1673b3; --top: #1f86cb; --side: #0d4570; }
 .dk-fire-rim .ink { fill: var(--dk-ink); } .dk-fire-rim .track { fill: none; stroke: #33455f; stroke-width: 10; }
 /* each window shows one half of the scale; the coloured half ring turns into it */
 .dk-fire-half.left { clip-path: polygon(50% 50%, 3.06% 138.3%, -60% 138.3%, -60% -10%, 50% -10%); } .dk-fire-half.right { clip-path: polygon(50% 50%, 96.94% 138.3%, 160% 138.3%, 160% -10%, 50% -10%); }
@@ -17,19 +17,20 @@
 .dk-fire-cap > i { position: absolute; inset: 2px; border-radius: 50%; background: #ffd08a; opacity: 0; } .dk-fire-key.flying .dk-fire-cap > i { background: #c9ecff; }
 .dk-fire-word { overflow: visible; } .dk-fire-word .ink { fill: var(--dk-ink); stroke: var(--dk-ink); stroke-width: 7; stroke-linejoin: round; } .dk-fire-word .face { fill: #fff; } .dk-fire-word .shade { fill: #ffead3; } .flying .dk-fire-word .shade { fill: #dcf1ff; }
 .dk-fire-key .dk-kbd { position: absolute; left: 50%; bottom: 0; translate: -50% 0; min-width: 36px; }
-/* ready: a flat ring leaves the rim */
-.dk-fire-wave { position: absolute; inset: 1px; border-radius: 50%; border: 5px solid var(--cap); opacity: 0; }
-.dk-fire-key.live .dk-fire-wave { animation: dk-fire-wave var(--beat) ease-out infinite; } .dk-fire-key.live .dk-fire-cap > i { animation: dk-fire-glow var(--beat) ease-in-out infinite; }
-@keyframes dk-fire-wave { 0% { opacity: 0; transform: scale(.96); } 25% { opacity: .9; } 100% { opacity: 0; transform: scale(1.13); } } @keyframes dk-fire-glow { 30% { opacity: .3; } 70%, 100% { opacity: 0; } }
-.dk-fire-key.hurry { --beat: .6s; }
-@media (hover: hover) { .dk-fire-key:enabled:hover .dk-fire-cap > i { animation: none; opacity: .24; } }
+/* the last seconds take the place of the key */
+.dk-fire-left { position: absolute; left: 50%; bottom: -3px; translate: -50% 0; width: 36px; height: 26px; border-radius: 6px; text-align: center; font: 800 23px/26px var(--font-stencil); color: #fff; background: #d3202c; box-shadow: 0 0 0 2px var(--dk-ink), 0 2px 0 2px var(--dk-ink); }
+/* ready: one solid ring around the rim, with its own ink */
+.dk-fire-wave { position: absolute; inset: -3px; border-radius: 50%; border: 3px solid var(--ring); box-shadow: 0 0 0 2px var(--dk-ink), inset 0 0 0 2px var(--dk-ink); opacity: 0; } .dk-fire-key { --ring: var(--dk-fire); } .dk-fire-key.flying { --ring: var(--dk-blue); } .dk-fire-key.hurry { --ring: var(--dk-low); --beat: .6s; }
+.dk-fire-key.live .dk-fire-wave { opacity: 1; animation: dk-fire-wave var(--beat) ease-in-out infinite; } .dk-fire-key.live .dk-fire-cap > i { animation: dk-fire-glow var(--beat) ease-in-out infinite; }
+@keyframes dk-fire-wave { 0%, 70%, 100% { transform: none; } 30% { transform: scale(1.035); } } @keyframes dk-fire-glow { 30% { opacity: .3; } 0%, 70%, 100% { opacity: 0; } }
+@media (hover: hover) { .dk-fire-key:enabled:not(.charging):hover .dk-fire-cap > i { animation: none; opacity: .24; } }
 /* down */
 .dk-fire-key.charging .dk-fire-cap, .dk-fire-key[data-down='true'] .dk-fire-cap { transform: translateY(5px); transition-duration: .06s; }
-.dk-fire-key.charging .dk-fire-wave, .dk-fire-key[data-down='true'] .dk-fire-wave { animation: none; opacity: 1; transform: scale(1.035); } .dk-fire-key.charging .dk-fire-cap > i, .dk-fire-key[data-down='true'] .dk-fire-cap > i { animation: none; opacity: 0; }
+.dk-fire-key.charging .dk-fire-wave, .dk-fire-key[data-down='true'] .dk-fire-wave { animation: none; opacity: 1; transform: none; } .dk-fire-key.charging .dk-fire-cap > i, .dk-fire-key[data-down='true'] .dk-fire-cap > i { animation: none; opacity: 0; }
 /* dragged away: letting go here takes the shot back */
 .dk-fire-key[data-out='true'] { --cap: #56657c; --top: #66768f; --side: #333f51; --fill: #7f8ea6; } .dk-fire-key[data-out='true'] .dk-fire-cap { transform: none; } .dk-fire-key[data-out='true'] .dk-fire-wave, .dk-fire-key.live[data-out='true'] .dk-fire-cap > i { animation: none; opacity: 0; }
 .dk-fire-key[data-out='true'] .dk-fire-word .shade { fill: #dfe6f1; }
 /* not to be pressed now */
 .dk-fire-key:disabled { --cap: #2b3b52; --top: #34465f; --side: #182231; --fill: #64748c; cursor: default; } .dk-fire-key:disabled .dk-fire-cap .edge { stroke-opacity: .14; } .dk-fire-key:disabled .dk-fire-word .face, .dk-fire-key:disabled .dk-fire-word .shade { fill: #93a2b9; } .dk-fire-key:disabled .dk-fire-needle { opacity: .5; } .dk-fire-key:disabled .dk-kbd { opacity: .6; }
 .dk-fire-key:focus-visible { outline: 3px solid var(--dk-text); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .dk-fire-key.live .dk-fire-wave, .dk-fire-key.live .dk-fire-cap > i { animation: none; } .dk-fire-key.live .dk-fire-wave { opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .dk-fire-key.live .dk-fire-wave, .dk-fire-key.live .dk-fire-cap > i { animation: none; } }
