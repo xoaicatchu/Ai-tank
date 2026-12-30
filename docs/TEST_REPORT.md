@@ -103,6 +103,14 @@ vitest 121/121, Playwright 12/12 trên bản vừa build; sau đó chỉ xuất 
 - vitest 121/121. Playwright: chạy cả bộ 13 test được 12, `leak` hỏng vì còn giả định màn hình chính không có canvas; sửa giả định rồi chạy lại `leak` và `tanks` đều đạt. Các test khác không chạy lại sau lần sửa CSS nút vàng cuối cùng.
 - Bằng tay trên bản offline: 6 xe bắn đủ 6 loại đạn, phép và bay; 8 vật phẩm; 4v4; hai người một máy tới kết quả và xem lại.
 
+## 12 xe, tài khoản, Săn xu (2026-12-30)
+
+- vitest: engine, web, server, worker 183/183 trên bản cuối (vật lý 37/37 chạy trước khi chỉnh máu xe, mã vật lý không đổi). Bộ test server chạy lại với worker cục bộ: 20 đạt, 1 bỏ qua.
+- Playwright: 13/14 ở lượt đầu; `tanks` hỏng vì chọn xe chưa mua, cấp xe cho test rồi chạy lại thì đạt với cả 12 xe.
+- Hai trình duyệt với worker cục bộ: khách mua Viper, đăng ký, máy thứ hai đăng nhập thấy đúng xe và số xu gộp; đăng xuất thì về trạng thái khách.
+- Lượt đối thủ, máy tính và điện thoại: nòng đổi góc, xe quay mặt, không di chuyển.
+- Giả lập máy đấu máy, xe ngang sức: tỉ lệ thắng từng xe 32% đến 65% (trước khi chỉnh 28% đến 85%), mỗi xe khoảng 130 trận.
+
 ## Chưa kiểm chứng
 
 - Chưa chơi trên điện thoại thật, Safari iOS hay máy có GPU. Màn hình điện thoại chỉ là giả lập kích thước trong Chromium.

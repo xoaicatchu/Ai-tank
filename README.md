@@ -1,6 +1,6 @@
 # Tank Legends
 
-Game bắn xe tăng 2D đấu lượt trên trình duyệt, chơi online thật giữa máy tính và điện thoại. Địa hình phá được từng pixel, 15 loại đạn, 6 xe, 10 bản đồ.
+Game bắn xe tăng 2D đấu lượt trên trình duyệt, chơi online thật giữa máy tính và điện thoại. Địa hình phá được từng pixel, 15 loại đạn, 12 xe, 10 bản đồ.
 
 ![Trận đấu](docs/screenshots/battle-1366x768.png)
 

@@ -2,7 +2,7 @@
 
 ## Một lượt
 
-25 giây (phòng riêng chọn 15 đến 60). Di chuyển, ngắm, dùng skill đã mang, rồi bắn một lần. Hết giờ thì mất lượt. Sau khi bắn không di chuyển được nữa. Trận dừng ở vòng 40, đội còn nhiều máu hơn thắng.
+25 giây (phòng riêng chọn 15 đến 60). Di chuyển, ngắm, dùng skill đã mang, rồi bắn một lần. Hết giờ thì mất lượt. Sau khi bắn không di chuyển được nữa. Tới lượt người khác thì bảng điều khiển vẫn hiện: nâng hạ nòng, quay trái phải, chỉnh lực và chọn đạn được; lái xe, skill và bắn thì khóa. Trận dừng ở vòng 40, đội còn nhiều máu hơn thắng.
 
 ## Skill và bàn
 
@@ -10,7 +10,7 @@
   - Tấn công: Đạn nặng ×3 (mạnh thêm 60%, nổ rộng thêm 35%), Bắn đúp ×2, Đạn cháy ×3 (140 mỗi vòng, 3 vòng).
   - Phòng thủ: Sửa xe ×2 (30% máu, ít nhất 300), Lá chắn ×2 (30% máu, ít nhất 300), Phản đòn ×3 (chịu nửa sát thương, nửa kia dội lại kẻ bắn).
   - Chiến thuật: Dịch xe ×3, Tàng hình ×3 (không bị trúng thì phát kế mạnh thêm 60%), Tiếp tế ×2 (thêm 1 viên mỗi loại đạn trừ bom nguyên tử, hồi 15% máu, đầy xăng).
-- Mỗi xe có một nội tại luôn chạy, không tốn ô skill: Ranger Thiện xạ, Titan Lì đòn, Falcon Đà chạy, Phantom Hút máu, Thunder Giật điện, Inferno Bén lửa. Số liệu: `trait` trong `packages/shared/src/tanks.ts`.
+- Mỗi xe có một nội tại luôn chạy, không tốn ô skill: Ranger Thiện xạ, Titan Lì đòn, Falcon Đà chạy, Phantom Hút máu, Thunder Giật điện, Inferno Bén lửa; 6 xe mua bằng xu xem bảng Xe. Số liệu: `trait` trong `packages/shared/src/tanks.ts`.
 - Bom nguyên tử không cộng với skill nào.
 - Thắng thì sang bàn kế tiếp ở bản đồ khác, gặp đối thủ khác. Thua thì đánh trận khác ở cùng số bàn, cũng đổi bản đồ và đối thủ. Số bàn được lưu.
 - Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 4,5%, bắn đau hơn 2%. Từ bàn 9 chỉ hiện nửa đầu đường đạn. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
@@ -19,10 +19,21 @@
 
 ## Nâng cấp, xu, nhiệm vụ
 
-- Trận với máy trả xu, thua cũng có; thắng liền nhiều trận và hạ trùm được thêm. Xu lưu trong trình duyệt.
+- Trận với máy trả xu, thua cũng có; thắng liền nhiều trận và hạ trùm được thêm. Khách thì xu lưu trong trình duyệt; đăng ký rồi thì xu, xe và cấp đi theo tài khoản.
 - Mỗi xe có một đường cấp 1 đến 10. Mỗi cấp +6% máu và +5% sát thương. Cấp 3 chọn Bình xăng lớn hoặc Khiên mở màn, cấp 6 chọn Kho đạn hoặc Bộ đồ nghề, đổi lúc nào cũng được. Cấp 10 nội tại mạnh gấp bội. Mỗi loại đạn nâng riêng: +6% sát thương và +2,5% bán kính nổ mỗi cấp, thêm 1 viên ở cấp 4 và 8. Số liệu: `packages/shared/src/progress.ts`.
 - Nâng cấp chỉ tính khi đánh với máy và luyện tập. Online và hai người một máy dùng chỉ số gốc.
 - Mỗi ngày có 1 phần quà (lớn dần tới ngày thứ 7) và 3 nhiệm vụ.
+
+## Săn xu
+
+- 4 xe chở xu đứng yên, 8 phát, không ai bắn lại. Máu xe chở xu tăng theo bàn cao nhất đã tới.
+- Trả xu cho mỗi xe phá được, cho sát thương, và thưởng thêm khi phá hết (còn dư phát nào cộng phát đó). 5 lượt đầu mỗi ngày trả gấp đôi. Không ảnh hưởng số bàn và chuỗi thắng. Số liệu: `huntPay` trong `packages/shared/src/progress.ts`.
+
+## Tài khoản
+
+- Đăng ký bằng tên đăng nhập và mật khẩu, không cần email nên quên mật khẩu thì không lấy lại được. Đăng ký giữ nguyên xu, xe và cấp đang có.
+- Đăng nhập ở máy khác thì gộp: xu kiếm thêm ở máy đó được cộng vào, xe và đạn lấy cấp cao hơn, số bàn lấy số lớn hơn.
+- Xu do trình duyệt tính rồi gửi lên, server chỉ giữ hộ. Vì vậy xu, xe và cấp không ảnh hưởng gì khi đấu online.
 
 ## Đường đạn
 
@@ -38,16 +49,24 @@ Cùng góc, cùng lực, cùng gió thì mọi loại đạn của mọi xe bay 
 
 ## Xe
 
-| Xe | Máu | Giáp | Kỹ năng |
-|---|---|---|---|
-| Titan | 1300 | 18% | Lá chắn |
-| Falcon | 850 | 3% | Tăng tốc |
-| Phantom | 900 | 5% | Tàng hình một lượt đối phương |
-| Thunder | 1000 | 7% | Xung điện, đạn điện mạnh hơn 25% |
-| Inferno | 1050 | 8% | Vùng lửa, kháng cháy |
-| Ranger | 1000 | 8% | Ngắm chuẩn: hiện cả đường đạn, phát đó mạnh hơn 50% |
+| Xe | Giá (xu) | Sức | Cấp khi mua | Máu | Giáp | Nội tại (cấp 10) |
+|---|---|---|---|---|---|---|
+| Ranger | Có sẵn | ×1 | 1 | 1000 | 8% | Thiện xạ: Trúng thẳng vào xe địch mạnh thêm 10 (25)%. |
+| Titan | Có sẵn | ×1 | 1 | 1120 | 13% | Lì đòn: Dưới nửa máu thì chịu ít hơn 20 (35)% sát thương. |
+| Falcon | Có sẵn | ×1 | 1 | 1060 | 6% | Đà chạy: Chạy một đoạn trước khi bắn thì phát đó mạnh thêm 20 (40)%. |
+| Phantom | Có sẵn | ×1 | 1 | 980 | 5% | Hút máu: Hồi máu bằng 20 (35)% sát thương gây ra. |
+| Thunder | Có sẵn | ×1 | 1 | 1000 | 7% | Giật điện: Mỗi phát trúng giật thêm 60 (110) sát thương. |
+| Inferno | Có sẵn | ×1 | 1 | 1050 | 8% | Bén lửa: Trúng thẳng thì đất dưới xe địch cháy 2 vòng, 60 (110) mỗi vòng. |
+| Viper | 1.000 | ×1,1 | 2 | 1040 | 6% | Nọc độc: Trúng thẳng thì khói độc bám quanh xe địch 2 vòng, 60 (105) mỗi vòng. |
+| Mammoth | 2.200 | ×1,15 | 3 | 1120 | 10% | Giáp phản lực: Mỗi lần trúng đạn bớt 24 (45) sát thương. |
+| Glacier | 4.000 | ×1,2 | 4 | 1080 | 9% | Đóng băng: Trúng thẳng thì địch bị đóng băng 1 lượt. Bắn xe đang đóng băng mạnh thêm 15 (30)%. |
+| Saber | 6.500 | ×1,3 | 5 | 1050 | 8% | Nhát chém: Địch dưới nửa máu thì trúng đạn đau thêm 20 (35)%. |
+| Phoenix | 10.000 | ×1,4 | 6 | 860 | 6% | Tái sinh: Hết máu lần đầu thì sống lại với 30 (50)% máu, mỗi trận 1 lần. |
+| Overlord | 15.000 | ×1,5 | 7 | 980 | 8% | Song pháo: Cứ 4 (3) phát thì phát cuối bắn 2 lần liền (trừ bom nguyên tử). |
 
-Không có mua bán bằng tiền thật. Mọi xe và màu sơn mở sẵn.
+- Sáu xe đầu có sẵn. Sáu xe sau mua bằng xu kiếm trong game, không có mua bán bằng tiền thật.
+- "Sức" nhân thẳng vào máu và sát thương, cộng dồn với cấp nâng. Sức và cấp chỉ tính khi đánh với máy. Đấu online xe mua vẫn dùng được nhưng ngang sức mọi xe khác.
+- Máu, giáp gốc được chỉnh bằng giả lập máy đấu máy, để không xe nào quá mạnh hoặc quá yếu khi ngang cấp.
 
 ## Đạn và tiếp tế
 

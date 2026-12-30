@@ -42,11 +42,11 @@ describe('damage', () => {
     const g = game([setup('a', 0, { type: 'THUNDER' }), setup('b', 1, { type: 'TITAN' })]);
     const [a, b] = g.m.tanks;
     new Resolver(g.m, a, WEAPONS.EMP).damage(b, 100, flatDamage);
-    expect(b.hp).toBe(1300 - Math.round(100 * 1.25 * 0.82));
+    const thick = 1 - TANKS.TITAN.armor; expect(b.hp).toBe(TANKS.TITAN.hp - Math.round(100 * 1.25 * thick));
     b.shield = 50; const hp = b.hp;
     new Resolver(g.m, a, WEAPONS.STANDARD).damage(b, 100, flatDamage);
     expect(b.shield).toBe(0);
-    expect(b.hp).toBe(hp - (82 - 50));
+    expect(b.hp).toBe(hp - (Math.round(100 * thick) - 50));
     const i = game([setup('a', 0), setup('b', 1, { type: 'INFERNO' })]).m;
     new Resolver(i, null).damage(i.tanks[1], 100, flatDamage, { tag: 'burn' });
     expect(1050 - i.tanks[1].hp).toBe(Math.round(100 * 0.35 * 0.92));
@@ -293,7 +293,7 @@ describe('what works really works', () => {
   it('every tank has something only it does, and level 10 makes it stronger', () => {
     const plain = hitBy('FALCON').lost, more = (t: TankTypeId, m = false) => hitBy(t, m ? ['MASTER'] : []);
     for (const m of [false, true]) { const v = (t: TankTypeId) => TANKS[t].trait.v[+m]; expect(more('RANGER', m).lost).toBeCloseTo(plain * (1 + v('RANGER') / 100), -1); expect(more('THUNDER', m).lost).toBe(plain + Math.round(v('THUNDER') * 0.92)); expect(more('PHANTOM', m).healed).toBe(Math.round((plain * v('PHANTOM')) / 100)); expect(more('INFERNO', m).fire).toBe(1); }
-    const thick = (hp: number) => hitBy('FALCON', [], { type: 'TITAN' }, hp).lost; expect(thick(600)).toBeCloseTo(thick(1300) * 0.75, -1);
+    const thick = (hp: number) => hitBy('FALCON', [], { type: 'TITAN' }, hp).lost; expect(thick(500)).toBeCloseTo(thick(TANKS.TITAN.hp) * (1 - TANKS.TITAN.trait.v[0] / 100), -1);
   });
   it('the tanks that are for sale do what their text says', () => {
     const plain = hitBy('FALCON').lost;

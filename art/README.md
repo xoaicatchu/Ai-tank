@@ -10,7 +10,7 @@ for s in tanks ground land props fx; do node art/flat/$s.mjs $D; done
 node art/flat/previews.mjs $D $D     # ảnh nhỏ của bản đồ trong menu, chạy sau cùng
 ```
 
-`tanks` 6 xe, `ground` đất đá và dải cỏ/tuyết/cát (ô lặp chỉ có màu nền; đá, vết nứt, dung nham, vỏ sò... do `apps/web/src/game/terrainMarks.ts` rải theo từng trận), `land` trời và ba lớp nền, `props` cây, đồ vật, chất lỏng, đạn, tiếp tế và hình trên nút, `fx` nổ, bụi, khói, mảnh vỡ.
+`tanks` 12 xe, `ground` đất đá và dải cỏ/tuyết/cát (ô lặp chỉ có màu nền; đá, vết nứt, dung nham, vỏ sò... do `apps/web/src/game/terrainMarks.ts` rải theo từng trận), `land` trời và ba lớp nền, `props` cây, đồ vật, chất lỏng, đạn, tiếp tế và hình trên nút, `fx` nổ, bụi, khói, mảnh vỡ.
 
 ## Menu và phần cũ (Blender)
 
