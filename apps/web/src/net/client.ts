@@ -37,8 +37,10 @@ async function ensureToken(): Promise<string> {
   localStorage.setItem(TOKEN, r.token); adoptUser(r.user);
   return r.token;
 }
-export async function account(kind: 'login' | 'register', username: string, password: string) {
-  const r = await api<{ token: string; user: Me }>(`/auth/${kind}`, { method: 'POST', body: { username, password } });
+/** Has a code sent to the address. Resolves to the seconds until another one can be asked for. */
+export const askCode = async (username: string, email: string) => (await api<{ wait: number }>('/auth/code', { method: 'POST', body: { username, email } })).wait;
+export async function account(kind: 'login' | 'register', username: string, password: string, proof?: { email: string; code: string }) {
+  const r = await api<{ token: string; user: Me }>(`/auth/${kind}`, { method: 'POST', body: { username, password, ...proof } });
   localStorage.setItem(TOKEN, r.token); adoptUser(r.user); reconnect(); await syncNow();
 }
 /** Only when the account holds everything: false, and nothing happens, when the last coins could not be saved. */

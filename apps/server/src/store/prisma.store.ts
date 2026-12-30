@@ -8,9 +8,10 @@ export class PrismaStore implements Store {
   createUser(name: string) { return this.db.user.create({ data: { name } }); }
   user(id: string) { return this.db.user.findUnique({ where: { id } }); }
   byUsername(username: string) { return this.db.user.findUnique({ where: { username } }); }
-  async claim(id: string, username: string, passwordHash: string) {
+  byEmail(email: string) { return this.db.user.findUnique({ where: { email } }); }
+  async claim(id: string, username: string, passwordHash: string, email: string) {
     try {
-      const r = await this.db.user.updateMany({ where: { id, username: null }, data: { username, passwordHash } });
+      const r = await this.db.user.updateMany({ where: { id, username: null }, data: { username, passwordHash, email } });
       return r.count ? this.user(id) : null;
     } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return null; throw e; }
   }

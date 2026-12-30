@@ -31,7 +31,10 @@
 
 ## Tài khoản
 
-- Đăng ký bằng tên đăng nhập và mật khẩu, không cần email nên quên mật khẩu thì không lấy lại được. Đăng ký giữ nguyên xu, xe và cấp đang có.
+- Đăng ký cần tên đăng nhập, mật khẩu và email. Server gửi mã 6 số tới email, nhập đúng mới tạo tài khoản. Mã sống 10 phút, sai 5 lần thì bỏ.
+- Chống spam: mỗi hộp thư một tài khoản (dấu chấm và phần sau dấu + của Gmail không tính là khác), mỗi hộp thư 5 mã một ngày, mỗi mạng 10 mã và 3 tài khoản một ngày, cả server 400 thư một ngày. Chưa cấu hình hộp thư gửi thì đăng ký đóng.
+- Tên hiển thị là tên tài khoản, trừ khi người chơi đã tự đặt tên khác. Tài khoản tạo trước khi có email vẫn dùng bình thường.
+- Chưa có chức năng lấy lại mật khẩu. Đăng ký giữ nguyên xu, xe và cấp đang có.
 - Đăng nhập ở máy khác thì gộp: xu kiếm thêm ở máy đó được cộng vào, xe và đạn lấy cấp cao hơn, số bàn lấy số lớn hơn.
 - Xu do trình duyệt tính rồi gửi lên, server chỉ giữ hộ. Vì vậy xu, xe và cấp không ảnh hưởng gì khi đấu online.
 

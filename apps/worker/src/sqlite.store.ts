@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { HistoryRow, MatchRecord, Save, Store, User } from '../../server/src/store/store';
 
 export type Sql = { exec(q: string, ...v: unknown[]): { toArray(): Record<string, unknown>[] } };
-const KEEP = 300, COLS = 'id, name, username, passwordHash, elo, wins, games, xp';
+const KEEP = 300, COLS = 'id, name, username, passwordHash, email, elo, wins, games, xp';
 /** Accounts, ratings and the last battles in the database that belongs to the Durable Object. */
 export class SqliteStore implements Store {
   readonly kind = 'memory' as const;
@@ -12,12 +12,17 @@ export class SqliteStore implements Store {
       CREATE TABLE IF NOT EXISTS matches (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, info TEXT NOT NULL, replay BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS played (userId TEXT, n INTEGER, PRIMARY KEY (userId, n)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS saves (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, data TEXT NOT NULL);`);
+    // accounts from before codes were asked for: they keep working without an address, and are shown by their own name instead of the guest's
+    if (!sql.exec("SELECT 1 FROM pragma_table_info('users') WHERE name = 'email'").toArray().length) sql.exec(`ALTER TABLE users ADD COLUMN email TEXT;
+      UPDATE users SET name = substr(username, 1, 18) WHERE username IS NOT NULL AND (name = 'Pháo thủ' OR name GLOB 'Pháo thủ [0-9][0-9][0-9][0-9]' OR name GLOB 'Gunner [0-9][0-9][0-9][0-9]');`);
+    sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS by_email ON users (email)');
   }
   private one(q: string, ...v: unknown[]) { return (this.sql.exec(q, ...v).toArray()[0] as unknown as User) ?? null; }
   async createUser(name: string) { return this.one(`INSERT INTO users (id, name) VALUES (?, ?) RETURNING ${COLS}`, randomUUID(), name)!; }
   async user(id: string) { return this.one(`SELECT ${COLS} FROM users WHERE id = ?`, id); }
   async byUsername(u: string) { return this.one(`SELECT ${COLS} FROM users WHERE username = ?`, u); }
-  async claim(id: string, username: string, hash: string) { return (await this.byUsername(username)) ? null : this.one(`UPDATE users SET username = ?, passwordHash = ? WHERE id = ? AND username IS NULL RETURNING ${COLS}`, username, hash, id); }
+  async byEmail(e: string) { return this.one(`SELECT ${COLS} FROM users WHERE email = ?`, e); }
+  async claim(id: string, username: string, hash: string, email: string) { return (await this.byUsername(username)) || (await this.byEmail(email)) ? null : this.one(`UPDATE users SET username = ?, passwordHash = ?, email = ? WHERE id = ? AND username IS NULL RETURNING ${COLS}`, username, hash, email, id); }
   async rename(id: string, name: string) { return this.one(`UPDATE users SET name = ? WHERE id = ? RETURNING ${COLS}`, name, id); }
   async progress(id: string) { return (this.sql.exec('SELECT rev, data FROM saves WHERE id = ?', id).toArray()[0] as unknown as Save) ?? null; }
   async keep(id: string, rev: number, data: string) {

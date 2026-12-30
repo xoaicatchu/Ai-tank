@@ -6,12 +6,13 @@ const KEEP = 200;
 export class MemoryStore implements Store {
   readonly kind = 'memory' as const;
   private users = new Map<string, User>(); private matches: MatchRecord[] = []; private saves = new Map<string, Save>();
-  async createUser(name: string) { const u: User = { id: randomUUID(), name, username: null, passwordHash: null, elo: 1200, wins: 0, games: 0, xp: 0 }; this.users.set(u.id, u); return { ...u }; }
+  async createUser(name: string) { const u: User = { id: randomUUID(), name, username: null, passwordHash: null, email: null, elo: 1200, wins: 0, games: 0, xp: 0 }; this.users.set(u.id, u); return { ...u }; }
   async user(id: string) { const u = this.users.get(id); return u ? { ...u } : null; }
   async byUsername(n: string) { for (const u of this.users.values()) if (u.username === n) return { ...u }; return null; }
-  async claim(id: string, username: string, passwordHash: string) {
-    const u = this.users.get(id); if (!u || u.username || (await this.byUsername(username))) return null;
-    Object.assign(u, { username, passwordHash }); return { ...u };
+  async byEmail(e: string) { for (const u of this.users.values()) if (u.email === e) return { ...u }; return null; }
+  async claim(id: string, username: string, passwordHash: string, email: string) {
+    const u = this.users.get(id); if (!u || u.username || (await this.byUsername(username)) || (await this.byEmail(email))) return null;
+    Object.assign(u, { username, passwordHash, email }); return { ...u };
   }
   async rename(id: string, name: string) { const u = this.users.get(id); if (!u) return null; u.name = name; return { ...u }; }
   async progress(id: string) { const s = this.saves.get(id); return s ? { ...s } : null; }

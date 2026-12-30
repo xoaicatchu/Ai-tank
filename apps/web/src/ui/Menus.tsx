@@ -6,7 +6,7 @@ import { duels, FFA_LOCAL, hunts, otherTank, practice, ReplaySession, stageMap, 
 import { click } from '../game/sound';
 import { myTanks, owns, upOf } from '../growth';
 import { errText, useT, type Key } from '../i18n';
-import { account, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
+import { account, askCode, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms, type Me } from '../net/client';
 import { useApp, usePrefs } from '../store';
 import { Btn, Choice, Icon, Page, Paint, Row, TankPic, Toggle, useMap, useScene, WeaponPic, type IconName } from './bits';
 import { grownDamage, salvo } from './deck/shared';
@@ -37,7 +37,7 @@ export function PlayerCard() {
     <div className="who-main"><label><NameInput /><Icon n="pen" /></label>
       {OFFLINE_BUILD ? <p>{d.name}<span>{t('level')} {tankLevel(p.ups[p.tank])}</span></p> : <><p>{l(rankName(elo))}<b className="num">{elo}</b><span>Elo</span></p><div className="who-bar" title={r.left ? `${r.left} ${t('toNext')} ${l(rankName(r.next))}` : t('topRank')}><i style={{ width: `${r.part * 100}%` }} /></div></>}</div>
     {!OFFLINE_BUILD && <u className={online ? 'on' : ''} />}</div>
-    {!OFFLINE_BUILD && <button type="button" className={`who-acc ${username ? '' : 'new'}`} onClick={() => { click(); go('account'); }}><Icon n={username ? 'check' : 'lock'} /><span><b>{username ?? t('accNew')}</b><small>{username ? word : t('accWhy')}</small></span></button>}
+    {!OFFLINE_BUILD && <button type="button" className={`who-acc ${username ? '' : 'new'}`} onClick={() => { click(); go('account'); }}><Icon n={username ? 'check' : 'lock'} /><span><b>{!username ? t('accNew') : username === p.name ? t('account') : username}</b><small>{username ? word : t('accWhy')}</small></span></button>}
     <Btn className="btn-sq btn-full" aria-label={t('fullscreen')} title={t('fullscreen')} onClick={full}><Icon n="full" /></Btn><Btn className="btn-sq" aria-label={t('settings')} title={t('settings')} onClick={() => go('settings')}><Icon n="gear" /></Btn></div>;
 }
 
@@ -176,21 +176,36 @@ export function Settings() {
   const { t } = useT();
   return <Page title={t('settings')}><section className="panel cut opt"><SettingsBody /></section>{!OFFLINE_BUILD && <AccountBox />}</Page>;
 }
-const NAME = /^[a-z0-9_.-]{3,24}$/;
-/** Registering or logging in, and what comes along. */
+const NAME = /^[a-z0-9_.-]{3,24}$/, MAIL = /^[a-z0-9][a-z0-9._%+-]*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}$/;
+/** What the server says about an account; anything else means that it could not be reached. */
+const SAID = ['NAME_TAKEN', 'EMAIL_TAKEN', 'BAD_LOGIN', 'BAD_CODE', 'RATE_LIMITED', 'INVALID', 'MAIL_WAIT', 'MAIL_LIMIT', 'MAIL_FULL', 'MAIL_OFF', 'MAIL_ADDRESS', 'MAIL_FAILED', 'ACCOUNT_LIMIT'];
+/** Registering, in two steps with a code by email, or logging in, and what comes along. */
 export function Account() {
-  const { t, lang } = useT(), { online, username, go, say } = useApp(), p = usePrefs(), [kind, setKind] = useState<'register' | 'login'>('register'), [u, setU] = useState(''), [w, setW] = useState(''), [show, see] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState('');
-  const name = u.trim().toLowerCase(), wrong = u && !NAME.test(name) ? t('accNameRule') : w && w.length < 8 ? t('accPassRule') : '', own = myTanks(p.ups).length;
-  const run = async () => { if (busy || !NAME.test(name) || w.length < 8) { setBad(!NAME.test(name) ? t('accNameRule') : t('accPassRule')); return; } setBusy(true); setBad(''); try { await account(kind, name, w); setW(''); say(t(kind === 'register' ? 'accDone' : 'accWelcome')); go('home'); } catch (e) { const m = (e as Error).message; setBad(errText(m in { NAME_TAKEN: 1, BAD_LOGIN: 1, RATE_LIMITED: 1, INVALID: 1 } ? m : 'OFFLINE')); } finally { setBusy(false); } };
+  const { t, lang } = useT(), { online, username, go, say } = useApp(), p = usePrefs(), [kind, setKind] = useState<'register' | 'login'>('register'), [u, setU] = useState(''), [m, setM] = useState(''), [w, setW] = useState(''), [show, see] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState('');
+  const [sent, setSent] = useState(''), [code, setCode] = useState(''), [wait, setWait] = useState(0), fresh = kind === 'register', step2 = fresh && !!sent;
+  useEffect(() => { if (wait <= 0) return; const i = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(i); }, [wait]);
+  const name = u.trim().toLowerCase(), mail = m.trim().toLowerCase(), own = myTanks(p.ups).length;
+  const rule = !NAME.test(name) ? t('accNameRule') : fresh && !MAIL.test(mail) ? t('accMailRule') : w.length < 8 ? t('accPassRule') : '';
+  const work = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); setBad(''); try { await f(); } catch (e) { const s = (e as Error).message; setBad(errText(SAID.includes(s) ? s : 'OFFLINE')); if (s === 'NAME_TAKEN' || s === 'EMAIL_TAKEN') setSent(''); } finally { setBusy(false); } };
+  const send = () => work(async () => { setWait(await askCode(name, mail)); setCode(''); setSent(mail); });
+  const enter = () => work(async () => { await account(kind, name, w, fresh ? { email: mail, code } : undefined); setW(''); say(t(fresh ? 'accDone' : 'accWelcome')); go('home'); });
+  const run = () => { const no = rule || (step2 && !/^\d{6}$/.test(code) ? t('accCodeRule') : ''); if (no) setBad(no); else void (fresh && !step2 ? send() : enter()); };
   if (username) return <Page title={t('account')}><div className="acc"><AccountBox /></div></Page>;
   return <Page title={t('account')}><div className="acc">
-    <form className="panel cut acc-form" onSubmit={(e) => { e.preventDefault(); void run(); }}>
-      <Choice value={kind} onChange={(k) => { setKind(k); setBad(''); }} options={[['register', t('accNew')], ['login', t('login')]]} />
-      <label>{t('username')}<input className="field cut" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={24} value={u} onChange={(e) => { setU(e.target.value); setBad(''); }} /></label>
-      <label>{t('password')}<span className="acc-pass"><input className="field cut" type={show ? 'text' : 'password'} maxLength={128} autoComplete={kind === 'register' ? 'new-password' : 'current-password'} value={w} onChange={(e) => { setW(e.target.value); setBad(''); }} /><button type="button" onClick={() => see(!show)}>{t(show ? 'hide' : 'show')}</button></span></label>
-      <p role="alert" className="acc-bad">{bad || wrong}</p>
-      <Btn type="submit" className="btn-fire" disabled={busy || !online}>{busy ? t('accWait') : t(kind === 'register' ? 'accNew' : 'login')}</Btn>
-      <small>{!online ? t('accOffline') : t(kind === 'register' ? 'accForget' : 'accMerge')}</small>
+    <form className="panel cut acc-form" noValidate onSubmit={(e) => { e.preventDefault(); run(); }}>
+      {step2 ? <>
+        <p className="acc-sent">{t('accSent')} <b>{sent}</b><small>{t('accSpam')}</small></p>
+        <label>{t('accCode')}<input className="field cut acc-code num" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); setBad(''); }} /></label>
+      </> : <>
+        <Choice value={kind} onChange={(k) => { setKind(k); setBad(''); }} options={[['register', t('accNew')], ['login', t('login')]]} />
+        <label>{t('username')}<input className="field cut" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={24} value={u} onChange={(e) => { setU(e.target.value); setBad(''); }} /></label>
+        {fresh && <label>{t('email')}<input className="field cut" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={100} value={m} onChange={(e) => { setM(e.target.value); setBad(''); }} /></label>}
+        <label>{t('password')}<span className="acc-pass"><input className="field cut" type={show ? 'text' : 'password'} maxLength={128} autoComplete={fresh ? 'new-password' : 'current-password'} value={w} onChange={(e) => { setW(e.target.value); setBad(''); }} /><button type="button" onClick={() => see(!show)}>{t(show ? 'hide' : 'show')}</button></span></label>
+      </>}
+      <p role="alert" className="acc-bad">{bad}</p>
+      <Btn type="submit" className="btn-fire" disabled={busy || !online}>{t(busy ? (fresh && !step2 ? 'accSending' : 'accWait') : step2 ? 'accCreate' : fresh ? 'accSend' : 'login')}</Btn>
+      {step2 ? <div className="acc-more"><button type="button" disabled={busy || wait > 0} onClick={() => void send()}>{wait > 0 ? t('accAgainIn').replace('{n}', String(wait)) : t('accAgain')}</button><button type="button" disabled={busy} onClick={() => { setSent(''); setBad(''); }}>{t('accEdit')}</button></div>
+        : <small>{!online ? t('accOffline') : t(fresh ? 'accWhyMail' : 'accMerge')}</small>}
     </form>
     <section className="acc-what"><h2>{t(kind === 'register' ? 'accWhat' : 'accBring')}</h2><ul><li><Coin /><b className="num">{p.coins.toLocaleString(lang === 'vi' ? 'de-DE' : 'en-US')}</b>{t('coins')}</li><li><Icon n="tank" /><b className="num">{own}/{TANK_IDS.length}</b>{t('accTanks')}</li><li><Icon n="target" /><b className="num">{p.stage}</b>{t('accStage')}</li></ul><p>{t('accNote')}</p></section>
   </div></Page>;

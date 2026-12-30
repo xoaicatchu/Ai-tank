@@ -16,6 +16,10 @@ VITE_SERVER=http://localhost:8787 node ../../scripts/offline.mjs # bản web n�
 
 Địa chỉ máy chủ của bản web nằm ở `SERVER` trong `scripts/offline.mjs`. Trang được phép gọi: `ORIGINS` trong `wrangler.jsonc`.
 
+Mã đăng ký gửi qua Gmail (SMTP, cổng 465) bằng hai secret `GMAIL_USER` và `GMAIL_PASS` (mật khẩu ứng dụng). Thiếu một trong hai thì không ai đăng ký được. `/health` cho biết `mail`: `off` chưa có secret, `set` chưa gửi lần nào, `ok`, `login` Gmail từ chối mật khẩu, `fail` lỗi khác. Đưa mã lên qua API phải gửi `keep_bindings: ["secret_text"]`, nếu không hai secret bị xóa.
+
+Chạy test đăng ký với worker cục bộ: thêm `--var MAILS:10000 --var GMAIL_USER:game@test.vn --var GMAIL_PASS:app-pass --var MAIL_HOST:127.0.0.1 --var MAIL_PORT:2525 --var MAIL_TLS:off`; test tự mở máy chủ thư giả.
+
 Giới hạn: một Durable Object, 100.000 yêu cầu mỗi ngày (20 tin WebSocket tính là 1), làm mới lúc 7 giờ sáng giờ Việt Nam. Cập nhật máy chủ thì các trận đang chạy bị ngắt.
 
 ## Đang chạy

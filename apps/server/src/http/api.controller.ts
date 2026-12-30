@@ -2,6 +2,7 @@ import { Body, Controller, Get, Header, HttpCode, HttpException, Inject, Param, 
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuthService, cleanName, publicUser } from '../auth/auth.service';
+import { mailbox, net, sendMail } from '../auth/mail';
 import { CACHE, CONFIG, STORE, type Config } from '../config';
 import { Hub } from '../lobby/hub';
 import { metrics } from '../metrics';
@@ -11,7 +12,11 @@ import type { Store } from '../store/store';
 const fail = (error: string, status: number): never => { throw new HttpException({ error }, status); };
 const parse = <T extends z.ZodTypeAny>(s: T, v: unknown): z.output<T> => { const r = s.safeParse(v); return r.success ? r.data : fail('INVALID', 400); };
 const Name = z.object({ name: z.string().max(60).default('') });
-const Creds = z.object({ username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.-]{3,24}$/), password: z.string().min(8).max(128) });
+const username = z.string().trim().toLowerCase().regex(/^[a-z0-9_.-]{3,24}$/), password = z.string().min(8).max(128);
+const Creds = z.object({ username, password });
+// plain letters only: the address goes into the conversation with the mail server
+const email = z.string().trim().toLowerCase().max(100).regex(/^[a-z0-9][a-z0-9._%+-]*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}$/);
+const Ask = z.object({ username, email }), Join = z.object({ username, password, email, code: z.string().trim().regex(/^\d{6}$/) });
 /** One player's progress is about one kilobyte. What is in it is checked by the page that reads it; the server only keeps it. */
 const Progress = z.object({ rev: z.number().int().min(0), data: z.string().max(6000) });
 const bearer = (r: Request) => r.headers.authorization?.replace(/^Bearer /, '');
@@ -23,9 +28,32 @@ export class ApiController {
   private async me(req: Request) { return (await this.auth.verify(bearer(req))) ?? fail('UNAUTHORIZED', 401); }
 
   @Post('auth/guest') @HttpCode(200) async guest(@Req() req: Request, @Body() b: unknown) { await this.limit(req, 'guest', this.cfg.guestsPerHour, 3600); return this.auth.guest(parse(Name, b ?? {}).name); }
-  @Post('auth/register') @HttpCode(200) async register(@Req() req: Request, @Body() b: unknown) { await this.limit(req, 'auth', 20, 600); const c = parse(Creds, b); return (await this.auth.register(bearer(req), c.username, c.password)) ?? fail('NAME_TAKEN', 409); }
+  /** How the last letter went, for /health */
+  mail: 'off' | 'set' | 'ok' | 'login' | 'fail' = 'set';
+  mailState() { return this.cfg.mail ? this.mail : 'off'; }
+  private async free(name: string, box: string) { if (await this.store.byUsername(name)) fail('NAME_TAKEN', 409); if (await this.store.byEmail(box)) fail('EMAIL_TAKEN', 409); }
+  /** First half of registering: a code goes to the address. Counted for each mailbox, each connection and the whole day, because the mailbox that sends has a daily limit. */
+  @Post('auth/code') @HttpCode(200) async code(@Req() req: Request, @Body() b: unknown) {
+    const m = this.cfg.mail ?? fail('MAIL_OFF', 503); await this.limit(req, 'auth', this.cfg.authTries, 600);
+    const c = parse(Ask, b), box = mailbox(c.email), at = net(req.ip ?? ''); await this.free(c.username, box);
+    if (!(await this.cache.reserve(`mail:wait:${box}`, 60))) fail('MAIL_WAIT', 429);
+    if (!(await this.cache.hit(`mail:box:${box}`, 5, 86400)) || !(await this.cache.hit(`mail:ip:${at}`, this.cfg.mailsPerIp, 86400))) fail('MAIL_LIMIT', 429);
+    if (!(await this.cache.hit('mail:all', this.cfg.mailsPerDay, 86400))) fail('MAIL_FULL', 429);
+    const code = await this.auth.code(box);
+    try { await sendMail(m, c.email, `${code} là mã đăng ký Tank Legends`, `Mã đăng ký Tank Legends của bạn: ${code}\n\nMã dùng được trong 10 phút. Đừng đưa mã này cho ai.\nNếu bạn không đăng ký, cứ bỏ qua thư này.\n\nYour Tank Legends sign-up code: ${code}. It works for 10 minutes.\n`); this.mail = 'ok'; } catch (e) {
+      const why = (e as Error).message; await this.cache.del(`mail:wait:${box}`); if (why === 'ADDRESS') fail('MAIL_ADDRESS', 400);
+      this.mail = why === 'LOGIN' ? 'login' : 'fail'; console.error(`mail: ${why}`); fail('MAIL_FAILED', 502);
+    }
+    return { wait: 60 };
+  }
+  @Post('auth/register') @HttpCode(200) async register(@Req() req: Request, @Body() b: unknown) {
+    await this.limit(req, 'auth', this.cfg.authTries, 600); const c = parse(Join, b), box = mailbox(c.email); await this.free(c.username, box);
+    if (!(await this.auth.proves(box, c.code))) fail('BAD_CODE', 400);
+    if (!(await this.cache.hit(`mail:new:${net(req.ip ?? '')}`, this.cfg.accountsPerIp, 86400))) fail('ACCOUNT_LIMIT', 429);
+    const r = (await this.auth.register(bearer(req), c.username, c.password, box)) ?? fail('NAME_TAKEN', 409); this.hub.rename(r.user.id, r.user.name); return r;
+  }
   @Post('auth/login') @HttpCode(200) async login(@Req() req: Request, @Body() b: unknown) {
-    await this.limit(req, 'auth', 20, 600); const c = parse(Creds, b);
+    await this.limit(req, 'auth', this.cfg.authTries, 600); const c = parse(Creds, b);
     if (!(await this.cache.hit(`rl:login:${c.username}`, 10, 600))) fail('RATE_LIMITED', 429);
     return (await this.auth.login(c.username, c.password)) ?? fail('BAD_LOGIN', 401);
   }

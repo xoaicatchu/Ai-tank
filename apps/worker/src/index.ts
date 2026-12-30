@@ -7,22 +7,23 @@ import type { Config } from '../../server/src/config';
 import { ApiController } from '../../server/src/http/api.controller';
 import { GameGateway } from '../../server/src/lobby/game.gateway';
 import { Hub } from '../../server/src/lobby/hub';
-import { MemoryCache } from '../../server/src/store/cache';
+import { mailFrom } from '../../server/src/auth/mail';
+import { SqliteCache } from './cache';
 import { HttpException, JwtService } from './shim';
 import { WireSocket } from './socket';
 import { SqliteStore, type Sql } from './sqlite.store';
 
-interface Env { GAME: { getByName(n: string, o?: object): { fetch(r: Request): Promise<Response> } }; ORIGINS?: string; GUESTS?: string; SOCKETS?: string }
+interface Env { GAME: { getByName(n: string, o?: object): { fetch(r: Request): Promise<Response> } }; ORIGINS?: string; GUESTS?: string; SOCKETS?: string; /** secrets of the mailbox that sends the codes; without them nobody can register */ GMAIL_USER?: string; GMAIL_PASS?: string; /** higher limits, for tests only */ MAILS?: string }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 /** Every room, the queue and all accounts live in this one object, so all players meet. It sleeps when nobody is connected. */
 export class Game extends DurableObject {
   declare ctx: { storage: { setAlarm(at: number): Promise<void> } }; private hub: Hub; private gate: GameGateway; private api: ApiController; private auth: AuthService;
   constructor(ctx: { storage: { sql: Sql } }, env: Env) {
-    super(ctx, env); const sql = ctx.storage.sql, store = new SqliteStore(sql), cache = new MemoryCache();
+    super(ctx, env); const sql = ctx.storage.sql, store = new SqliteStore(sql), cache = new SqliteCache(sql);
     sql.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)'); sql.exec("INSERT OR IGNORE INTO kv VALUES ('jwt', ?)", randomBytes(32).toString('hex'));
-    const secret = sql.exec("SELECT v FROM kv WHERE k = 'jwt'").toArray()[0].v as string, cfg = { trustProxy: 0, guestsPerHour: +(env.GUESTS ?? 60), socketsPerIp: +(env.SOCKETS ?? 40) } as Config;
-    this.auth = new AuthService(new JwtService(secret) as never, store); this.hub = new Hub(store, cache); this.gate = new GameGateway(this.hub, this.auth, cfg); this.api = new ApiController(this.auth, store, cache, cfg, this.hub);
+    const secret = sql.exec("SELECT v FROM kv WHERE k = 'jwt'").toArray()[0].v as string, cfg = { trustProxy: 0, guestsPerHour: +(env.GUESTS ?? 60), socketsPerIp: +(env.SOCKETS ?? 40), mail: mailFrom(env as never), authTries: +(env.MAILS ?? 20), mailsPerDay: 400, mailsPerIp: +(env.MAILS ?? 10), accountsPerIp: +(env.MAILS ?? 3) } as Config;
+    this.auth = new AuthService(new JwtService(secret) as never, store, cache); this.hub = new Hub(store, cache); this.gate = new GameGateway(this.hub, this.auth, cfg); this.api = new ApiController(this.auth, store, cache, cfg, this.hub);
     // the gateway hands over its check for new connections once; each WireSocket runs it
     this.gate.afterInit({ use: (f: never) => { this.check = f; } } as never);
   }
@@ -45,6 +46,7 @@ export class Game extends DurableObject {
     let body: unknown; if (q.method !== 'GET') { const t = await q.text(); if (t.length > 8192) return json({ error: 'INVALID' }, 413); try { body = t ? JSON.parse(t) : {}; } catch { return json({ error: 'INVALID' }, 400); } }
     switch (`${q.method} ${path}`) {
       case 'POST /api/auth/guest': return json(await a.guest(req, body));
+      case 'POST /api/auth/code': return json(await a.code(req, body));
       case 'POST /api/auth/register': return json(await a.register(req, body));
       case 'POST /api/auth/login': return json(await a.login(req, body));
       case 'GET /api/me': return json(await a.whoami(req));
@@ -54,7 +56,7 @@ export class Game extends DurableObject {
       case 'GET /api/rooms': return json(a.rooms());
       case 'GET /api/leaderboard': return json(await a.leaderboard());
       case 'GET /api/history': return json(await a.history(req));
-      case 'GET /health': return json({ ok: true, ...this.hub.stats() });
+      case 'GET /health': return json({ ok: true, mail: a.mailState(), ...this.hub.stats() });
     }
     if (q.method === 'GET' && path.startsWith('/api/replay/')) {
       // Unpacked here. The runtime unpacks a body labelled gzip on its way out of this object but leaves the label on, and no browser can read that. Cloudflare packs the answer again by itself.

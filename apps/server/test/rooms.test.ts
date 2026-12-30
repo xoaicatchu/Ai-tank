@@ -1,24 +1,48 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { boot, loadout, Player, settings, until, wait } from './helpers';
+import { mailbox, net } from '../src/auth/mail';
+import { boot, letters, loadout, Player, post, settings, until, wait } from './helpers';
 
 let s: Awaited<ReturnType<typeof boot>>;
-beforeAll(async () => { s = await boot(); }); afterAll(() => s.app.close());
+beforeAll(async () => { s = await boot({}, true); }); afterAll(() => s.app.close());
 const people = (n: number) => Promise.all(Array.from({ length: n }, (_, i) => new Player(s.url, `P${i}`).login()));
 
 describe('accounts', () => {
   it('keeps guest progress when registering, then logs in elsewhere', async () => {
     const [p] = await people(1), name = `u${Date.now().toString(36)}`;
-    const r = await p.http('/auth/register', 'POST', { username: name, password: 'mat-khau-1' }); expect(r.status).toBe(200); expect(r.body.user.id).toBe(p.id);
+    const r = await p.register(name, 'mat-khau-1'); expect(r.status).toBe(200); expect(r.body.user.id).toBe(p.id);
     const q = new Player(s.url, 'x'); expect((await q.http('/auth/login', 'POST', { username: name, password: 'sai-mat-khau' })).status).toBe(401);
     const ok = await q.http('/auth/login', 'POST', { username: name, password: 'mat-khau-1' }); expect(ok.body.user.id).toBe(p.id); expect(JSON.stringify(ok.body)).not.toContain('passwordHash');
-    const [z] = await people(1); expect((await z.http('/auth/register', 'POST', { username: name, password: 'mat-khau-2' })).body.error).toBe('NAME_TAKEN');
+    const [z] = await people(1); expect((await z.register(name, 'mat-khau-2')).body.error).toBe('NAME_TAKEN');
   });
   it('keeps the progress of a named account, refuses an old copy, a guest and too much text', async () => {
     const [p] = await people(1), name = `s${Date.now().toString(36)}`; expect((await p.http('/save', 'POST', { rev: 0, data: '{}' })).body.error).toBe('GUEST');
-    await p.http('/auth/register', 'POST', { username: name, password: 'mat-khau-1' }); expect((await p.http('/save')).body).toEqual({ rev: 0, data: null });
+    await p.register(name, 'mat-khau-1'); expect((await p.http('/save')).body).toEqual({ rev: 0, data: null });
     const data = JSON.stringify({ coins: 1200, ups: { VIPER: { lv: 2, pick: [0, 0] } } }); expect((await p.http('/save', 'POST', { rev: 0, data })).body.rev).toBe(1);
     const q = new Player(s.url, 'x'), l = await q.http('/auth/login', 'POST', { username: name, password: 'mat-khau-1' }); q.token = l.body.token ?? l.body.access ?? q.token; expect((await q.http('/save')).body).toEqual({ rev: 1, data });
     expect((await q.http('/save', 'POST', { rev: 0, data: '{"coins":1}' })).status).toBe(409); expect((await p.http('/save')).body.data).toBe(data); expect((await p.http('/save', 'POST', { rev: 1, data: 'x'.repeat(7000) })).status).toBeGreaterThanOrEqual(400);
+  });
+  it('makes no account without the code that went to the address, and one for each mailbox', async () => {
+    const [p] = await people(1), n = `m${Date.now().toString(36)}`, email = `${n}.a+x@gmail.com`, go = (o: object) => p.http('/auth/register', 'POST', { username: n, password: 'mat-khau-1', email, ...o });
+    expect((await go({})).body.error).toBe('INVALID'); expect((await go({ code: '123456' })).body.error).toBe('BAD_CODE');
+    for (const bad of ['x', 'a@b', 'a b@c.vn', 'a@c.vn>\r\nRCPT TO:<z@c.vn']) expect((await p.http('/auth/code', 'POST', { username: n, email: bad })).body.error, bad).toBe('INVALID');
+    expect((await p.http('/auth/code', 'POST', { username: n, email })).status).toBe(200); const l = letters.at(-1)!; expect(l.to).toBe(email); expect(l.raw).toContain('From: Tank Legends <');
+    expect((await p.http('/auth/code', 'POST', { username: n, email })).body.error).toBe('MAIL_WAIT'); expect((await go({ code: l.code, email: `other${n}@test.vn` })).body.error).toBe('BAD_CODE');
+    const r = await go({ code: l.code }); expect(r.status).toBe(200); expect(JSON.stringify(r.body)).not.toContain('gmail');
+    const [q] = await people(1); expect((await q.register(`${n}2`, 'mat-khau-1', `${n}a@gmail.com`)).body.error).toBe('EMAIL_TAKEN'); expect((await q.register(`${n}3`, 'mat-khau-1', `nobody${n}@test.vn`)).body.error).toBe('MAIL_ADDRESS');
+  });
+  it('a code is dead after five wrong tries', async () => {
+    const [p] = await people(1), n = `w${Date.now().toString(36)}`, email = `${n}@test.vn`; await p.http('/auth/code', 'POST', { username: n, email }); const { code } = letters.at(-1)!, wrong = code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) expect((await p.http('/auth/register', 'POST', { username: n, password: 'mat-khau-1', email, code: wrong })).body.error).toBe('BAD_CODE');
+    expect((await p.http('/auth/register', 'POST', { username: n, password: 'mat-khau-1', email, code })).body.error).toBe('BAD_CODE');
+  });
+  it('shows the account by its own name, unless the guest had chosen one', async () => {
+    const a = await new Player(s.url, 'Pháo thủ 2537').login(), b = await new Player(s.url, 'Hải').login(), n = `d${Date.now().toString(36)}`;
+    expect((await a.register(n, 'mat-khau-1')).body.user.name).toBe(n); expect((await a.http('/me')).body.name).toBe(n); expect((await b.register(`${n}b`, 'mat-khau-1')).body.user.name).toBe('Hải');
+  });
+  it.skipIf(!!process.env.TEST_URL)('is closed without a mailbox, and stops at the limits', async () => {
+    const off = await boot(), o = await new Player(off.url, 'x').login(); expect((await o.register('khongmail', 'mat-khau-1')).body.error).toBe('MAIL_OFF'); await off.app.close();
+    const few = await boot({ mailsPerIp: 3, accountsPerIp: 1 }, true), f = await new Player(few.url, 'x').login(); expect((await f.register('mot1', 'mat-khau-1')).status).toBe(200);
+    const g = await new Player(few.url, 'y').login(); expect((await g.register('hai2', 'mat-khau-1')).body.error).toBe('ACCOUNT_LIMIT'); post.pass = 'other'; expect((await g.register('ba3', 'mat-khau-1')).body.error).toBe('MAIL_FAILED'); post.pass = 'app-pass'; expect((await g.register('bon4', 'mat-khau-1')).body.error).toBe('MAIL_LIMIT'); await few.app.close();
   });
   it('rejects forged tokens over HTTP and WebSocket', async () => {
     const p = new Player(s.url, 'x'); p.token = `eyJhbGciOiJub25lIn0.${Buffer.from('{"sub":"1"}').toString('base64url')}.`;
@@ -81,4 +105,10 @@ describe('matchmaking', () => {
     const h = (await a.http('/history')).body; expect(h[0]).toMatchObject({ ranked: true, won: false });
   });
   it('leaves the queue on request', async () => { const [a, b] = await people(2); await a.ask('queue:join', { mode: '1v1', ranked: false, loadout }); await a.ask('queue:leave'); await b.ask('queue:join', { mode: '1v1', ranked: false, loadout }); await wait(1200); expect(b.snap).toBeNull(); });
+});
+describe('mail helpers', () => {
+  it('one mailbox and one connection count once, however they are written', () => {
+    expect(mailbox('A.b.C+game@googlemail.com')).toBe('abc@gmail.com'); expect(mailbox('a.b+x@test.vn')).toBe('a.b@test.vn');
+    expect(net('::ffff:10.0.0.7')).toBe('10.0.0.7'); expect(net('2001:db8:0:1::5')).toBe(net('2001:0db8:0:1:ffff:1:2:3')); expect(net('2001:db8:0:2::5')).not.toBe(net('2001:db8:0:1::5')); expect(net('::1')).toBe('0:0:0:0');
+  });
 });

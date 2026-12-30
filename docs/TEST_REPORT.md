@@ -111,6 +111,12 @@ vitest 121/121, Playwright 12/12 trên bản vừa build; sau đó chỉ xuất 
 - Lượt đối thủ, máy tính và điện thoại: nòng đổi góc, xe quay mặt, không di chuyển.
 - Giả lập máy đấu máy, xe ngang sức: tỉ lệ thắng từng xe 32% đến 65% (trước khi chỉnh 28% đến 85%), mỗi xe khoảng 130 trận.
 
+## Đăng ký bằng mã email (2026-12-30)
+
+- Bộ test server: bản Nest và worker cục bộ đều đạt (worker 24 đạt, 2 bỏ qua), với máy chủ thư giả. Worker gửi thư qua TLS tới máy chủ thư có chứng chỉ tự ký: đạt.
+- Dữ liệu tạo bằng bản đang chạy trước đó, mở bằng bản mới: đăng nhập được, giữ nguyên phần lưu, tên khách đổi thành tên tài khoản.
+- Màn hình đăng ký thử ở điện thoại dọc, ngang và máy tính. Chưa thử gửi qua Gmail thật từ đây.
+
 ## Chưa kiểm chứng
 
 - Chưa chơi trên điện thoại thật, Safari iOS hay máy có GPU. Màn hình điện thoại chỉ là giả lập kích thước trong Chromium.

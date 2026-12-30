@@ -1,15 +1,37 @@
+import { createServer } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
 import { generateMap, Terrain, type CarveOp } from '@tl/physics';
 import type { GameEvent, MatchSnapshot, RoomState } from '@tl/protocol';
 import { createApp } from '../src/app';
+import type { Config } from '../src/config';
 import { Hub } from '../src/lobby/hub';
 import type { Cache } from '../src/store/cache';
 import type { Store } from '../src/store/store';
 
+/** A mail server that only listens: the letters it was given, newest last. For TEST_URL start the server with GMAIL_USER, GMAIL_PASS=app-pass and MAIL_HOST, MAIL_PORT=2525, MAIL_TLS=off. */
+export const letters: { to: string; code: string; raw: string }[] = [];
+export const post = { pass: 'app-pass' };
+async function mailServer() {
+  const s = createServer((c) => {
+    let buf = '', to = '', data = false; c.on('error', () => {}); c.write('220 test\r\n');
+    c.on('data', (d) => {
+      buf += d; for (;;) {
+        const i = buf.indexOf(data ? '\r\n.\r\n' : '\r\n'); if (i < 0) return; const l = buf.slice(0, i); buf = buf.slice(i + (data ? 5 : 2));
+        if (data) { data = false; const text = Buffer.from(l.split('\r\n\r\n')[1], 'base64').toString(); letters.push({ to, code: /\b\d{6}\b/.exec(text)![0], raw: l }); c.write('250 ok\r\n'); }
+        else if (l.startsWith('EHLO')) c.write('250-test\r\n250 AUTH PLAIN\r\n');
+        else if (l.startsWith('AUTH PLAIN ')) c.write(Buffer.from(l.slice(11), 'base64').toString().endsWith(`\0${post.pass}`) ? '235 ok\r\n' : '535-5.7.8 no\r\n535 5.7.8 no\r\n');
+        else if (l.startsWith('RCPT TO:<')) { to = l.slice(9, -1); c.write(to.startsWith('nobody') ? '550 unknown\r\n' : '250 ok\r\n'); }
+        else if (l === 'DATA') { data = true; c.write('354 go\r\n'); } else if (l === 'QUIT') c.end('221 bye\r\n'); else c.write('250 ok\r\n');
+      }
+    });
+  });
+  await new Promise<void>((ok) => s.listen(process.env.TEST_URL ? 2525 : 0, '127.0.0.1', ok)); s.unref(); return (s.address() as { port: number }).port;
+}
 /** TEST_URL runs the same tests against a server that is already up, such as the Cloudflare one. */
-export async function boot() {
+export async function boot(o: Partial<Config> = {}, withMail = false) {
+  const mail = withMail ? { host: '127.0.0.1', port: await mailServer(), tls: false, user: 'game@test.vn', pass: 'app-pass' } : null;
   if (process.env.TEST_URL) return { app: { close: async () => {} }, url: process.env.TEST_URL } as unknown as { app: { close(): Promise<void> }; store: Store; cache: Cache; hub: Hub; url: string };
-  const { app, store, cache } = await createApp({ guestsPerHour: 1e6, socketsPerIp: 1e4, databaseUrl: process.env.TEST_DATABASE_URL ?? null, redisUrl: process.env.TEST_REDIS_URL ?? null });
+  const { app, store, cache } = await createApp({ guestsPerHour: 1e6, socketsPerIp: 1e4, mail, authTries: 1e4, mailsPerIp: 1e4, accountsPerIp: 1e4, ...o, databaseUrl: process.env.TEST_DATABASE_URL ?? null, redisUrl: process.env.TEST_REDIS_URL ?? null });
   app.useLogger(['error', 'fatal']); await app.listen(0, '127.0.0.1');
   return { app, store, cache, hub: app.get(Hub), url: await app.getUrl() };
 }
@@ -32,6 +54,8 @@ export class Player {
     this.sock.onAny((_e, e) => { if (e && 'seq' in e && 'at' in e) { this.events.push(e); if (e.type === 'terrain:destroy') this.carves.push(e.op); } });
     await new Promise<void>((ok, no) => { this.sock.once('connect', () => ok()); this.sock.once('connect_error', no); });
   }
+  /** both steps of registering */
+  async register(username: string, password: string, email = `${username}@test.vn`) { const c = await this.http('/auth/code', 'POST', { username, email }); if (c.status !== 200) return c; return this.http('/auth/register', 'POST', { username, password, email, code: letters.at(-1)!.code }); }
   ask(ev: string, body: object = {}): Promise<{ ok: boolean; error?: string; [k: string]: unknown }> { return this.sock.timeout(5000).emitWithAck(ev, body); }
   of<T extends GameEvent['type']>(t: T) { return this.events.filter((e) => e.type === t) as Extract<GameEvent, { type: T }>[]; }
   get turn() { return this.of('turn:start').at(-1); }
