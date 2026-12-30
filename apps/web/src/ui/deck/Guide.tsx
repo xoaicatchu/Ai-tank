@@ -34,10 +34,10 @@ export const Guide = memo(function Guide() {
         [<span className="dk-guide-pad"><Arrow to="up" /><Arrow to="left" /><Arrow to="down" /><Arrow to="right" /></span>, l({ vi: 'Dùng thay cho W A S D', en: 'Same as W A S D' })],
       ]],
       [l({ vi: 'Bắn', en: 'Fire' }), [
-        [<Ruler />, l({ vi: 'Bấm lên thước để chọn lực', en: 'Click the ruler to set the force' })],
-        [<><K>−</K><K>+</K></>, l({ vi: 'Giảm, tăng lực', en: 'Less or more force' })],
-        [<K>{space}</K>, l({ vi: 'Bấm: bắn với lực đang chọn', en: 'Tap: fire with the force you set' })],
-        [<K down>{space}</K>, l({ vi: 'Giữ: lực chạy, thả ra là bắn', en: 'Hold: the force runs, let go to fire' })],
+        [<K down>{space}</K>, l({ vi: 'Giữ: lực chạy từ 0, nhả ra là bắn', en: 'Hold: the force runs from 0, let go to fire' })],
+        [<Ruler />, l({ vi: 'Bấm lên thước để đặt sẵn lực', en: 'Click the ruler to set the force' })],
+        [<><K>−</K><K>+</K></>, l({ vi: 'Giảm, tăng lực đặt sẵn', en: 'Less or more force' })],
+        [<Mouse use="left" />, l({ vi: 'Bấm nút BẮN: bắn với lực đặt sẵn', en: 'Click FIRE: use the force you set' })],
         [<K>Esc</K>, l({ vi: 'Đang giữ mà đổi ý thì huỷ phát bắn', en: 'Take the shot back while holding' })],
         [<K>R</K>, l({ vi: 'Xem chỗ rơi của phát trước', en: 'See where the last shot landed' })],
       ]],
@@ -59,8 +59,8 @@ export const Guide = memo(function Guide() {
   const steps: [string, ReactNode, string, string][] = [
     ['drive', <><K>A</K><K>D</K></>, l({ vi: 'Lái xe', en: 'Drive' }), l({ vi: 'Giữ để chạy', en: 'Hold to move' })],
     ['aim', <Mouse use="left" />, l({ vi: 'Ngắm', en: 'Aim' }), l({ vi: 'Bấm trên cảnh', en: 'Click the field' })],
-    ['force', <Ruler />, l({ vi: 'Chọn lực', en: 'Set the force' }), l({ vi: 'Bấm lên thước', en: 'Click the ruler' })],
-    ['fire', <K>{space}</K>, l({ vi: 'Bắn', en: 'Fire' }), l({ vi: 'Hoặc bấm nút cam', en: 'Or the orange button' })],
+    ['force', <K down>{space}</K>, l({ vi: 'Giữ phím Cách', en: 'Hold Space' }), l({ vi: 'Lực chạy từ 0', en: 'The force runs from 0' })],
+    ['fire', <Ruler />, l({ vi: 'Nhả để bắn', en: 'Let go to fire' }), l({ vi: 'Đúng lực đang hiện', en: 'With the force shown' })],
   ];
   return <div className="dk-guide strip" data-hit>
     <ol>{steps.map(([id, sign, name, how]) => <li key={id} className={`dk-step-${id}`}><span>{sign}</span><p><b>{name}</b><small>{how}</small></p></li>)}</ol>

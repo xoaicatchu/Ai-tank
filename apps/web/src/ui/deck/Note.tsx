@@ -11,7 +11,6 @@ export const useNote = create<{ place: Place | null; text: string; key: number }
 let timer = 0;
 export const complain = (place: Place, text: string) => { clearTimeout(timer); useNote.setState((s) => ({ place, text, key: s.key + 1 })); timer = window.setTimeout(() => useNote.setState({ place: null }), 1600); };
 const drop = (place?: Place) => { const n = useNote.getState(); if (n.place && (!place || n.place === place)) { clearTimeout(timer); useNote.setState({ place: null }); } };
-const mine = (s: Hud) => s.tanks.find((t) => t.id === s.self);
 /** The line above the force ruler: what to do while charging, picking a spot or flying, or why something did not work. That comes first; the advice returns after it. */
 export const Note = memo(function Note() {
   const text = useNote((s) => (s.place === 'middle' ? s.text : '')), key = useNote((s) => s.key), { l } = useT();
@@ -20,7 +19,7 @@ export const Note = memo(function Note() {
   // whatever does work, by mouse or by key, takes the old complaint away
   useEffect(() => useHud.subscribe((s, was) => {
     if (s.weapon !== was.weapon) drop('shells');
-    if (s.items !== was.items || s.itemUsed !== was.itemUsed || s.flying !== was.flying || s.teleporting !== was.teleporting || s.placing !== was.placing || (s.tanks !== was.tanks && mine(s)?.skillCd !== mine(was)?.skillCd)) drop('perks');
+    if (s.items !== was.items || s.itemUsed !== was.itemUsed || s.flying !== was.flying || s.teleporting !== was.teleporting || s.placing !== was.placing) drop('perks');
     if (s.charging !== was.charging || s.myTurn !== was.myTurn) drop();
   }), []);
   return <div className="dk-note" aria-live="polite">{text ? <p key={key} className="bad"><svg viewBox="0 0 16 16" aria-hidden><circle cx="8" cy="8" r="7" /><path d="M8 4.3v4.2M8 11.4v.1" /></svg>{text}</p>

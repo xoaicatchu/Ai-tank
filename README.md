@@ -50,7 +50,7 @@ Bấm hoặc kéo chuột trái trên màn chơi để ngắm, bấm vào thanh 
 | F | Bay: phát bắn kế tiếp đưa xe tới chỗ rơi |
 | 1, 2 | Dùng 2 skill đã chọn |
 | − + | Giảm, tăng lực (kèm Shift: 0,1) |
-| SPACE | Bấm là bắn theo lực trên thanh; giữ thì lực chạy, thả là bắn |
+| SPACE | Giữ cho lực chạy từ 0, nhả ra là bắn đúng lực đó |
 | Q / E | Chọn đạn |
 | R / C | Xem phát trước / Đưa camera về xe |
 | Kéo chuột phải / cuộn | Camera / Zoom |

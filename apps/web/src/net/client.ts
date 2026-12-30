@@ -152,7 +152,7 @@ export async function fetchReplay(id: string): Promise<ReplayData> {
   const own = seen.get(id)?.replay(); if (own) return own;
   throw new Error(why);
 }
-const EVENT: Partial<Record<Intent['type'], string>> = { FIRE: C2S.fire, MOVE: C2S.move, AIM: C2S.aim, SELECT: C2S.select, ITEM: C2S.item, SKILL: C2S.skill, FLY: C2S.fly, SKIP: C2S.skip };
+const EVENT: Partial<Record<Intent['type'], string>> = { FIRE: C2S.fire, MOVE: C2S.move, AIM: C2S.aim, SELECT: C2S.select, ITEM: C2S.item, FLY: C2S.fly, SKIP: C2S.skip };
 
 /** Thin mirror of a match that lives on the server. */
 export class OnlineSession implements Session {

@@ -19,9 +19,9 @@ const fake = {
   press() { const h = get(); if (!h.myTurn || pressAt) return; pressAt = performance.now(); fake.chargeAt = pressAt + HOLD_MS - (h.power / 100) * CHARGE_SECONDS * 1000; pressTimer = window.setTimeout(() => set({ charging: true }), HOLD_MS); },
   release() { if (!pressAt) return; const p = performance.now() - pressAt < HOLD_MS ? get().power : at(performance.now()); fake.stopCharge(); set({ myTurn: false, power: p, flying: false, last: { angle: get().angle, power: p } }); setTimeout(() => set({ myTurn: true }), 1600); },
   stopCharge() { clearTimeout(pressTimer); pressAt = 0; if (get().charging) set({ charging: false }); },
-  select(weapon: WeaponId) { set({ weapon }); }, fly() { if (get().myTurn) set({ flying: !get().flying }); }, skill() { change((t) => ({ ...t, skillCd: 3 })); },
+  select(weapon: WeaponId) { set({ weapon }); }, fly() { if (get().myTurn) set({ flying: !get().flying }); },
   item(id: string) { if (id === 'TELEPORT') { set({ teleporting: !get().teleporting }); return; } const items = { ...get().items } as Record<string, number>; items[id]--; set({ items, itemUsed: true }); },
-  showReach() {}, guide(on: boolean) { set({ guide: on }); }, recenter() { set({ free: false }); }, skip() {}, practice() {}, lookAt() {}, edge: () => null, overview: () => null,
+  guide(on: boolean) { set({ guide: on }); }, recenter() { set({ free: false }); }, skip() {}, practice() {}, lookAt() {}, edge: () => null, overview: () => null,
 };
 const loop = (now: number) => {
   const dt = Math.min(0.1, (now - was) / 1000); was = now;
@@ -36,8 +36,8 @@ export const along = new Set<() => void>();
 const keys = new Set<string>();
 /** Q and E: the next shell that can be fired */
 const cycle = (d: number) => { const all = [...document.querySelectorAll<HTMLButtonElement>('.shell-btn')], n = all.length, i = all.findIndex((b) => b.getAttribute('aria-pressed') === 'true'); for (let k = 1; k <= n; k++) { const b = all[(i + d * k + n * n) % n]; if (!b.disabled) { b.click(); return; } } };
-/** 1, 2, ...: skill first, then the items, as in the battle */
-const perk = (n: number) => { const h = get(), self = h.tanks.find((t) => t.id === h.self); if (!h.myTurn || !self) return; const own = [...(self.hasSkill ? ['SKILL'] : []), ...Object.keys(h.items)], id = own[n]; if (id === 'SKILL') { if (!self.skillCd) fake.skill(); } else if (id && !h.itemUsed && h.items[id as keyof typeof h.items]) fake.item(id); };
+/** 1, 2, ...: the skills in the order of the tiles */
+const perk = (n: number) => { const h = get(), id = Object.keys(h.items)[n]; if (h.myTurn && id && !h.itemUsed && h.items[id as keyof typeof h.items]) fake.item(id); };
 addEventListener('keydown', (e) => {
   if (e.repeat || keys.has(e.code)) return; keys.add(e.code); const s = e.shiftKey ? 0.1 : 1;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();

@@ -36,8 +36,8 @@ it('the best player of a battle against bots is one of the winners', () => {
   expect(s.match.result!.players.find((p) => p.mvp)?.id).toBe('me');
 });
 it('damaged settings go back to their defaults one by one', () => {
-  const d = usePrefs.getState(), c = clean({ lang: 'fr', music: 7, name: 5, tank: 'X', coins: 'a', stage: 12, paints: null, loadout: ['SHIELD', 'x', 'SHIELD'], ups: { RANGER: { armor: 99 }, FOO: 1 }, shells: { HEAVY: 3, FOO: 2 }, daily: null, gift: 4 }, d);
-  expect(c).toMatchObject({ lang: 'vi', music: 1, name: d.name, tank: d.tank, coins: d.coins, stage: 12, loadout: ['SHIELD'], ups: { RANGER: { armor: 10, gun: 0 } }, shells: { HEAVY: 3 }, daily: { day: 0, claimed: [] }, gift: { day: 0, row: 0 } });
+  const d = usePrefs.getState(), c = clean({ lang: 'fr', music: 7, name: 5, tank: 'X', coins: 'a', stage: 12, paints: null, loadout: ['SHIELD', 'x', 'SHIELD'], ups: { RANGER: { lv: 99, pick: [1, 'x'] }, FOO: 1 }, shells: { HEAVY: 3, FOO: 2 }, daily: null, gift: 4 }, d);
+  expect(c).toMatchObject({ lang: 'vi', music: 1, name: d.name, tank: d.tank, coins: d.coins, stage: 12, loadout: ['SHIELD'], ups: { RANGER: { lv: 10, pick: [1, 0] } }, shells: { HEAVY: 3 }, daily: { day: 0, claimed: [] }, gift: { day: 0, row: 0 } });
   for (const t of Object.values(TANKS)) expect(c.paints[t.id]).toMatch(/^#/); expect(Object.keys(c.shells).every((k) => k in WEAPONS)).toBe(true); for (const v of [null, 5, 'x', []]) expect(clean(v, d).name).toBe(d.name);
   expect(clean({ lang: 'en', name: 'Pháo thủ 7048' }, d).name).toBe('Gunner 7048');
 });

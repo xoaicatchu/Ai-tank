@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ITEM_USES, TANK_HIT_RADIUS, LOADOUT_SIZE, MAP_IDS, MAX_SHELLS, stageLevel, stageTough, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type PerkId, type WeaponId } from '@tl/shared';
+import { ITEMS, SKILL, TALENT, TANK_HIT_RADIUS, LOADOUT_SIZE, MAP_IDS, MAX_SHELLS, stageLevel, stageTough, TANK_IDS, TANKS, WEAPON_IDS, WEAPONS, type ItemId, type TalentId, type TankTypeId, type WeaponId } from '@tl/shared';
 import type { EventOf, EventType, GameEvent, Intent, MatchConfig, PlayerSetup } from '@tl/protocol';
 import { previewShot, tankCircle } from '@tl/physics';
 import { Match, redactEvent, redactSnapshot, Resolver } from '../src';
 import { AiBrain } from '../src/ai';
 import { flatDamage, radialDamage } from '../src/damage';
 
-const setup = (id: string, team: number, o: Partial<PlayerSetup> = {}): PlayerSetup => ({ id, name: id, team, type: 'RANGER', paint: '#6b8f47', loadout: ['SHIELD', 'SKILL'], ...o });
+const setup = (id: string, team: number, o: Partial<PlayerSetup> = {}): PlayerSetup => ({ id, name: id, team, type: 'RANGER', paint: '#6b8f47', loadout: ['SHIELD', 'CLOAK'], ...o });
 const cfg = (o: Partial<MatchConfig> = {}): MatchConfig => ({ mode: '1v1', map: 'GREEN_VALLEY', seed: 42, turnSeconds: 25, items: true, friendlyFire: true, crates: false, ranked: false, ...o });
 
 function game(players = [setup('a', 0), setup('b', 1)], c: Partial<MatchConfig> = {}) {
@@ -217,9 +217,9 @@ describe('status effects and zones', () => {
   });
   it('EMP jams skills for two turns', () => {
     const { g } = hit('EMP');
-    for (let i = 0; i < 2; i++) { g.act('a', { type: 'SKIP' }); expect(g.act('b', { type: 'SKILL' })).toEqual({ ok: false, error: 'SKILL_JAMMED' }); g.act('b', { type: 'SKIP' }); }
+    for (let i = 0; i < 2; i++) { g.act('a', { type: 'SKIP' }); expect(g.act('b', { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: false, error: 'SKILL_JAMMED' }); g.act('b', { type: 'SKIP' }); }
     g.act('a', { type: 'SKIP' });
-    expect(g.act('b', { type: 'SKILL' })).toEqual({ ok: true });
+    expect(g.act('b', { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: true });
   });
   it('napalm burns every round for three rounds', () => {
     const { g } = hit('NAPALM');
@@ -230,7 +230,7 @@ describe('status effects and zones', () => {
   });
   it('cloak hides position from opponents until the next own turn', () => {
     const g = game([setup('a', 0, { type: 'PHANTOM' }), setup('b', 1)]); g.until('a');
-    expect(g.act('a', { type: 'SKILL' })).toEqual({ ok: true });
+    expect(g.act('a', { type: 'ITEM', itemId: 'CLOAK' })).toEqual({ ok: true });
     g.act('a', { type: 'MOVE', direction: 1, steps: 5 });
     const mv = g.of('tank:move').at(-1)!;
     expect(redactEvent(mv as GameEvent, 1, g.m.tanks)).toBeNull();
@@ -241,18 +241,19 @@ describe('status effects and zones', () => {
     expect(view.items).toEqual({});
     g.act('a', { type: 'SKIP' }); g.act('b', { type: 'SKIP' });
     expect(redactSnapshot(g.m.snapshot(0), 1).tanks.find((t) => t.id === 'a')!.hidden).toBeUndefined();
+    expect(g.m.tank('a')!.statuses.map((s) => s.kind)).toEqual(['power']); // unseen the whole time: the next shot is an ambush
   });
 });
 
 describe('items', () => {
   it('one per turn, consumed, validated', () => {
-    const kit = { loadout: ['SHIELD', 'TELEPORT'] as PerkId[] }, g = game([setup('a', 0, kit), setup('b', 1, kit)]), id = g.m.current!.id, t = g.m.tank(id)!;
-    expect(g.act(id, { type: 'SKILL' })).toEqual({ ok: false, error: 'NO_SKILL' });
+    const kit = { loadout: ['SHIELD', 'TELEPORT'] as ItemId[] }, g = game([setup('a', 0, kit), setup('b', 1, kit)]), id = g.m.current!.id, t = g.m.tank(id)!;
+    expect(g.act(id, { type: 'ITEM', itemId: 'POWER' })).toEqual({ ok: false, error: 'NO_ITEM' });
     expect(g.act(id, { type: 'ITEM', itemId: 'NUKE' })).toEqual({ ok: false, error: 'NO_ITEM' });
     expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: true });
     expect(t.shield).toBe(300);
     expect(g.act(id, { type: 'ITEM', itemId: 'TELEPORT', x: 1100 })).toEqual({ ok: false, error: 'ITEM_USED' });
-    for (let i = 1; i < ITEM_USES; i++) { g.act(id, { type: 'SKIP' }); g.until(id); expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: true }); }
+    for (let i = 1; i < ITEMS.SHIELD.uses; i++) { g.act(id, { type: 'SKIP' }); g.until(id); expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: true }); }
     g.act(id, { type: 'SKIP' }); g.until(id);
     expect(g.act(id, { type: 'ITEM', itemId: 'SHIELD' })).toEqual({ ok: false, error: 'NO_ITEM' });
     expect(g.act(id, { type: 'ITEM', itemId: 'TELEPORT', x: 1100 })).toEqual({ ok: true });
@@ -270,18 +271,37 @@ describe('what works really works', () => {
   it('double shot, dead aim, gun and shell upgrades all hit harder', () => {
     expect(plain).toBeGreaterThan(200);
     expect(dealt({ loadout: ['DOUBLE'] }, (g) => g.act('a', { type: 'ITEM', itemId: 'DOUBLE' })).dmg).toBeGreaterThan(plain * 1.4);
-    expect(dealt({}, (g) => g.act('a', { type: 'SKILL' })).dmg).toBeGreaterThan(plain * 1.45);
+    expect(dealt({}, (g) => (g.m.tank('a')!.items.POWER = 1, g.act('a', { type: 'ITEM', itemId: 'POWER' }))).dmg).toBeCloseTo(plain * SKILL.power, -1);
     expect(dealt({ power: 1.2 }).dmg).toBeCloseTo(plain * 1.2, -1);
     expect(dealt({ shells: { STANDARD: 5 } }).dmg).toBeCloseTo(plain * 1.3, -1);
   });
   it('repair, shield and ammo box do something from the first turn on', () => {
     const g = game([setup('a', 0, { loadout: ['REPAIR', 'AMMO'], shells: { HEAVY: 4 } }), setup('b', 1)]); g.until('a'); const a = g.m.tank('a')!, had = { ...a.ammo }; expect(had.HEAVY).toBe(WEAPONS.HEAVY.ammo + 1);
-    expect(g.act('a', { type: 'ITEM', itemId: 'AMMO' })).toEqual({ ok: true }); for (const w of ['HEAVY', 'TRIPLE', 'BOUNCE', 'AIR_STRIKE'] as const) expect(a.ammo[w]).toBe(had[w] + 1);
-    a.hp = 400; g.act('a', { type: 'SKIP' }); g.until('a'); g.act('a', { type: 'ITEM', itemId: 'REPAIR' }); expect(a.hp).toBe(700);
+    expect(g.act('a', { type: 'ITEM', itemId: 'AMMO' })).toEqual({ ok: true }); for (const w of ['HEAVY', 'TRIPLE', 'BOUNCE', 'AIR_STRIKE'] as const) expect(a.ammo[w]).toBe(had[w] + 1); expect(a.ammo.NUKE).toBe(had.NUKE);
+    a.hp = 400; g.act('a', { type: 'SKIP' }); g.until('a'); a.fuel = 5; g.act('a', { type: 'ITEM', itemId: 'AMMO' }); expect(a.hp).toBe(550); expect(a.fuel).toBeGreaterThan(5); a.hp = 400; g.act('a', { type: 'SKIP' }); g.until('a'); g.act('a', { type: 'ITEM', itemId: 'REPAIR' }); expect(a.hp).toBe(700);
   });
-  it.each(TANK_IDS)('%s: the own skill changes something', (type) => {
-    const g = game([setup('a', 0, { type }), setup('b', 1)]); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!; if (type === 'THUNDER') Object.assign(b, { x: a.x + 120, y: a.y });
-    const was = JSON.stringify([a.shield, a.fuel, a.statuses, b.hp, g.m.zones]); expect(g.act('a', { type: 'SKILL' })).toEqual({ ok: true }); expect(JSON.stringify([a.shield, a.fuel, a.statuses, b.hp, g.m.zones])).not.toBe(was);
+  it('fire shot burns where it lands, a nuke leaves an armed skill waiting', () => {
+    const f = dealt({ loadout: ['IGNITE'] }, (g) => g.act('a', { type: 'ITEM', itemId: 'IGNITE' })); expect(f.g.m.zones.some((z) => z.kind === 'fire' && z.damage === SKILL.fire && z.owner === 'a')).toBe(true);
+    const g = game([setup('a', 0, { loadout: ['POWER'] }), setup('b', 1)]); g.until('a'); g.m.round = 5; g.act('a', { type: 'ITEM', itemId: 'POWER' }); expect(g.fire('a', { weaponId: 'NUKE', angle: 80, power: 20 })).toEqual({ ok: true }); expect(g.m.tank('a')!.statuses.some((q) => q.kind === 'power')).toBe(true);
+  });
+  it('reflect: half of the hit stays, the other half goes back, and it is over at the next own turn', () => {
+    const run = (on: boolean) => { const g = game([setup('a', 0, { loadout: ['THORNS'] }), setup('b', 1)]); g.until('a'); if (on) expect(g.act('a', { type: 'ITEM', itemId: 'THORNS' })).toEqual({ ok: true }); const a = g.m.tank('a')!, b = g.m.tank('b')!; const r = new Resolver(g.m, b, WEAPONS.HEAVY); r.explode(a.x, a.y - 15, { damage: 400, radius: 90, crater: 0, knockback: 0 }, null); r.run(); return { g, a: a.maxHp - a.hp, b: b.maxHp - b.hp }; };
+    const no = run(false), yes = run(true); expect(no.b).toBe(0); expect(yes.a + yes.b).toBe(no.a); expect(yes.b).toBe(Math.round(no.a / 2));
+    yes.g.act('a', { type: 'SKIP' }); yes.g.act('b', { type: 'SKIP' }); expect(yes.g.m.tank('a')!.statuses).toEqual([]);
+  });
+  const hitBy = (type: TankTypeId, talents: TalentId[] = [], target: Partial<PlayerSetup> = {}, hp?: number) => { const g = game([setup('a', 0, { type, talents }), setup('b', 1, target)]); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!; a.hp = 500; if (hp) b.hp = hp; const h0 = b.hp, r = new Resolver(g.m, a, WEAPONS.STANDARD); r.impact(WEAPONS.STANDARD.impact, { x: b.x, y: b.y - 15, vx: 0, vy: 100, direct: b, critical: false, projectile: 0 }); r.run(); return { lost: h0 - b.hp, healed: a.hp - 500, fire: g.m.zones.length }; };
+  it('every tank has something only it does, and level 10 makes it stronger', () => {
+    const plain = hitBy('FALCON').lost, more = (t: TankTypeId, m = false) => hitBy(t, m ? ['MASTER'] : []);
+    for (const m of [false, true]) { const v = (t: TankTypeId) => TANKS[t].trait.v[+m]; expect(more('RANGER', m).lost).toBeCloseTo(plain * (1 + v('RANGER') / 100), -1); expect(more('THUNDER', m).lost).toBe(plain + Math.round(v('THUNDER') * 0.92)); expect(more('PHANTOM', m).healed).toBe(Math.round((plain * v('PHANTOM')) / 100)); expect(more('INFERNO', m).fire).toBe(1); }
+    const thick = (hp: number) => hitBy('FALCON', [], { type: 'TITAN' }, hp).lost; expect(thick(600)).toBeCloseTo(thick(1300) * 0.75, -1);
+  });
+  it('talents of the upgrade path work from the first turn', () => {
+    const g = game([setup('a', 0, { talents: ['FUEL', 'GUARD', 'STOCK', 'KIT'] }), setup('b', 1)]); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!;
+    expect(a.fuel).toBe(b.fuel + TALENT.fuel); expect(a.shield).toBe(a.maxHp * TALENT.guard); expect(a.ammo.HEAVY).toBe(b.ammo.HEAVY + 1); expect(a.ammo.NUKE).toBe(b.ammo.NUKE); expect(a.items.SHIELD).toBe(b.items.SHIELD! + 1);
+  });
+  it('the nuke is the strongest single hit, yet kills no healthy tank and does not dwarf the rest', () => {
+    const sum = (w: WeaponId) => WEAPONS[w].damage; for (const t of TANK_IDS) expect(sum('NUKE') * (1 - TANKS[t].armor)).toBeLessThan(TANKS[t].hp * 0.75);
+    for (const w of WEAPON_IDS) if (WEAPONS[w].ammo > 0 && WEAPONS[w].impact[0].type === 'explode' && !WEAPONS[w].count) { const d = WEAPONS[w].impact[0] as { damage: number }, zone = WEAPONS[w].impact.find((i) => i.type === 'zone') as { damage: number } | undefined; expect(d.damage + (zone?.damage ?? 0) + (w === 'CLUSTER_BOMB' ? 6 * 42 : 0), w).toBeGreaterThan(WEAPONS.STANDARD.damage * 1.1); expect(sum('NUKE') / d.damage, w).toBeLessThan(2.9); }
   });
 });
 

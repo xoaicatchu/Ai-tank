@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { settle, takeGift, upTank } from '../src/growth';
-import { ITEM_USES, LOADOUT_SIZE, payFor, stageTough, TANKS, upCost } from '@tl/shared';
+import { pickTalent, settle, takeGift, upTank } from '../src/growth';
+import { fromBars, ITEMS, LOADOUT_SIZE, payFor, stageTough, talentsOf, tankCost, TANKS, upCost } from '@tl/shared';
 import { duels, stageMap, stageRun } from '../src/game/session';
 import { myLoadout, usePrefs } from '../src/store';
 
 const foe = (s: ReturnType<ReturnType<typeof stageRun>>) => s.players.find((p) => p.bot)!;
-beforeEach(() => usePrefs.getState().set({ stage: 1, loadout: ['SKILL', 'DOUBLE'] }));
+beforeEach(() => usePrefs.getState().set({ stage: 1, loadout: ['POWER', 'DOUBLE'] }));
 
 describe('stage run', () => {
   it('a win leads to the next stage with a tougher enemy, a loss to another battle of the same stage', () => {
@@ -24,8 +24,8 @@ describe('stage run', () => {
   it('two people on one screen go on somewhere else', () => { const next = duels('VOLCANO_ISLAND', 'TITAN'); expect(next().config.map).toBe('VOLCANO_ISLAND'); expect(next().config.map).not.toBe('VOLCANO_ISLAND'); });
   it('a battle holds exactly the two chosen skills, for bots too', () => {
     expect(myLoadout().loadout).toHaveLength(LOADOUT_SIZE); const s = stageRun('4v4')();
-    for (const t of s.match.tanks) expect(Object.keys(t.items).length + +t.hasSkill, t.id).toBe(2);
-    const me = s.match.tank('me')!; expect(me.hasSkill).toBe(true); expect(me.items).toEqual({ DOUBLE: ITEM_USES }); expect(me.maxHp).toBe(TANKS[me.type].hp);
+    for (const t of s.match.tanks) expect(Object.keys(t.items).length, t.id).toBe(2);
+    const me = s.match.tank('me')!; expect(me.items).toEqual({ POWER: ITEMS.POWER.uses, DOUBLE: ITEMS.DOUBLE.uses }); expect(me.maxHp).toBe(TANKS[me.type].hp);
   });
 });
 
@@ -33,8 +33,16 @@ describe('growth', () => {
   it('pays a battle once, and coins buy a tank that is stronger only against bots', () => {
     const s = stageRun('1v1')(), r = { winner: 0, players: [{ id: 'me', type: 'RANGER', damage: 1000, hits: 3, kills: 1 }] } as never; s.match.result = r; usePrefs.getState().set({ coins: 0, ups: {}, streak: 0, tank: 'RANGER' });
     const a = settle(s, r)!; expect(settle(s, r)).toBe(a); expect(usePrefs.getState().coins).toBe(a.pay.total); expect(usePrefs.getState().stage).toBe(2);
-    upTank('RANGER', 'armor'); expect(usePrefs.getState().coins).toBe(a.pay.total - upCost(0)); upTank('RANGER', 'gun'); expect(usePrefs.getState().coins).toBeGreaterThanOrEqual(0);
+    usePrefs.getState().set({ coins: tankCost(1) + 5 }); upTank('RANGER'); expect(usePrefs.getState().coins).toBe(5); upTank('RANGER'); expect(usePrefs.getState()).toMatchObject({ coins: 5, ups: { RANGER: { lv: 2 } } });
     expect(stageRun('1v1')().match.tank('me')!.maxHp).toBeGreaterThan(TANKS.RANGER.hp); expect(duels('GREEN_VALLEY', 'TITAN')().match.tank('me')!.maxHp).toBe(TANKS.RANGER.hp);
+  });
+  it('the two forks give the talent that was picked, level 10 the stronger trait', () => {
+    usePrefs.getState().set({ coins: 1e6, ups: {}, tank: 'RANGER' }); const now = () => talentsOf(usePrefs.getState().ups.RANGER); upTank('RANGER'); expect(now()).toEqual([]); upTank('RANGER'); expect(now()).toEqual(['FUEL']); pickTalent('RANGER', 0, 1); expect(now()).toEqual(['GUARD']);
+    for (let i = 0; i < 20; i++) upTank('RANGER'); expect(usePrefs.getState().ups.RANGER!.lv).toBe(10); expect(now()).toEqual(['GUARD', 'STOCK', 'MASTER']); expect(stageRun('1v1')().match.tank('me')!.shield).toBeGreaterThan(0); expect(duels('GREEN_VALLEY', 'TITAN')().match.tank('me')!.shield).toBe(0);
+  });
+  it('what was spent on the two old bars is worth the same on the new path', () => {
+    const spent = (n: number) => Array.from({ length: n }, (_, k) => upCost(k)).reduce((a, b) => a + b, 0), worth = (lv: number) => Array.from({ length: lv - 1 }, (_, k) => tankCost(k + 1)).reduce((a, b) => a + b, 0);
+    for (const [a, g] of [[0, 0], [1, 0], [3, 2], [10, 0], [10, 10]]) { const r = fromBars(a, g); expect(worth(r.lv) + r.back).toBe(spent(a) + spent(g)); if (r.lv < 10) expect(r.back).toBeLessThan(tankCost(r.lv)); }
   });
   it('a new battle never cashes in the result of the last one, after a win or a loss', () => {
     for (const winner of [0, 1]) {

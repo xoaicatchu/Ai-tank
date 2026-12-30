@@ -5,20 +5,20 @@ Bảng này sinh từ `packages/shared/src/weapons.ts` bằng `npx tsx scripts/w
 | # | Tên | Sát thương gốc | Bán kính lớn nhất | Số lượng | Hệ số gió | Hành vi bay | Xe mang | Mô tả |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Đạn thường (`STANDARD`) | 275 | 70 | Không giới hạn | 1 | `ballistic` | Ranger, Titan, Falcon, Phantom, Thunder, Inferno | Ổn định, không giới hạn số lượng. |
-| 2 | Pháo hạng nặng (`HEAVY`) | 420 | 96 | 3 | 0.35 | `ballistic` | Ranger, Titan, Thunder, Inferno | Đạn nặng, ít lệch gió, đào hố sâu. |
-| 3 | Đạn ba tia (`TRIPLE`) | 150 | 54 | 3 | 1.15 | `ballistic` | Ranger, Falcon, Phantom | Ba viên lệch 4 độ, nổ độc lập. |
-| 4 | Bom chùm (`CLUSTER_BOMB`) | 100 | 52 | 2 | 0.8 | `cluster` | Titan, Falcon, Inferno | Tách thành 7 bom nhỏ ở đỉnh quỹ đạo. |
-| 5 | Đạn lửa (`NAPALM`) | 200 | 72 | 2 | 0.9 | `ballistic` | Inferno | Mặt đất cháy 3 vòng, 90 sát thương mỗi vòng. |
-| 6 | Đạn băng (`ICE`) | 230 | 88 | 2 | 1.1 | `ballistic` | Falcon, Phantom | Đóng băng: mục tiêu không di chuyển trong 1 lượt. |
-| 7 | Đạn điện từ (`EMP`) | 200 | 170 | 2 | 1.2 | `ballistic` | Thunder | Khóa kỹ năng đặc biệt trong 2 lượt. |
-| 8 | Đạn khoan (`DRILL`) | 400 | 84 | 2 | 0.5 | `drill` | Titan, Phantom | Khoan xuyên đất rồi mới nổ, đánh mục tiêu sau núi. |
-| 9 | Đạn nảy (`BOUNCE`) | 380 | 80 | 2 | 0.8 | `bounce` | Ranger, Falcon, Thunder | Nảy tối đa 3 lần theo bề mặt địa hình. |
-| 10 | Hố đen (`BLACK_HOLE`) | 420 | 330 | 1 | 0.2 | `ballistic` | Titan, Phantom | Hút xe tăng về tâm 2 giây rồi hất văng. |
-| 11 | Bom nguyên tử (`NUKE`) | 1100 | 270 | 1 | 0.25 | `ballistic` | Ranger, Titan | Mở khóa từ vòng 4. Bán kính cực lớn, coi chừng trúng mình. |
-| 12 | Không kích (`AIR_STRIKE`) | 130 | 60 | 1 | 1 | `ballistic` | Ranger, Falcon | Đánh dấu vị trí, máy bay thả 8 quả bom. |
-| 13 | Bão sét (`LIGHTNING`) | 500 | 74 | 2 | 1.3 | `ballistic` | Thunder | Gọi mây đen, 5 tia sét đánh liên tiếp. |
-| 14 | Khí độc (`POISON`) | 120 | 66 | 2 | 1.4 | `ballistic` | Phantom, Inferno | Đám khí trôi theo gió, 110 sát thương mỗi vòng. |
-| 15 | Mưa thiên thạch (`METEOR`) | 160 | 76 | 1 | 0.9 | `ballistic` | Thunder, Inferno | Mở cổng trời, 6 thiên thạch rơi xuống mục tiêu. |
+| 2 | Pháo hạng nặng (`HEAVY`) | 435 | 100 | 3 | 1 | `ballistic` | Ranger, Titan, Thunder, Inferno | Sát thương lớn, đào hố sâu. |
+| 3 | Đạn ba phát (`TRIPLE`) | 155 | 60 | 3 | 1 | `ballistic` | Ranger, Falcon, Phantom | Ba viên nối đuôi nhau, cùng một đường. |
+| 4 | Bom chùm (`CLUSTER_BOMB`) | 260 | 76 | 2 | 1 | `ballistic` | Titan, Falcon, Inferno | Chạm đất thì văng ra 7 bom nhỏ. |
+| 5 | Đạn lửa (`NAPALM`) | 280 | 78 | 2 | 1 | `ballistic` | Inferno | Mặt đất cháy 3 vòng, 120 sát thương mỗi vòng. |
+| 6 | Đạn băng (`ICE`) | 340 | 88 | 2 | 1 | `ballistic` | Falcon, Phantom | Đóng băng: mục tiêu không di chuyển trong 1 lượt. |
+| 7 | Đạn điện từ (`EMP`) | 310 | 170 | 2 | 1 | `ballistic` | Thunder | Nổ rộng, khóa skill của địch 2 lượt. |
+| 8 | Đạn khoan (`DRILL`) | 480 | 90 | 2 | 1 | `drill` | Titan, Phantom | Khoan xuyên đất rồi mới nổ, đánh mục tiêu sau núi. |
+| 9 | Đạn nảy (`BOUNCE`) | 430 | 88 | 2 | 1 | `bounce` | Ranger, Falcon, Thunder | Nảy tối đa 3 lần theo bề mặt địa hình. |
+| 10 | Hố đen (`BLACK_HOLE`) | 480 | 330 | 1 | 1 | `ballistic` | Titan, Phantom | Hút xe tăng về tâm 2 giây rồi hất văng. |
+| 11 | Bom nguyên tử (`NUKE`) | 620 | 200 | 1 | 1 | `ballistic` | Ranger, Titan | Mở ở vòng 4. Nổ rộng nhất, coi chừng trúng mình. Không cộng với skill. |
+| 12 | Không kích (`AIR_STRIKE`) | 160 | 64 | 1 | 1 | `ballistic` | Ranger, Falcon | Đánh dấu vị trí, máy bay thả 8 quả bom. |
+| 13 | Bão sét (`LIGHTNING`) | 525 | 74 | 2 | 1 | `ballistic` | Thunder | Gọi mây đen, 5 tia sét đánh liên tiếp. |
+| 14 | Khí độc (`POISON`) | 220 | 72 | 2 | 1 | `ballistic` | Phantom, Inferno | Đám khí trôi theo gió, 130 sát thương mỗi vòng. |
+| 15 | Mưa thiên thạch (`METEOR`) | 210 | 80 | 1 | 1 | `ballistic` | Thunder, Inferno | Mở cổng trời, 6 thiên thạch rơi xuống mục tiêu. |
 
 Mỗi xe mang đúng 6 loại (`shells` trong `packages/shared/src/tanks.ts`). Cột Số lượng là số viên mỗi trận; nhặt thùng tiếp tế được thêm.
 

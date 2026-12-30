@@ -6,7 +6,12 @@
 
 ## Skill và bàn
 
-- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 6 loại: skill riêng của xe và 5 skill chung (Sửa xe, Lá chắn, Dịch xe, Bắn đúp, Thêm đạn). Skill chung dùng 2 lần mỗi trận. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có, không tính vào 2 skill. Luyện tập có đủ mọi skill.
+- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 9 skill chia 3 nhóm. Mỗi lượt dùng tối đa 1 skill. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có. Luyện tập có đủ mọi skill.
+  - Tấn công: Đạn nặng ×3 (mạnh thêm 60%, nổ rộng thêm 35%), Bắn đúp ×2, Đạn cháy ×3 (140 mỗi vòng, 3 vòng).
+  - Phòng thủ: Sửa xe ×2 (30% máu, ít nhất 300), Lá chắn ×2 (30% máu, ít nhất 300), Phản đòn ×3 (chịu nửa sát thương, nửa kia dội lại kẻ bắn).
+  - Chiến thuật: Dịch xe ×3, Tàng hình ×3 (không bị trúng thì phát kế mạnh thêm 60%), Tiếp tế ×2 (thêm 1 viên mỗi loại đạn trừ bom nguyên tử, hồi 15% máu, đầy xăng).
+- Mỗi xe có một nội tại luôn chạy, không tốn ô skill: Ranger Thiện xạ, Titan Lì đòn, Falcon Đà chạy, Phantom Hút máu, Thunder Giật điện, Inferno Bén lửa. Số liệu: `trait` trong `packages/shared/src/tanks.ts`.
+- Bom nguyên tử không cộng với skill nào.
 - Thắng thì sang bàn kế tiếp ở bản đồ khác, gặp đối thủ khác. Thua thì đánh trận khác ở cùng số bàn, cũng đổi bản đồ và đối thủ. Số bàn được lưu.
 - Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 4,5%, bắn đau hơn 2%. Từ bàn 9 chỉ hiện nửa đầu đường đạn. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
 
@@ -15,7 +20,7 @@
 ## Nâng cấp, xu, nhiệm vụ
 
 - Trận với máy trả xu, thua cũng có; thắng liền nhiều trận và hạ trùm được thêm. Xu lưu trong trình duyệt.
-- Vỏ thép +6% máu mỗi cấp, nòng súng +5% sát thương mỗi cấp, riêng từng xe. Mỗi loại đạn +6% sát thương và +2,5% bán kính nổ mỗi cấp, thêm 1 viên ở cấp 4 và 8. Tối đa cấp 10, giá 100 + 60 mỗi cấp.
+- Mỗi xe có một đường cấp 1 đến 10. Mỗi cấp +6% máu và +5% sát thương. Cấp 3 chọn Bình xăng lớn hoặc Khiên mở màn, cấp 6 chọn Kho đạn hoặc Bộ đồ nghề, đổi lúc nào cũng được. Cấp 10 nội tại mạnh gấp bội. Mỗi loại đạn nâng riêng: +6% sát thương và +2,5% bán kính nổ mỗi cấp, thêm 1 viên ở cấp 4 và 8. Số liệu: `packages/shared/src/progress.ts`.
 - Nâng cấp chỉ tính khi đánh với máy và luyện tập. Online và hai người một máy dùng chỉ số gốc.
 - Mỗi ngày có 1 phần quà (lớn dần tới ngày thứ 7) và 3 nhiệm vụ.
 
@@ -78,7 +83,7 @@ Bắt đầu 1200. K = 40 trong 20 trận đầu, 24 sau đó, 16 khi trên 2000
 
 1. `packages/shared/src/tanks.ts`: thêm id và chỉ số.
 2. `art/tanks.py`: thêm mô hình thân, tháp, nòng, xích rồi render (xem `art/README.md`).
-3. Kỹ năng mới: thêm vào `SkillId`, xử lý trong `Match.useSkill`, thêm biểu tượng trong `iconArt.ts`.
+3. Nội tại: thêm `trait` cho xe, xử lý trong `resolver.ts`. Skill mới: thêm vào `ITEMS` (`items.ts`), xử lý trong `Match`, thêm hình trong `art/flat/icons.mjs`.
 
 ## Thêm bản đồ
 
@@ -89,7 +94,7 @@ Bắt đầu 1200. K = 40 trong 20 trận đầu, 24 sau đó, 16 khi trên 2000
 
 ## Nhịp trận và gió
 
-- Một xe chịu 4 đến 6 phát đạn thường trúng thẳng. Nổ gần vẫn gây ít nhất 35% sát thương. Trừ bom nguyên tử (mở từ vòng 4), test chặn mọi loại đạn gây quá 80% máu trong một phát.
+- Một xe chịu 4 đến 6 phát đạn thường trúng thẳng. Nổ gần vẫn gây ít nhất 35% sát thương. Test chặn mọi loại đạn gây quá 80% máu trong một phát.
 - Thanh máu có vạch mỗi 250 HP, xấp xỉ một phát đạn thường. Phần vừa mất hiện màu trắng rồi mới rút.
 - Gió giữ nguyên cả vòng cho mọi người chơi, sang vòng mới chỉ đổi tối đa 0,6. Gió mạnh nhất tùy bản đồ: 2,5 đến 5, Mặt Trăng không có gió.
 
@@ -113,7 +118,7 @@ Bấm Bay rồi ngắm và bắn như đạn thường: xe bay theo đúng đư�
 - Trên máy tính, bấm hoặc kéo chuột trái trên màn chơi để ngắm; di chuột không làm đổi góc. Bảng nút xếp theo thứ tự một lượt: chạy xe, góc, đạn và lực, skill, bắn.
 - Độ nét luôn ở mức cao nhất của màn hình, không có mức chọn và không tự hạ. Máy chậm chỉ bớt hạt khói, tia lửa.
 - Bản đồ nhỏ hiện địa hình, xe, điểm nổ gần nhất (dấu X) và khung nhìn. Bấm vào để xem chỗ khác. Xe đang ngụy trang không hiện.
-- Phím: A/D di chuyển, W/S góc, Cách bắn, Q/E đổi đạn, X quay đầu, F bay, 1 và 2 dùng skill, H xem mọi phím, C về xe, R xem điểm rơi cũ, Enter nhắn tin.
+- Phím: A/D di chuyển, W/S góc, giữ Cách cho lực chạy từ 0 và nhả để bắn đúng lực đó (chạm nhanh không bắn), Q/E đổi đạn, X quay đầu, F bay, 1 và 2 dùng skill, H xem mọi phím, C về xe, R xem điểm rơi cũ, Enter nhắn tin. Nút BẮN bằng chuột: bấm là bắn theo lực trên thanh, giữ thì chạy từ 0.
 
 ## Phong cách hình ảnh
 

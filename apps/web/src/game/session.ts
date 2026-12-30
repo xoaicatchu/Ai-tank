@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { armorMul, bossOf, BOT_NAMES, BOT_NAMES_EN, ENGINE_VERSION, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTanks, stageTough, tankLevel, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
+import { armorMul, bossOf, BOT_NAMES, BOT_NAMES_EN, ENGINE_VERSION, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTanks, stageTough, tankLevel, talentsOf, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -53,7 +53,7 @@ export class LocalSession implements Session {
   private first: MatchSnapshot; private again: MatchSnapshot | null = null; private changed = false;
   constructor(readonly config: MatchConfig, readonly players: PlayerSetup[], readonly mine: string[], old?: Saved) {
     this.matchId = old?.id ?? `local-${actionId()}`;
-    this.match = new Match(this.matchId, config, players, (e) => { this.queue.push(...e); this.log.push(...e); this.changed ||= e.some((x) => ['turn:start', 'weapon:fire', 'tank:fly', 'item:use', 'skill:use'].includes(x.type)); });
+    this.match = new Match(this.matchId, config, players, (e) => { this.queue.push(...e); this.log.push(...e); this.changed ||= e.some((x) => ['turn:start', 'weapon:fire', 'tank:fly', 'item:use'].includes(x.type)); });
     this.team = mine.length === 1 ? players.find((p) => p.id === mine[0])!.team : null;
     if (old) {
       this.match.load(old.state); this.clock = old.clock; this.first = old.first; this.log.push(...old.log); this.saved = old.saved; this.run = old.run;
@@ -116,7 +116,7 @@ const pick = <T,>(from: readonly T[]) => from[Math.floor(Math.random() * from.le
 const seed = () => Math.floor(Math.random() * 1e9);
 const me = (id: string, team: number): PlayerSetup => ({ id, name: usePrefs.getState().name, team, ...myLoadout() });
 /** The player with everything bought so far: only against bots and in practice, never online or against a friend on the same screen. */
-const grown = (): PlayerSetup => { const p = usePrefs.getState(), u = p.ups[p.tank]; return { ...me('me', 0), tough: armorMul(u?.armor ?? 0), power: gunMul(u?.gun ?? 0), shells: p.shells, level: tankLevel(u) }; };
+const grown = (): PlayerSetup => { const p = usePrefs.getState(), u = p.ups[p.tank]; return { ...me('me', 0), tough: armorMul(tankLevel(u)), power: gunMul(tankLevel(u)), shells: p.shells, level: tankLevel(u), talents: talentsOf(u) }; };
 export const botSetup = (i: number, team: number, level: BotLevel, from: readonly TankTypeId[] = TANK_IDS): PlayerSetup => {
   const old = met(), other = from.filter((t) => t !== usePrefs.getState().tank), fresh = other.filter((t) => !old.slice(0, 4).includes(t)), type = pick(fresh.length ? fresh : other), name = pick(BOT_NAMES.filter((n) => !old.includes(n)));
   try { localStorage.setItem(MET, JSON.stringify([name, type, ...old].slice(0, 24))); } catch { /* private mode: only the memory of the last opponents is lost */ }

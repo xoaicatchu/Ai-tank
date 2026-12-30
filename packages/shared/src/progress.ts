@@ -3,17 +3,31 @@ import type { WeaponId } from './weapons';
 
 /** Growth between battles against bots. Online everybody fights with the plain values, so nobody wins by upgrades. */
 export const UP_MAX = 10;
-/** Armour and gun of one tank; a shell keeps its level on every tank that carries it. */
-export type TankUp = { armor: number; gun: number };
+/** One tank: its level from 1 to 10, and which of the two talents is on at each fork of its path. A shell keeps its own level on every tank that carries it. */
+export type TankUp = { lv: number; pick: [0 | 1, 0 | 1] };
 export const upCost = (level: number) => 100 + 60 * level;
-export const armorMul = (level: number) => 1 + 0.06 * level;
-export const gunMul = (level: number) => 1 + 0.05 * level;
+/** from level `lv` to the next: plating and gun grow together */
+export const tankCost = (lv: number) => 2 * upCost(lv - 1);
+export const armorMul = (lv: number) => 1 + 0.06 * (lv - 1);
+export const gunMul = (lv: number) => 1 + 0.05 * (lv - 1);
+export type TalentId = 'FUEL' | 'GUARD' | 'STOCK' | 'KIT' | 'MASTER';
+/** The stops of the path: at two of them one of two talents is chosen, which may be changed at any time; the last one doubles what only this tank has. */
+export const FORKS: { lv: number; talents: [TalentId, TalentId] }[] = [{ lv: 3, talents: ['FUEL', 'GUARD'] }, { lv: 6, talents: ['STOCK', 'KIT'] }];
+export const MASTER_LV = 10;
+export const TALENT = { fuel: 60, guard: 0.2 } as const;
+export const talentsOf = (u?: TankUp): TalentId[] => (u ? [...FORKS.filter((f) => u.lv >= f.lv).map((f, i) => f.talents[u.pick[i]]), ...(u.lv >= MASTER_LV ? ['MASTER' as const] : [])] : []);
+/** What was bought before the two bars became one path: the level the same coins pay for now, and the coins left over. */
+export function fromBars(armor: number, gun: number): { lv: number; back: number } {
+  let back = 0, lv = 1; for (const n of [armor, gun]) for (let k = 0; k < n; k++) back += upCost(k);
+  while (lv < UP_MAX && back >= tankCost(lv)) back -= tankCost(lv++);
+  return { lv, back };
+}
 export const shellMul = (level: number) => 1 + 0.06 * level;
 /** An upgraded shell also tears a wider hole; the way it flies never changes. */
 export const blastMul = (level: number) => 1 + 0.025 * level;
 /** One more round at level 4 and at level 8 */
 export const shellExtra = (level: number) => Math.floor(level / 4);
-export const tankLevel = (u?: TankUp) => 1 + (u ? u.armor + u.gun : 0);
+export const tankLevel = (u?: TankUp) => u?.lv ?? 1;
 
 /** Every fifth stage a boss waits. */
 export const isBoss = (stage: number) => stage % 5 === 0;

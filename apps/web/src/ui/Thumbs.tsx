@@ -25,7 +25,7 @@ function Tile({ id, name, on: lit, block, count = 0, use, children, at }: Pick<P
   const go = () => { if (!block) { clear(); click(); use(); } else if (block.state !== 'wait') { complain('perks', block.why); sound()?.sfx('error'); shake(ref.current); } };
   return <button ref={ref} type="button" {...press} data-state={block?.state ?? 'ready'} style={small ? css({ '--i': at % 4, '--j': Math.floor(at / 4) }) : undefined} className={`tk-tile sup sup-${id.toLowerCase()} ${small ? 'small' : ''} ${lit ? 'on' : ''} ${count > 0 ? 'counted' : ''}`} aria-pressed={lit} aria-disabled={!!block} aria-label={name} onClick={go}>
     <Plate w={60} h={62} foot={43} /><span className="tk-art">{block?.turns ? <Ring n={block.turns} of={block.of ?? block.turns} /> : block?.state === 'jam' ? <Icon n="lock" className="tk-lock" /> : children}</span>
-    {count > 0 && <i className="tk-n num">{count}</i>}<b className={foot.length > 8 ? 'long' : ''}>{foot}</b>{lit && <em className="tk-tag">{l({ vi: 'Bấm lại để tắt', en: 'Tap again to cancel' })}</em>}</button>;
+    {count > 0 && <i className="tk-n num">{count}</i>}<b className={foot.length > 8 ? 'long' : ''}>{foot}</b>{lit && !block && <em className="tk-tag">{l({ vi: 'Bấm lại để tắt', en: 'Tap again to cancel' })}</em>}</button>;
 }
 /** The two skills over the stick, fly over the fire button; what practice brings besides stands in a row above the skills. */
 function Support({ self }: { self: HudTank }) {

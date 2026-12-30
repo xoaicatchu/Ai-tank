@@ -1,8 +1,7 @@
 import Phaser from 'phaser';
 import { hexNum, THEMES } from '@tl/assets';
-import { DISTANCE_UNIT, showdown, FLY_SPEC, ITEMS, MAPS, MAX_WIND, TANK_HIT_RADIUS, TANKS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
+import { DISTANCE_UNIT, showdown, FLY_SPEC, ITEMS, MAPS, MASTER_LV, MAX_WIND, RUN_UP, TANK_HIT_RADIUS, TANKS, WEAPONS, type ItemId, type WeaponId } from '@tl/shared';
 import { clamp, generateMap, moveStep, previewShot, rad, tankCircle, Terrain } from '@tl/physics';
-import { firePoints } from '@tl/game-engine';
 import type { EventOf, GameEvent, IntentReply, MatchSnapshot, TankState, ZoneState } from '@tl/protocol';
 import { EFFECT, errText, FALL, lt, tr } from '../i18n';
 import { emptyHud, useApp, useHud, usePrefs } from '../store';
@@ -26,6 +25,8 @@ const READABLE = 0.26;
 export const CHARGE_SECONDS = 3.6;
 /** a press shorter than this is a tap */
 const HOLD_MS = 260;
+/** a shorter touch of Space is a slip and not a shot */
+const TAP_MS = 130;
 /** Pixels per CSS pixel. Always everything the screen can show, never less, however slow the device: a slow one loses sparks and smoke, not sharpness.
  *  An ordinary monitor (1 to 1.5) gets four rendered pixels for each of its own, which smooths every edge. `tl-dpr` is for automatic tests on machines without a graphics card. */
 const sharpness = () => { const own = window.devicePixelRatio || 1; let test = 0; try { test = +(localStorage.getItem('tl-dpr') ?? 0); } catch { /* storage can be blocked */ } return test || (own < 2 ? own * 2 : Math.min(own, 4)); };
@@ -39,8 +40,6 @@ const NO_WIN: { t: number; b: number; solid: Solid[]; side: number } = { t: 110,
 interface Box { l: number; t: number; r: number; b: number }
 type CamMode = 'tank' | 'shell' | 'point' | 'free';
 
-/** how far the pulse goes (match.ts, useSkill) */
-const PULSE_RANGE = 270;
 const NUKE_ROUND = WEAPONS.NUKE.unlockRound ?? 0;
 
 let active: BattleScene | null = null;
@@ -82,7 +81,7 @@ export class BattleScene extends Phaser.Scene {
     buildAtlas(this);
     this.fx = new Fx(this, this.session.snapshot().config.map, { density: 1, max: 900, flash: p.reduceFlash ? 0.3 : 1 }, (x, y) => this.terrain.solid(x, y));
     this.fx.shake = (k) => this.shake(k);
-    this.gauge = this.add.graphics().setDepth(22); this.ring = this.add.graphics().setDepth(21); this.ringOn = false; this.ringUntil = 0;
+    this.gauge = this.add.graphics().setDepth(22);
     this.load_(this.session.snapshot());
     if (this.session.kind === 'local' && (this.session as LocalSession).resumed) useApp.getState().say(tr('resumed'));
     this.hurtEdge = document.createElement('div'); this.hurtEdge.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(closest-corner,#f000 62%,#e8101c8c 88%,#ff1220e0)'; this.game.canvas.parentElement?.append(this.hurtEdge);
@@ -140,7 +139,7 @@ export class BattleScene extends Phaser.Scene {
   }
   private syncHud() {
     // what did not change stays the same object, so only the parts that show a changed tank are drawn again
-    const old = useHud.getState(), same = <T,>(a: T | undefined, b: T): T => (a && JSON.stringify(a) === JSON.stringify(b) ? a : b), tanks = [...this.state.values()].map(({ id, name, team, type, paint, hp, maxHp, shield, statuses, alive, connected, bot, hasSkill, skillCd, flyCd, level, boss }) => ({ id, name, team, type, paint, hp, maxHp, shield, statuses: [...statuses], alive, connected, bot, hasSkill, skillCd, flyCd, level, boss })).map((t) => same(old.tanks.find((k) => k.id === t.id), t));
+    const old = useHud.getState(), same = <T,>(a: T | undefined, b: T): T => (a && JSON.stringify(a) === JSON.stringify(b) ? a : b), tanks = [...this.state.values()].map(({ id, name, team, type, paint, hp, maxHp, shield, statuses, alive, connected, bot, flyCd, level, boss }) => ({ id, name, team, type, paint, hp, maxHp, shield, statuses: [...statuses], alive, connected, bot, flyCd, level, boss })).map((t) => same(old.tanks.find((k) => k.id === t.id), t));
     useHud.setState({ tanks: tanks.length === old.tanks.length && tanks.every((t, i) => t === old.tanks[i]) ? old.tanks : tanks });
     const h = useHud.getState(), s = h.self ? this.state.get(h.self) : null;
     useHud.setState({ myTurn: !this.fired && (this.session.kind !== 'online' || useApp.getState().online) && h.phase === 'aiming' && !!h.current && h.mine.includes(h.current) && !h.result, ...(s ? { ammo: same(h.ammo, { ...s.ammo }), items: same(h.items, { ...s.items }), fuel: s.fuel, ...(s.ammo[h.weapon] === 0 ? { weapon: 'STANDARD' as const } : {}) /* the last round is gone: nothing empty stays in the barrel */ } : {}) });
@@ -199,7 +198,7 @@ export class BattleScene extends Phaser.Scene {
     const c = this.cameras.main, W = c.width / c.zoom, H = c.height / c.zoom;
     this.view.cull(this.cx - W / 2 - 40, this.cy - H / 2 - 40, this.cx + W / 2 + 40, this.cy + H / 2 + 40);
     this.fx.weather(THEMES[h.config!.map].weather, new Phaser.Geom.Rectangle(this.cx - W / 2, this.cy - H / 2, W, H), held ? 0 : dt, h.wind * 2.5);
-    this.drawGauge(); this.drawReach();
+    this.drawGauge();
     if ((this.hudAt += dt) > 0.15) { this.hudAt = 0; if (sized !== `${window.innerWidth}x${window.innerHeight}`) resizeBattle(); /* some phones report the new size only after the turn */ this.clockHud(); this.seeThrough(); }
     for (const f of along) f();
     this.autoTune(dt);
@@ -207,7 +206,7 @@ export class BattleScene extends Phaser.Scene {
   private wallAt = 0;
   private engines = new Set<string>();
   private clockHud() {
-    const h = useHud.getState(), far = !!this.reach()?.far; if (far !== h.far) useHud.setState({ far });
+    const h = useHud.getState();
     if (!h.endsAt || h.phase !== 'aiming') { if (h.left) useHud.setState({ left: 0 }); return; }
     const left = Math.max(0, (h.endsAt - this.session.now()) / 1000); useHud.setState({ left });
     const s = Math.ceil(left); if (s <= 5 && s > 0 && s !== this.tickSec && h.myTurn) sound()?.sfx('tick'); this.tickSec = s;
@@ -229,22 +228,22 @@ export class BattleScene extends Phaser.Scene {
     const mine = 'tankId' in e && h.mine.includes(e.tankId);
     switch (e.type) {
       case 'match:start': break;
-      case 'turn:start': {
-        for (const k of e.tanks) { const q = this.state.get(k.id)!; q.statuses = k.statuses; q.skillCd = k.skillCd; q.flyCd = k.flyCd; this.syncStatus(q); }
+      case 'turn:start': { this.ran = 0; const had = st!.statuses.some((x) => x.kind === 'power');
+        for (const k of e.tanks) { const q = this.state.get(k.id)!; q.statuses = k.statuses; q.flyCd = k.flyCd; this.syncStatus(q); }
         this.cheer = null; this.zones = e.zones; this.fired = false; st!.fuel = e.fuel;
         const me = h.mine.includes(e.tankId); if (me) { const now = performance.now(); if (this.hurries) this.hurriedAt = now; this.deafTo = now - this.hurriedAt < 1500 ? now + 700 : 0; }
         useHud.setState({ current: e.tankId, round: e.round, turnId: e.turnId, wind: e.wind, endsAt: e.endsAt, phase: 'aiming', itemUsed: false, teleporting: false, placing: false, flying: false, power: h.power });
         if (me) { useHud.setState({ self: e.tankId }); if (this.session.kind !== 'replay') this.face(T!, st!); this.adopt(); S?.sfx('turn'); S?.sfx('load', { gain: 0.6 }); }
         const chief = e.turnId === 1 && this.session.kind !== 'replay' ? [...this.state.values()].find((k) => k.boss) : undefined;
         if (chief) useHud.setState({ banner: { text: tr('boss'), sub: chief.name.replace(/^\S+ /, ''), key: Date.now(), boss: true } });
-        else if (h.config?.mode !== 'practice' || e.turnId === 1) this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round >= NUKE_ROUND && h.round < NUKE_ROUND && h.mine.some((id) => { const q = this.state.get(id)!; return q.alive && q.ammo.NUKE !== 0; }) ? tr('nukeOpen') : showdown(h.config?.stage, e.round) > 1 && showdown(h.config?.stage, h.round) === 1 ? tr('showdown') : undefined);
+        else if (h.config?.mode !== 'practice' || e.turnId === 1) this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round >= NUKE_ROUND && h.round < NUKE_ROUND && h.mine.some((id) => { const q = this.state.get(id)!; return q.alive && q.ammo.NUKE !== 0; }) ? tr('nukeOpen') : showdown(h.config?.stage, e.round) > 1 && showdown(h.config?.stage, h.round) === 1 ? tr('showdown') : me && !had && st!.statuses.some((x) => x.kind === 'power') ? tr('ambush') : undefined);
         this.mode = 'tank'; this.strike = null; this.landed = !me; this.turnAt = performance.now();
         // upright, a rival outside the picture is shown for a moment before the first aiming; later the arrow and the mini map do that; any control ends the look
         if (this.tall() && me && (h.config?.mode === 'practice' ? e.turnId === 1 : e.round === 1)) { const foe = this.rival(T!); if (foe && !this.both(T!, foe)) { this.mode = 'point'; this.point = { x: foe.x, y: foe.y, until: this.clock + 1400 }; } }
         const w = Math.abs(e.wind) / MAX_WIND; S?.loop('wind', 'wind').set(w, MAPS[h.config!.map].maxWind ? 0.08 + w * 0.5 : 0.02);
         break;
       }
-      case 'turn:end': this.verdict(); useHud.setState({ endsAt: 0, left: 0 }); this.stopCharge(); this.fired = true; for (const k of ['vision', 'boost']) st!.statuses = st!.statuses.filter((q) => q.kind !== k); break;
+      case 'turn:end': this.verdict(); useHud.setState({ endsAt: 0, left: 0 }); this.stopCharge(); this.fired = true; break;
       case 'tank:move':
         st!.x = e.x; st!.y = e.y; st!.tilt = e.tilt; st!.fuel = e.fuel; st!.dir = e.dir;
         if (mine && this.session.kind !== 'replay') this.reconcile(e);
@@ -258,7 +257,7 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'weapon:select': st!.weapon = e.weaponId; break;
       case 'weapon:fire': {
-        this.cheer = null; const w = WEAPONS[e.weaponId]; T!.dir = e.dir; T!.angle = e.angle; st!.angle = e.angle; st!.dir = e.dir; st!.ammo[e.weaponId] = e.ammoLeft; st!.last = { angle: e.angle, power: e.power, dir: e.dir }; st!.statuses = st!.statuses.filter((q) => q.kind !== 'double');
+        this.cheer = null; const w = WEAPONS[e.weaponId]; T!.dir = e.dir; T!.angle = e.angle; st!.angle = e.angle; st!.dir = e.dir; st!.ammo[e.weaponId] = e.ammoLeft; this.strong = e.weaponId !== 'NUKE' && st!.statuses.some((q) => q.kind === 'power') ? e.tankId : ''; if (e.weaponId !== 'NUKE') st!.statuses = st!.statuses.filter((q) => !['power', 'double', 'ignite'].includes(q.kind)); st!.last = { angle: e.angle, power: e.power, dir: e.dir }; st!.statuses = st!.statuses.filter((q) => q.kind !== 'double');
         this.fired = true; useHud.setState({ phase: 'resolving', endsAt: 0, left: 0 }); this.stopCharge(); if (mine) this.shot = { id: e.tankId, hit: false, path: false };
         if (mine) useHud.setState({ last: { angle: e.angle, power: e.power } });
         if (!T!.hidden) { const m = T!.muzzle(); this.fx.muzzle(m.x, m.y, m.rot, e.weaponId); this.fx.land(T!.x, T!.y, 0.2); T!.fired(e.power); }
@@ -301,6 +300,7 @@ export class BattleScene extends Phaser.Scene {
         if (slow) S?.sfx('burn', this.place(T!.x)); else { this.fx.hit(T!.x, T!.y - 16); S?.sfx(own ? 'hurt' : foe ? 'strike' : 'hit', own ? undefined : this.place(T!.x)); }
         if (full && late < 0.25) this.jolt(e.tag === 'critical');
         this.tally(e, own); if (own && !slow) this.redEdge();
+        if (e.tag === 'shock') { this.fx.shock(T!.x, T!.y - 18); S?.sfx('pulse', this.place(T!.x)); } if (e.tag === 'thorns') { this.fx.sparkle(T!.x, T!.y, 0x2dd4bf, 24); this.popup(T!.x, T!.y - 66, lt(ITEMS.THORNS.name), 'word', 0.6); }
         if (e.tag === 'drown') { if (!e.hp) useHud.setState({ fallen: [...h.fallen, e.tankId] }); this.banner(st!.name, lt(FALL[MAPS[h.config!.map].hazard])); }
         if (full && foe) this.praise(e.x, e.y, e.tag === 'critical');
         break;
@@ -321,7 +321,8 @@ export class BattleScene extends Phaser.Scene {
         st!.statuses = [...st!.statuses.filter((q) => q.kind !== e.status), { kind: e.status, turns: e.turns }];
         if (e.status === 'frozen') { T!.frozen = true; this.fx.sparkle(T!.x, T!.y, 0x8be4fb, 30); S?.sfx('freeze', this.place(T!.x)); }
         if (e.status === 'cloak') { T!.cloak = true; this.fx.sparkle(T!.x, T!.y, 0xa78bfa, 36); S?.sfx('teleport', { gain: 0.5 }); if (!this.friendly(e.tankId)) { T!.hidden = true; } }
-        if (['vision', 'double', 'boost'].includes(e.status)) { this.fx.sparkle(T!.x, T!.y, 0xffc53d); S?.sfx('item'); }
+        if (e.status === 'thorns') { this.fx.sparkle(T!.x, T!.y, 0x2dd4bf, 30); S?.sfx('shield', this.place(T!.x)); }
+        if (['power', 'double', 'ignite'].includes(e.status)) { this.fx.sparkle(T!.x, T!.y, 0xffc53d); S?.sfx('item'); }
         break;
       case 'status:clear': st!.statuses = st!.statuses.filter((q) => q.kind !== e.status); if (e.status === 'cloak') { if (T!.hidden && e.x !== undefined) { st!.x = e.x; st!.y = e.y!; T!.jump(e.x, e.y!, e.tilt ?? 0); this.fx.sparkle(e.x, e.y!, 0xa78bfa, 30); } T!.hidden = false; T!.cloak = false; } if (e.status === 'frozen') T!.frozen = false; break;
       case 'zone:add': this.zones.push(e.zone); S?.sfx('burn', this.place(e.zone.points[0].x)); break;
@@ -331,14 +332,12 @@ export class BattleScene extends Phaser.Scene {
       case 'fx:storm': this.fx.storm(e.x, e.y, e.duration); this.focus(e.x, e.y + 190, e.duration); break;
       case 'fx:strike': this.fx.strike(e.x, e.y0, e.y); S?.sfx('thunder', this.place(e.x)); break;
       case 'fx:portal': this.fx.portal(e.x, e.y, e.duration); S?.sfx('teleport', this.place(e.x)); break;
-      case 'fx:pulse': this.fx.pulse(e.x, e.y, e.radius); S?.sfx('pulse', this.place(e.x)); this.shake(5); break;
       case 'item:use':
         st!.items[e.itemId] = e.left; if (mine) useHud.setState({ itemUsed: h.config?.mode !== 'practice' });
         if (e.fuel !== undefined) { st!.fuel = e.fuel; this.auth.fuel = this.pred.fuel = e.fuel; } if (e.wind !== undefined) useHud.setState({ wind: e.wind }); if (e.ammo) st!.ammo = e.ammo;
         if (e.x !== undefined) { this.fx.teleport(T!.x, T!.y); Object.assign(st!, { x: e.x, y: e.y, tilt: e.tilt }); T!.jump(e.x, e.y!, e.tilt!); this.fx.teleport(e.x, e.y!); if (mine) this.adopt2(); S?.sfx('teleport'); this.mode = 'tank'; } else S?.sfx('item');
         if (mine && h.myTurn && this.desk()) this.whisper(T!, `${lt(ITEMS[e.itemId].name)}: ${lt(EFFECT[e.itemId])}`); else this.banner(`${mine ? '' : `${st!.name}: `}${lt(ITEMS[e.itemId].name)}`, lt(EFFECT[e.itemId]));
         break;
-      case 'skill:use': st!.skillCd = e.cd; if (e.fuel !== undefined) { st!.fuel = e.fuel; this.auth.fuel = this.pred.fuel = e.fuel; } { const { name, id } = TANKS[st!.type].skill; if (mine && h.myTurn && this.desk()) this.whisper(T!, `${lt(name)}: ${lt(EFFECT[id])}`); else this.banner(`${mine ? '' : `${st!.name}: `}${lt(name)}`, lt(EFFECT[id])); } break;
       case 'crate:drop': this.addCrate(e.crate.id, e.path, e.dt, e.crate.y); break;
       case 'crate:fall': { const c = this.crates.get(e.id); if (c) this.tweens.add({ targets: c.img, y: e.y - 11, duration: 350, ease: 'Bounce.Out' }); break; }
       case 'crate:destroy': case 'crate:pickup': {
@@ -684,7 +683,7 @@ export class BattleScene extends Phaser.Scene {
     const h = useHud.getState(), now = performance.now(), zoom = this.zoom, desk = this.desk(), d = this.dpr() * (desk ? Math.max(1, deckScale()) : 1), u = d / zoom /* as large as the console on a large screen */, power = this.power, p = this.input.activePointer, place = h.teleporting || h.placing;
     if (!t) { if (this.gaugeKey !== 'off') { this.gaugeKey = 'off'; g.clear(); this.mute(); } return; }
     if (h.angle !== this.seen.angle) this.seen = { angle: h.angle, at: now };
-    const fade = Math.round(clamp((1500 - (now - this.seen.at)) / 250, 0, 1) * 10) / 10, foe = this.rival(t), ghost = h.charging ? undefined : this.ghosts.get(t.s.id), st = this.state.get(h.self!)!, eye = st.statuses.some((s) => s.kind === 'vision');
+    const fade = Math.round(clamp((1500 - (now - this.seen.at)) / 250, 0, 1) * 10) / 10, foe = this.rival(t), ghost = h.charging ? undefined : this.ghosts.get(t.s.id), st = this.state.get(h.self!)!, eye = false;
     const shot = [h.angle, power, t.dir, this.pred.x, this.pred.y, this.pred.tilt, h.flying, h.weapon, h.wind, this.gravity, this.carves, foe?.x, foe?.y].join();
     const key = [shot, Math.round(this.cx * zoom), Math.round(this.cy * zoom), t.x.toFixed(2), t.y.toFixed(2), t.tilt.toFixed(3), foe?.x.toFixed(2), foe?.y.toFixed(2), zoom.toFixed(4), d, fade, h.last?.angle, ghost?.length, eye, !desk && [this.winKey, ...[...this.tanks.values()].flatMap((v) => [v.x.toFixed(1), v.y.toFixed(1), v.alive, v.hidden, v.under])].join(), place && `${p.x},${p.y},${this.cx.toFixed(1)}`].join('|');
     if (key === this.gaugeKey) return;
@@ -854,7 +853,7 @@ export class BattleScene extends Phaser.Scene {
   private newInk(px: number) { this.gaugePx = px; for (const l of [...this.gaugeText, ...this.words.values()]) l.destroy(); this.gaugeText = []; this.words.clear(); this.spoken.clear(); }
 
   // ================================================================ control, shared by keyboard, touch and HUD buttons
-  private async send(i: IntentInput): Promise<IntentReply> { const r = await this.session.send(i, useHud.getState().turnId); if (!r.ok && !['DUPLICATE', 'TURN_OVER', 'NOT_YOUR_TURN', 'WRONG_TURN'].includes(r.error)) { this.refuse(r.error === 'BAD_TARGET' && i.type === 'ITEM' && i.itemId === 'REPAIR' ? 'FULL_HP' : (r.error as string) === 'OFFLINE' && (i.type === 'FIRE' || i.type === 'FLY') ? 'SHOT_LOST' : r.error, i.type === 'ITEM' || i.type === 'SKILL' || i.type === 'FLY' ? 'perks' : i.type === 'SELECT' ? 'shells' : 'middle'); sound()?.sfx('error'); } return r; }
+  private async send(i: IntentInput): Promise<IntentReply> { const r = await this.session.send(i, useHud.getState().turnId); if (!r.ok && !['DUPLICATE', 'TURN_OVER', 'NOT_YOUR_TURN', 'WRONG_TURN'].includes(r.error)) { this.refuse(r.error === 'BAD_TARGET' && i.type === 'ITEM' && i.itemId === 'REPAIR' ? 'FULL_HP' : (r.error as string) === 'OFFLINE' && (i.type === 'FIRE' || i.type === 'FLY') ? 'SHOT_LOST' : r.error, i.type === 'ITEM' || i.type === 'FLY' ? 'perks' : i.type === 'SELECT' ? 'shells' : 'middle'); sound()?.sfx('error'); } return r; }
   /** Why something did not work: said beside the controls. */
   private refuse(code: string, place: Place) { if (code !== 'SHOT_LOST') complain(place, errText(code)); else useApp.getState().say(errText(code)); }
   setMove = (d: 0 | 1 | -1) => { this.moveDir = d; if (d && this.mode !== 'shell') this.follow(); };
@@ -875,23 +874,27 @@ export class BattleScene extends Phaser.Scene {
   holdPower = (d: number) => { clearTimeout(this.powerTimer); this.powerHold = d; if (!d) return; let first = true; const go = () => { if (!this.me) return; this.setPower(useHud.getState().power + this.fine(this.powerHold)); this.powerTimer = window.setTimeout(go, first ? 380 : 45); first = false; }; go(); };
   private powerTimer = 0; private powerHold = 0;
   select = (w: WeaponId) => { const h = useHud.getState(); if (h.weapon === w) return; if (!h.myTurn) return; if (h.ammo[w] === 0) { this.refuse('NO_AMMO', 'shells'); return; } if ((WEAPONS[w].unlockRound ?? 0) > h.round && h.config?.mode !== 'practice') { this.refuse('LOCKED', 'shells'); return; } useHud.setState({ weapon: w }); sound()?.sfx('load'); void this.send({ type: 'SELECT', weaponId: w }); };
-  /** The fire button or Space goes down. A short press fires with the force that is set; held, the force runs on from there, and letting go fires with what it shows. */
-  press = () => {
+  /** The fire button or Space goes down. On a computer the force runs from 0 while it is held and letting go fires with exactly what it shows; Space starts at once, a click on the button fires with the force that is set.
+   *  On a phone a tap fires with the set force and a held button runs on from there. */
+  press = (key = false) => {
     let h = useHud.getState(); if (!this.me || this.fired || this.pressAt || h.menu || h.guide) return;
     // FIRE is lit, so it fires: a spot that was still to be picked is given up
     if (h.teleporting || h.placing) { useHud.setState({ teleporting: false, placing: false }); h = useHud.getState(); }
     // `chargeAt` lies in the past by the time the force needs to run from 0 to where it stands, so one formula and one animation serve both
-    this.pressAt = performance.now(); this.chargeAt = this.pressAt + HOLD_MS - (h.power / 100) * CHARGE_SECONDS * 1000;
-    this.pressTimer = window.setTimeout(() => { if (this.me && !this.fired) { this.follow(); useHud.setState({ charging: true }); } }, HOLD_MS);
+    this.keyed = key; this.pressAt = performance.now(); this.chargeAt = key ? this.pressAt : this.pressAt + HOLD_MS - (this.desk() ? 0 : (h.power / 100) * CHARGE_SECONDS * 1000);
+    const run = () => { if (this.me && !this.fired) { this.follow(); useHud.setState({ charging: true }); } };
+    if (key) run(); else this.pressTimer = window.setTimeout(run, HOLD_MS);
   };
   /** `at`: when the finger really left the glass. A busy frame may deliver the event later, which must not add power. */
   release = (at?: number) => {
-    if (!this.pressAt) return; const now = performance.now(), end = at !== undefined && at <= now && now - at < 400 ? at : now, power = end - this.pressAt < HOLD_MS ? useHud.getState().power : this.powerAt(end);
+    if (!this.pressAt) return; const tap = this.keyed && (at ?? performance.now()) - this.pressAt < TAP_MS;
+    if (tap) { this.stopCharge(); this.refuse('TOO_SHORT', 'middle'); return; } // a touch of the key must not waste the turn on a shot of force 2
+    const now = performance.now(), end = at !== undefined && at <= now && now - at < 400 ? at : now, power = !this.keyed && end - this.pressAt < HOLD_MS ? useHud.getState().power : this.powerAt(end);
     this.stopCharge(); this.fire(power);
   };
   /** Takes the shot back: the force stands where it was before. */
   stopCharge = () => { clearTimeout(this.pressTimer); this.pressAt = 0; for (const v of this.tanks.values()) v.charge = 0; if (this.humming) sound()?.loop('charge', 'charge').stop(); this.humming = false; if (useHud.getState().charging) useHud.setState({ charging: false }); };
-  private pressAt = 0; private pressTimer = 0; private humming = false;
+  private keyed = false; private pressAt = 0; private pressTimer = 0; private humming = false;
   /** On the page's clock. The bar in the HUD runs on the same clock, so what is seen is what is fired, however slowly the battlefield is drawn. */
   chargeAt = 0;
   get power() { const h = useHud.getState(); return h.charging ? this.powerAt(performance.now()) : h.power; }
@@ -908,28 +911,10 @@ export class BattleScene extends Phaser.Scene {
   fly = () => { const h = useHud.getState(), s = h.self ? this.state.get(h.self) : null; if (!this.me) return; if (s!.flyCd > 0) { this.refuse('FLY_COOLDOWN', 'perks'); return; } useHud.setState({ flying: !h.flying, teleporting: false }); sound()?.sfx('item'); };
   /** The keys 1, 2, ...: what was brought along, in the order of the buttons. */
   /** An improved shell looks it: up to half as big again. Only the picture grows, never what the simulation counts with. */
-  private heavier(owner: string) { const st = this.state.get(owner); return st?.level && this.session.kind === 'local' && this.session.mine.includes(owner) ? 1 + 0.05 * (usePrefs.getState().shells[st.weapon] ?? 0) : 1; }
-  perk = (n: number) => { const h = useHud.getState(), own: (ItemId | 'SKILL')[] = [...(this.state.get(h.self ?? '')?.hasSkill ? ['SKILL' as const] : []), ...(Object.keys(h.items) as ItemId[])], id = own[n]; if (id === 'SKILL') this.skill(); else if (id && h.items[id]) this.item(id); };
-  skill = () => { if (!this.me) return; const s = this.state.get(useHud.getState().self!)!; if (this.reach()?.far && !s.skillCd && !s.statuses.some((q) => q.kind === 'emp')) { this.ringUntil = performance.now() + 1800; this.refuse('OUT_OF_RANGE', 'perks'); sound()?.sfx('error'); return; } void this.send({ type: 'SKILL' }); };
-  /** The two skills that work only nearby: the area they cover from here, and whether every enemy in sight is outside. One that hides may be anywhere, so then it is not told. */
-  private reach(): { fire: { x: number; y: number }[] | null; far: boolean } | null {
-    const t = this.me, s = t && this.state.get(t.s.id)!; if (!t || !s || !s.hasSkill) return null; const id = TANKS[s.type].skill.id; if (id !== 'PULSE' && id !== 'FLAME_LINE') return null;
-    const p = this.pred, fire = id === 'PULSE' ? null : firePoints({ w: { terrain: this.terrain, hazardY: this.hazardY } } as never, p.x + t.dir * 45, p.y, 190, t.dir, t.dir);
-    const foes = [...this.state.values()].filter((q) => q.alive && q.team !== s.team), hit = (q: TankState) => (fire ? fire.some((o) => Math.abs(o.x - q.x) < 30 && Math.abs(o.y - q.y) < 34) : Math.hypot(q.x - p.x, q.y - p.y) < PULSE_RANGE);
-    return { fire, far: !foes.some((q) => this.tanks.get(q.id)!.hidden || hit(q)) };
-  }
-  private ring!: Phaser.GameObjects.Graphics; private ringOn = false; private ringUntil = 0;
-  /** The mouse rests on the skill: show how far it goes. */
-  showReach = (on: boolean) => { this.ringOn = on; };
-  private drawReach() {
-    const g = this.ring, r = this.ringOn || performance.now() < this.ringUntil ? this.reach() : null; g.clear(); if (!r) return;
-    const u = this.dpr() / this.zoom, c = r.far ? 0xff5a5f : 0x7ee85c, p = this.pred;
-    if (!r.fire) { g.fillStyle(c, 0.1).fillCircle(p.x, p.y, PULSE_RANGE); g.lineStyle(6 * u, 0x05080d, 0.5).strokeCircle(p.x, p.y, PULSE_RANGE); g.lineStyle(3 * u, c, 1).strokeCircle(p.x, p.y, PULSE_RANGE); return; }
-    if (!r.fire.length) return;
-    const a = r.fire[0], b = r.fire[r.fire.length - 1], line = [{ x: a.x - 30, y: a.y }, ...r.fire, { x: b.x + 30, y: b.y }];
-    g.fillStyle(c, 0.16).fillPoints([...line.map((q) => ({ x: q.x, y: q.y - 34 })), ...line.slice().reverse()] as Phaser.Math.Vector2[], true);
-    for (const [w, k] of [[8, 0x05080d], [4, c]] as const) { g.lineStyle(w * u, k, 1).strokePoints(line as Phaser.Math.Vector2[]); for (const q of [line[0], line[line.length - 1]]) g.lineBetween(q.x, q.y + 4 * u, q.x, q.y - 34); }
-  }
+  /** steps driven in this turn */ private ran = 0;
+  private strong = '';
+  private heavier(owner: string) { const big = this.strong === owner ? 1.5 : 1, st = this.state.get(owner); return st?.level && this.session.kind === 'local' && this.session.mine.includes(owner) ? big * (1 + 0.05 * (usePrefs.getState().shells[st.weapon] ?? 0)) : big; }
+  perk = (n: number) => { const h = useHud.getState(), id = (Object.keys(h.items) as ItemId[])[n]; if (id && h.items[id]) this.item(id); };
   skip = () => { if (this.me) void this.send({ type: 'SKIP' }); };
   practice = (o: { wind?: number; gravity?: number; targetX?: number }) => void this.send({ type: 'PRACTICE', ...o });
   now() { return this.session.now(); }
@@ -945,12 +930,13 @@ export class BattleScene extends Phaser.Scene {
     if (aim) { const was = h.angle, dir = t.dir; this.pullTo(aim, t, 1 - Math.exp(-dt * 22)); if (this.settle && useHud.getState().angle === was && t.dir === dir) this.settle = null; h = useHud.getState(); }
     const now = performance.now();
     if (this.moveDir && !h.charging && !this.fired) {
-      const st = this.state.get(h.self!)!, def = TANKS[st.type], boost = st.statuses.some((s) => s.kind === 'boost');
+      const st = this.state.get(h.self!)!, def = TANKS[st.type];
       if (st.statuses.some((s) => s.kind === 'frozen')) { this.refuse('FROZEN', 'middle'); this.moveDir = 0; return; }
       if (t.dir !== this.moveDir) { this.flushMove(); t.dir = this.moveDir; this.turned.add(t.s.id); useHud.setState({ dir: this.moveDir }); }
-      this.acc += dt * def.speed * (boost ? 1.6 : 1);
+      this.acc += dt * def.speed;
       let moved = false;
-      while (this.acc >= 1) { this.acc--; const r = moveStep(this.terrain, this.pred, this.moveDir, def.fuelPerPx * (boost ? 0.6 : 1)); if (r === 'nofuel' || r === 'blocked') { this.acc = 0; if (r === 'nofuel') this.moveDir = 0; break; } this.unsent++; moved = true; if (r === 'falling') { this.flushMove(); this.acc = 0; break; } }
+      while (this.acc >= 1) { this.acc--; const r = moveStep(this.terrain, this.pred, this.moveDir, def.fuelPerPx); if (r === 'nofuel' || r === 'blocked') { this.acc = 0; if (r === 'nofuel') this.moveDir = 0; break; } this.unsent++; this.ran++; moved = true; if (r === 'falling') { this.flushMove(); this.acc = 0; break; } }
+      if (st.type === 'FALCON' && this.ran >= RUN_UP && this.ran < 1e4) { this.ran = 1e4; const { name, v } = TANKS.FALCON.trait; this.whisper(t, `${lt(name)}: +${v[(st.level ?? 1) >= MASTER_LV && this.session.kind === 'local' ? 1 : 0]}%`); }
       if (moved) { t.target(this.pred.x, this.pred.y, this.pred.tilt); t.moving = 1; useHud.setState({ fuel: this.pred.fuel }); }
       if (now - this.sendAt > 95) this.flushMove();
     } else if (this.unsent) this.flushMove();
@@ -969,7 +955,7 @@ export class BattleScene extends Phaser.Scene {
   private reconcile(e: { x: number; y: number; tilt: number; fuel: number }) { this.auth = { x: e.x, y: e.y, tilt: e.tilt, fuel: e.fuel }; this.pend.shift(); this.replayMoves(); }
   private replayMoves() {
     const h = useHud.getState(), st = h.self ? this.state.get(h.self) : null; if (!st) return;
-    const boost = st.statuses.some((s) => s.kind === 'boost'), f = TANKS[st.type].fuelPerPx * (boost ? 0.6 : 1), p = { ...this.auth }, t = this.tanks.get(st.id)!;
+    const f = TANKS[st.type].fuelPerPx, p = { ...this.auth }, t = this.tanks.get(st.id)!;
     for (const m of [...this.pend, ...(this.unsent ? [{ dir: t.dir, n: this.unsent }] : [])]) for (let i = 0; i < m.n; i++) if (moveStep(this.terrain, p, m.dir, f) !== 'ok') break;
     this.pred = p; if (!t.motion) t.target(p.x, p.y, p.tilt); st.fuel = p.fuel; useHud.setState({ fuel: p.fuel });
   }
@@ -991,7 +977,7 @@ export class BattleScene extends Phaser.Scene {
       case 'KeyW': case 'ArrowUp': this.holdAngle(1); break; case 'KeyS': case 'ArrowDown': this.holdAngle(-1); break;
       case 'KeyQ': this.cycle(-1); break; case 'KeyE': this.cycle(1); break; case 'KeyX': this.flip(); break;
       case 'Minus': case 'NumpadSubtract': case 'PageDown': this.holdPower(-1); break; case 'Equal': case 'NumpadAdd': case 'PageUp': this.holdPower(1); break;
-      case 'Space': if (this.hurries) this.hurriedAt = performance.now(); if (performance.now() >= this.deafTo) this.press(); break; case 'KeyR': this.showLast(); break; case 'KeyF': this.fly(); break; case 'KeyG': this.skill(); break; case 'KeyC': this.recenter(); break; case 'KeyH': this.guide(!h.guide); break;
+      case 'Space': if (this.hurries) this.hurriedAt = performance.now(); if (performance.now() >= this.deafTo) this.press(true); break; case 'KeyR': this.showLast(); break; case 'KeyF': this.fly(); break; case 'KeyC': this.recenter(); break; case 'KeyH': this.guide(!h.guide); break;
       default: { const n = /^Digit([1-9])$/.exec(e.code); if (n) this.perk(+n[1] - 1); }
     }
   };

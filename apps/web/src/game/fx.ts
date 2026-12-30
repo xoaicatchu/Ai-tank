@@ -275,7 +275,8 @@ export class Fx {
   }
   arcs(x: number, y: number, targets: { x: number; y: number }[]) { for (const t of targets) { for (let i = 0; i < 4; i++) this.bolt(x, y, t.x + R(-10, 10), t.y + R(-8, 8), 3, i % 2 ? 0xbfe6ff : 0x5aa8ff, 0.25 + i * 0.14, 0.13); this.flash(t.x, t.y, 70, 0x6fc0ff, 0.6); this.sparks(t.x, t.y, 26, 12, 0xffffff, 0x4f7bff); } }
   strike(x: number, y0: number, y: number) { this.bolt(x + R(-30, 30), y0, x, y, 6, 0xa9ccff, 0.42, 0.09); this.bolt(x + R(-30, 30), y0, x, y, 3, 0x6f9dff, 0.55, 0.12); this.flash(x, (y0 + y) / 2, 340, 0x5f8cff, 0.2, 0.4); this.flash(x, y0, 190, 0xa9c8ff, 0.3, 0.7, 'fx-glow', 1.3, { sy: 0.5 }); this.kick = Math.max(this.kick, 0.5); }
-  pulse(x: number, y: number, r: number) { this.zap(x, y, r, 0x7fe3ff, 0.7); this.ring(x, y, r, 0xffffff, 0.45, 0.9); this.flash(x, y, r * 1.2, 0x3fb4ff, 0.4); for (let i = 0; i < 12; i++) { const t = (i / 12) * TAU; this.bolt(x, y, x + Math.cos(t) * r * 0.9, y + Math.sin(t) * r * 0.6, 2.4, 0x8fdcff, 0.4); } }
+  /** the electric tank's extra bite */
+  shock(x: number, y: number) { this.zap(x, y, 90, 0x7fe3ff, 0.45); this.flash(x, y, 80, 0x3fb4ff, 0.3); for (let i = 0; i < 5; i++) { const t = (i / 5) * TAU; this.bolt(x, y, x + Math.cos(t) * 52, y + Math.sin(t) * 40, 2.4, 0x8fdcff, 0.3); } }
   storm(x: number, y: number, life: number) { this.storms.push({ x, y, age: 0, life }); }
   portal(x: number, y: number, life: number) { const mk = (tint: number) => this.scene.add.image(x, y, 'fx', 'fx-swirl').setDepth(4).setTint(tint).setScale(0); // the dark mouth keeps the fire readable on a bright sky
     const back = this.scene.add.image(x, y, 'fx', 'fx-disc').setDepth(3.9).setTint(0x3a0c06).setScale(0); this.portals.push({ x, y, age: 0, life, back, a: mk(0xff6a1c), b: mk(0xffc040) }); }

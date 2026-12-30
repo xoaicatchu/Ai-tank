@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
-import { botPerks, MAP_IDS, BOT_NAMES, MODE_SLOTS, TANK_IDS, TANKS, type BotLevel, type GameMode, type PerkId, type TankTypeId } from '@tl/shared';
+import { botPerks, MAP_IDS, BOT_NAMES, MODE_SLOTS, TANK_IDS, TANKS, type BotLevel, type GameMode, type ItemId, type TankTypeId } from '@tl/shared';
 import { S2C, type ChatMessage, type Intent, type IntentReply, type Loadout, type MatchConfig, type Reply, type RoomSettings, type RoomState, type RoomUpdate } from '@tl/protocol';
 import { CACHE, STORE } from '../config';
 import { metrics } from '../metrics';
@@ -8,7 +8,7 @@ import type { Cache } from '../store/cache';
 import type { Store, User } from '../store/store';
 import { MatchHost } from './match-host';
 
-interface Member { id: string; name: string; team: number; ready: boolean; connected: boolean; bot: BotLevel | null; type: TankTypeId; paint: string; loadout: PerkId[]; elo: number; games: number; timer?: NodeJS.Timeout }
+interface Member { id: string; name: string; team: number; ready: boolean; connected: boolean; bot: BotLevel | null; type: TankTypeId; paint: string; loadout: ItemId[]; elo: number; games: number; timer?: NodeJS.Timeout }
 interface Room {
   code: string; hostId: string; settings: RoomSettings; password: { salt: Buffer; hash: Buffer } | null; isPublic: boolean; ranked: boolean;
   players: Member[]; spectators: Member[]; match: MatchHost | null;

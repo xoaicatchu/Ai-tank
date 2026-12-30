@@ -1,0 +1,35 @@
+/* the two skills on the home screen */
+.sk-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.setup .sk-slot { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 9px; min-height: 66px; padding: 7px 9px; text-align: left; background: color-mix(in srgb, var(--k) 24%, #0b1017); box-shadow: inset 0 0 0 2px var(--k); }
+.sk-slot .drawn { width: 44px; height: 44px; object-fit: contain; color: var(--k); }
+.sk-slot b { display: block; font: 700 19px/1.05 var(--font-stencil); }
+.sk-slot small { display: -webkit-box; overflow: hidden; margin-top: 2px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12.5px; line-height: 15px; color: #dbe3ea; }
+.sk-slot em { display: none; }
+.sk-plus { width: 40px; height: 40px; border-radius: 9px; background: linear-gradient(#93a5ba, #93a5ba) center / 18px 4px no-repeat, linear-gradient(#93a5ba, #93a5ba) center / 4px 18px no-repeat, #05080c; }
+/* the nine */
+.sk-veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: #04070cc7; }
+.sk-sheet { display: flex; flex-direction: column; width: min(1020px, 100%); max-height: 100%; padding: 14px 16px 16px; color: #fff; border: 1px solid transparent; border-image: var(--dk-plate, var(--tile-plate)) 16 fill / 14px / 1.5px; background: #131b27; border-radius: 12px; }
+.sk-sheet header { display: flex; flex: none; align-items: center; justify-content: space-between; margin-bottom: 8px; } .sk-sheet h2 { font: 800 25px/1.1 var(--font-stencil); color: #ffd27a; }
+.sk-shut { display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -8px -6px 0; border-radius: 9px; background: #232d3b; cursor: pointer; } .sk-shut svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; }
+.sk-scroll { min-height: 0; overflow-y: auto; padding: 2px; }
+.sk-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; }
+.sk-groups section { display: grid; grid-template-rows: auto repeat(3, 1fr); gap: 7px; } .sk-groups h3 { padding-bottom: 3px; font: 800 18px/1.2 var(--font-stencil); border-bottom: 3px solid var(--g); color: var(--g); }
+[data-group='attack'] { --g: #ff9a5c; } [data-group='defence'] { --g: #5fd6a8; } [data-group='tactic'] { --g: #b9a3ff; }
+.sk-card { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 78px; padding: 8px 10px 8px 8px; text-align: left; color: #fff; cursor: pointer; border-radius: 9px; background: #1c2634; box-shadow: inset 0 0 0 1px #ffffff1f; transition: scale .1s, background .12s; }
+.sk-card:active { scale: .97; } @media (hover: hover) { .sk-card:hover { background: #28354a; } }
+.sk-card .drawn { width: 48px; height: 48px; object-fit: contain; color: var(--k); } .sk-card b { display: block; font: 700 19px/1.1 var(--font-stencil); } .sk-card small { display: block; margin-top: 2px; font-size: 13px; line-height: 16px; color: #cbd4dd; }
+.sk-card em { align-self: start; font: 800 16px/20px var(--font-stencil); color: #ffd27a; } .sk-card em .icon { width: 18px; height: 18px; fill: #8be36f; }
+.sk-card[aria-pressed='true'] { background: color-mix(in srgb, var(--k) 30%, #0b1017); box-shadow: inset 0 0 0 2px var(--k); }
+.page .sk-groups { margin-bottom: 20px; }
+@media (min-width: 1700px) and (min-height: 860px) { .setup .sk-slot { min-height: 88px; padding: 10px 13px; } .sk-slot .drawn { width: 58px; height: 58px; } .sk-slot b { font-size: 24px; } .sk-slot small { font-size: 15px; line-height: 18px; } .sk-sheet { zoom: 1.28; } }
+@media (orientation: portrait) {
+  .sk-veil { place-items: end center; padding: 0; } .sk-sheet { max-height: 88%; padding: 12px 11px max(12px, env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; }
+  .sk-groups { grid-template-columns: 1fr; gap: 10px; } .sk-groups section { grid-template-rows: none; gap: 5px; } .sk-card { min-height: 58px; padding: 5px 10px 5px 7px; } .sk-card .drawn { width: 42px; height: 42px; } .sk-groups h3 { font-size: 17px; }
+  .setup .sk-slot { min-height: clamp(54px, 7.6vh, 104px); padding: 5px 8px; } .sk-slot .drawn { width: clamp(36px, 4.8vh, 64px); height: clamp(36px, 4.8vh, 64px); } .setup .sk-slot b { font-size: clamp(16px, 4.3vw, 24px); } .sk-slot small { font-size: clamp(11.5px, 3.1vw, 16px); line-height: 1.18; }
+}
+@media (orientation: portrait) and (min-width: 700px) { .sk-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sk-groups section { align-content: start; } .sk-card { grid-template-columns: 1fr auto; justify-items: start; } .sk-card > span { grid-column: 1 / -1; } .sk-card em { grid-area: 1 / 2; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .home .setup .sk-slots { gap: 5px; } .home .setup .sk-slot { min-height: 52px; padding: 4px 7px; } .sk-slot .drawn { width: 36px; height: 36px; } .home .setup .sk-slot b { font-size: 15px; } .sk-slot small { font-size: 11px; line-height: 12.5px; }
+  .sk-veil { padding-block: 6px; } .sk-sheet { padding: 8px 11px 9px; } .sk-sheet header { margin-bottom: 3px; } .sk-sheet h2 { font-size: 19px; } .sk-groups { gap: 4px 9px; } .sk-groups section { gap: 5px; } .sk-groups h3 { font-size: 15px; }
+  .sk-card { grid-template-columns: 34px minmax(0, 1fr) auto; min-height: 66px; padding: 5px 7px 5px 5px; gap: 7px; } .sk-card .drawn { width: 34px; height: 34px; } .sk-card b { font-size: 15px; } .sk-card small { font-size: 11px; line-height: 13px; }
+}

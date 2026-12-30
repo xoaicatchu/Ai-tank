@@ -25,6 +25,7 @@
 .tk-tag { left: 50%; bottom: calc(100% + 4px); translate: -50% 0; padding: 0 8px; font: 800 13px/20px var(--font-stencil); white-space: nowrap; color: var(--dk-ink); background: var(--dk-gold); border-radius: 5px; box-shadow: 0 0 0 2px var(--dk-ink); }
 /* cannot be used: dark, the picture steps back, the foot says why */
 .tk-tile[aria-disabled='true'] { --face: #18212e; --shade: #141c27; --foot: #0b1018; --light: #ffffff17; color: #a3b1c7; } .tk-tile[aria-disabled='true'] .ico { opacity: .42; } .tk-tile[data-state='spent'] .ico { filter: grayscale(1); }
+.tk-tile.on[aria-disabled='true'] { --face: #ffc65c; --shade: #ffb52e; --foot: #ffb52e; --light: #ffffff8c; } .tk-tile.on[aria-disabled='true'], .tk-tile.on[aria-disabled='true'] > b { color: var(--dk-ink) !important; } .tk-tile.on[aria-disabled='true'] .ico { opacity: 1; }
 .tk-tile:not([data-state='ready'], [data-state='wait'], [data-state='fly'], [data-state='cool']) > b { color: var(--dk-warm); }
 .loaded.tk-tile .tk-art { left: 1px; top: 12%; } .tk-more { left: 7px; top: 6px; width: 10px; height: 7px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoin: miter; } .loaded.on .tk-more { rotate: 180deg; }
 

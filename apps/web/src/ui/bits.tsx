@@ -1,5 +1,5 @@
-import { ITEM_PATHS, SKILL_PATHS, UI_PATHS } from '@tl/assets';
-import type { ItemId, MapId, SkillId, TankTypeId, WeaponId } from '@tl/shared';
+import { ITEM_PATHS, UI_PATHS } from '@tl/assets';
+import type { ItemId, MapId, TankTypeId, WeaponId } from '@tl/shared';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { hasArt, loadNamed, art, loadMap, loadTank, tankReady, mapReady, sceneReady, loadScene, paintMap, sheet, wholeTank } from '../game/art';
 import { click } from '../game/sound';
@@ -12,7 +12,6 @@ import { Backdrop } from './Stage';
 export type IconName = keyof typeof UI_PATHS;
 export const Icon = ({ n, d, className = 'icon' }: { n?: IconName; d?: string; className?: string }) => <svg viewBox="0 0 24 24" className={className} aria-hidden><path d={d ?? UI_PATHS[n!]} /></svg>;
 export const ItemIcon = ({ id, className }: { id: ItemId; className?: string }) => <Icon d={ITEM_PATHS[id]} className={className} />;
-export const SkillIcon = ({ id, className }: { id: SkillId; className?: string }) => <Icon d={SKILL_PATHS[id]} className={className} />;
 
 export function Btn({ onClick, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement>) { return <button type="button" {...p} className={`btn ${className}`} onClick={(e) => { click(); onClick?.(e); }} />; }
 
@@ -26,11 +25,12 @@ function shrink(src: CanvasImageSource, sw: number, sh: number, w: number) { whi
 export const TankPic = ({ type, paint, w, flip, className }: { type: TankTypeId; paint: string; w: number; flip?: boolean; className?: string }) => { const ok = useLoaded(tankReady(type), () => loadTank(type), type); return <Paint w={w} h={w * 0.62} className={className} deps={[type, paint, w, flip, ok]} draw={(c) => { if (!ok) return; const im = wholeTank(type, paint), W = w, H = (W * im.height) / im.width; if (flip) { c.translate(w, 0); c.scale(-1, 1); } c.imageSmoothingQuality = 'high'; c.drawImage(shrink(im, im.width, im.height, W * 3), 0, (w * 0.62 - H) / 2, W, H); }} />; };
 
 /** Drawn icons, with the line icon while a picture is missing. */
-const Drawn = ({ name, children }: { name: string; children: ReactNode }) => { const u = iconUrl(name); return u ? <img src={u} alt="" draggable={false} className="drawn" /> : <>{children}</>; };
+export const Drawn = ({ name, children }: { name: string; children: ReactNode }) => { const u = iconUrl(name); return u ? <img src={u} alt="" draggable={false} className="drawn" /> : <>{children}</>; };
 /** Every shell has one flat picture, the same in the battle, the garage and the arsenal. */
 export const WeaponPic = ({ id }: { id: WeaponId }) => <ShellIcon id={id} className="drawn" />;
 export const ItemPic = ({ id }: { id: ItemId }) => <Drawn name={`icon-i-${id}`}><ItemIcon id={id} className="drawn fill-current" /></Drawn>;
-export const SkillPic = ({ id }: { id: SkillId }) => <Drawn name={`icon-s-${id}`}><SkillIcon id={id} className="drawn fill-current" /></Drawn>;
+/** what only this tank has */
+export const TraitPic = ({ tank }: { tank: TankTypeId }) => <Drawn name={`icon-t-${tank}`}><Icon n="tank" className="drawn fill-current" /></Drawn>;
 
 /** Top line of every inner screen. */
 export function Head({ title, back = 'home', onBack, children }: { title: string; back?: Screen; onBack?: () => void; children?: ReactNode }) {

@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { LOADOUT_SIZE, MAP_IDS, MODES, PERK_IDS, TANK_IDS, type BotLevel, type GameMode, type MapId, type PerkId, type TankTypeId } from '@tl/shared';
+import { ITEM_IDS, LOADOUT_SIZE, MAP_IDS, MODES, TANK_IDS, type BotLevel, type GameMode, type ItemId, type MapId, type TankTypeId } from '@tl/shared';
 
 const mode = z.enum(MODES as [Exclude<GameMode, 'practice'>, ...Exclude<GameMode, 'practice'>[]]);
 export const LoadoutSchema = z.object({
   type: z.enum(TANK_IDS as [TankTypeId, ...TankTypeId[]]),
   paint: z.string().regex(/^#[0-9a-f]{6}$/i),
-  loadout: z.array(z.enum(PERK_IDS as [PerkId, ...PerkId[]])).max(LOADOUT_SIZE).refine((a) => new Set(a).size === a.length),
+  loadout: z.array(z.enum(ITEM_IDS as [ItemId, ...ItemId[]])).max(LOADOUT_SIZE).refine((a) => new Set(a).size === a.length),
 });
 export type Loadout = z.infer<typeof LoadoutSchema>;
 
@@ -46,7 +46,7 @@ export type Reply<T = object> = ({ ok: true } & T) | { ok: false; error: string 
 export const C2S = {
   roomCreate: 'room:create', roomJoin: 'room:join', roomLeave: 'room:leave', roomUpdate: 'room:update',
   ready: 'player:ready', start: 'match:start', reconnect: 'match:reconnect', chat: 'chat:message',
-  move: 'tank:move', aim: 'tank:aim', select: 'weapon:select', fire: 'weapon:fire', item: 'item:use', skill: 'skill:use', fly: 'tank:fly', skip: 'turn:skip',
+  move: 'tank:move', aim: 'tank:aim', select: 'weapon:select', fire: 'weapon:fire', item: 'item:use', fly: 'tank:fly', skip: 'turn:skip',
   queueJoin: 'queue:join', queueLeave: 'queue:leave', ping: 'net:ping', terrain: 'terrain:sync',
 } as const;
 export const S2C = { room: 'room:update', roomClosed: 'room:closed', snapshot: 'match:snapshot', chat: 'chat:message', queue: 'queue:update', rating: 'match:rating' } as const;

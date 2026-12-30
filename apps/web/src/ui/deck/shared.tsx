@@ -55,6 +55,6 @@ export const salvo = (id: WeaponId, dmg: number) => {
   }
   return '';
 };
-export const useDamage = (id: WeaponId, self: HudTank) => { const ups = usePrefs((s) => s.ups[self.type]), lv = usePrefs((s) => s.shells[id] ?? 0), mine = useHud((s) => s.kind === 'local' && s.mine[0] === self.id && self.level !== undefined); const late = useHud((s) => showdown(s.config?.stage, s.round)); return Math.round((mine ? grownDamage(id, ups?.gun ?? 0, lv) : WEAPONS[id].damage) * late); };
+export const useDamage = (id: WeaponId, self: HudTank) => { const ups = usePrefs((s) => s.ups[self.type]), lv = usePrefs((s) => s.shells[id] ?? 0), mine = useHud((s) => s.kind === 'local' && s.mine[0] === self.id && self.level !== undefined); const late = useHud((s) => showdown(s.config?.stage, s.round)); return Math.round((mine ? grownDamage(id, ups?.lv ?? 1, lv) : WEAPONS[id].damage) * late); };
 /** A direct hit with the gun and the shell improved this far: the same figure in the arsenal, after a battle and in it. */
 export const grownDamage = (id: WeaponId, gun: number, level: number) => Math.round(WEAPONS[id].damage * gunMul(gun) * shellMul(level));

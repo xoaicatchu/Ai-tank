@@ -1,13 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { DEFAULT_LOADOUT, LOADOUT_SIZE, PERK_IDS, TANK_IDS, TANKS, UP_MAX, WEAPON_IDS, type MissionKind, type Shells, type TankUps, type ItemId, type Lang, type PerkId, type TankTypeId, type WeaponId } from '@tl/shared';
+import { DEFAULT_LOADOUT, LOADOUT_SIZE, fromBars, ITEM_IDS, TANK_IDS, TANKS, UP_MAX, WEAPON_IDS, type MissionKind, type Shells, type TankUps, type ItemId, type Lang, type TankTypeId, type WeaponId } from '@tl/shared';
 import type { ChatMessage, Loadout, MatchConfig, MatchResult, Phase, RoomState, TankState } from '@tl/protocol';
 
 
 interface Prefs {
   lang: Lang; music: number; sfx: number; ambient: number; muted: boolean;
   reduceShake: boolean; reduceFlash: boolean; /** the stick was explained once */ stickSeen: boolean; /** shots fired with mouse and keyboard while the guide was up */ deskShots: number;
-  name: string; tank: TankTypeId; paints: Record<TankTypeId, string>; loadout: PerkId[]; /** the stage reached against bots */ stage: number;
+  name: string; tank: TankTypeId; paints: Record<TankTypeId, string>; loadout: ItemId[]; /** the stage reached against bots */ stage: number;
   coins: number; ups: TankUps; shells: Shells; /** battles won in a row */ streak: number; daily: { day: number; done: Partial<Record<MissionKind, number>>; claimed: MissionKind[] }; gift: { day: number; row: number };
   set: (p: Partial<Omit<Prefs, 'set'>>) => void;
 }
@@ -23,8 +23,8 @@ export function clean(saved: unknown, d: Prefs): Prefs {
   return named({
     ...d, lang: s.lang === 'en' || s.lang === 'vi' ? s.lang : d.lang, music: num(s.music, 0, 1, d.music), sfx: num(s.sfx, 0, 1, d.sfx), ambient: num(s.ambient, 0, 1, d.ambient), muted: yes(s.muted, d.muted), reduceShake: yes(s.reduceShake, d.reduceShake), reduceFlash: yes(s.reduceFlash, d.reduceFlash), stickSeen: yes(s.stickSeen, d.stickSeen), deskShots: int(s.deskShots, 0, 99, d.deskShots),
     name: name || d.name, tank: TANK_IDS.includes(s.tank as TankTypeId) ? (s.tank as TankTypeId) : d.tank, paints: Object.fromEntries(TANK_IDS.map((t) => [t, /^#[\da-f]{6}$/i.test(String(paints[t])) ? paints[t] : d.paints[t]])) as Prefs['paints'],
-    loadout: Array.isArray(s.loadout) ? [...new Set(s.loadout as PerkId[])].filter((x) => PERK_IDS.includes(x)).slice(0, LOADOUT_SIZE) : d.loadout, stage: int(s.stage, 1, 9999, d.stage), coins: int(s.coins, 0, 1e9, d.coins),
-    ups: Object.fromEntries(TANK_IDS.filter((t) => ups[t]).map((t) => { const u = obj(ups[t]); return [t, { armor: int(u.armor, 0, UP_MAX, 0), gun: int(u.gun, 0, UP_MAX, 0) }]; })), shells: some(WEAPON_IDS, s.shells, (v) => int(v, 0, UP_MAX, 0)), streak: int(s.streak, 0, 1e6, d.streak),
+    loadout: Array.isArray(s.loadout) ? [...new Set(s.loadout as ItemId[])].filter((x) => ITEM_IDS.includes(x)).slice(0, LOADOUT_SIZE) : d.loadout, stage: int(s.stage, 1, 9999, d.stage), coins: int(s.coins, 0, 1e9, d.coins),
+    ups: Object.fromEntries(TANK_IDS.filter((t) => ups[t]).map((t) => { const u = obj(ups[t]); return [t, { lv: int(u.lv, 1, UP_MAX, 1), pick: [0, 1].map((i) => (Array.isArray(u.pick) && u.pick[i] === 1 ? 1 : 0)) as [0 | 1, 0 | 1] }]; })), shells: some(WEAPON_IDS, s.shells, (v) => int(v, 0, UP_MAX, 0)), streak: int(s.streak, 0, 1e6, d.streak),
     daily: { day: int(daily.day, 0, 1e6, 0), done: some(jobs, daily.done, (v) => int(v, 0, 1e9, 0)), claimed: Array.isArray(daily.claimed) ? jobs.filter((k) => (daily.claimed as unknown[]).includes(k)) : [] }, gift: { day: int(gift.day, 0, 1e6, 0), row: int(gift.row, 0, 1e6, 0) },
   });
 }
@@ -34,7 +34,11 @@ export const usePrefs = create<Prefs>()(persist((set) => ({
   name: randomName(), tank: 'RANGER', paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'], loadout: [...DEFAULT_LOADOUT], stage: 1,
   coins: 150, ups: {}, shells: {}, streak: 0, daily: { day: 0, done: {}, claimed: [] }, gift: { day: 0, row: 0 },
   set: (p) => set((s) => (p.name !== undefined || p.lang ? named({ ...s, ...p }) : p)),
-}), { name: 'tl-prefs', version: 5, merge: (saved, now) => clean(saved, now), migrate: (old, from) => { const p = (old ?? {}) as Prefs, kept = (Array.isArray(p.loadout) ? p.loadout : []).filter((x) => PERK_IDS.includes(x)); return { ...p, loadout: [...kept, ...DEFAULT_LOADOUT.filter((x) => !kept.includes(x))].slice(0, 2), ...(from < 3 ? { paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'] } : {}) }; } }));
+}), { name: 'tl-prefs', version: 6, merge: (saved, now) => clean(saved, now), migrate: (old, from) => {
+    const p = (old ?? {}) as Prefs, kept = (Array.isArray(p.loadout) ? p.loadout : []).filter((x) => ITEM_IDS.includes(x));
+    // plating and gun became one path: every coin that was spent counts, what is left over comes back
+    if (from < 6 && p.ups && typeof p.ups === 'object') { let back = 0; const ups: TankUps = {}; for (const t of TANK_IDS) { const u = (p.ups as Record<string, { armor?: number; gun?: number }>)[t]; if (!u) continue; const n = (v?: number) => Math.min(UP_MAX, Math.max(0, Math.floor(Number(v)) || 0)), r = fromBars(n(u.armor), n(u.gun)); ups[t] = { lv: r.lv, pick: [0, 0] }; back += r.back; } p.ups = ups; p.coins = (Number(p.coins) || 0) + back; }
+    return { ...p, loadout: [...kept, ...DEFAULT_LOADOUT.filter((x) => !kept.includes(x))].slice(0, 2), ...(from < 3 ? { paints: Object.fromEntries(Object.values(TANKS).map((t) => [t.id, t.color])) as Prefs['paints'] } : {}) }; } }));
 export const myLoadout = (): Loadout => { const p = usePrefs.getState(); return { type: p.tank, paint: p.paints[p.tank], loadout: p.loadout }; };
 
 export type Screen = 'home' | 'garage' | 'arsenal' | 'quests' | 'solo' | 'room' | 'join' | 'create' | 'queue' | 'leaderboard' | 'history' | 'settings' | 'battle';
@@ -50,18 +54,18 @@ export const useApp = create<AppState>((set) => ({
   say: (notice) => { set({ notice }); clearTimeout(noticeTimer); noticeTimer = window.setTimeout(() => set({ notice: null }), 2800); },
 }));
 
-export interface HudTank extends Pick<TankState, 'id' | 'name' | 'team' | 'type' | 'paint' | 'hp' | 'maxHp' | 'shield' | 'statuses' | 'alive' | 'connected' | 'bot' | 'hasSkill' | 'skillCd' | 'flyCd' | 'level' | 'boss'> {}
+export interface HudTank extends Pick<TankState, 'id' | 'name' | 'team' | 'type' | 'paint' | 'hp' | 'maxHp' | 'shield' | 'statuses' | 'alive' | 'connected' | 'bot' | 'flyCd' | 'level' | 'boss'> {}
 export interface Hud {
   ready: boolean; config: MatchConfig | null; mine: string[]; team: number | null; kind: 'local' | 'online' | 'replay';
   tanks: HudTank[]; current: string | null; round: number; turnId: number; wind: number; phase: Phase; endsAt: number; left: number;
   /** the tank the panel shows: mine, or whichever local player has the turn */
   self: string | null; myTurn: boolean; fuel: number; angle: number; power: number; dir: 1 | -1; /** the fire button is held and the force runs */ charging: boolean; /** the finger has slid off the fire button: letting go takes the shot back */ out: boolean; last: { angle: number; power: number } | null;
   weapon: WeaponId; ammo: Partial<Record<WeaponId, number>>; items: Partial<Record<ItemId, number>>; itemUsed: boolean; flying: boolean; teleporting: boolean; placing: boolean;
-  free: boolean; result: MatchResult | null; /** who ended in the water, the lava, the chasm */ fallen: string[]; eloDelta: Record<string, { before: number; delta: number }>; menu: boolean; /** the page that explains mouse and keyboard */ guide: boolean; /** the tank's own skill would reach nobody */ far: boolean; chatOpen: boolean; banner: { text: string; sub?: string; key: number; /** the red band that announces a boss */ boss?: boolean } | null; /** the turns of the others run at double speed */ fast: boolean; gravity: number;
+  free: boolean; result: MatchResult | null; /** who ended in the water, the lava, the chasm */ fallen: string[]; eloDelta: Record<string, { before: number; delta: number }>; menu: boolean; /** the page that explains mouse and keyboard */ guide: boolean; chatOpen: boolean; banner: { text: string; sub?: string; key: number; /** the red band that announces a boss */ boss?: boolean } | null; /** the turns of the others run at double speed */ fast: boolean; gravity: number;
 }
 export const emptyHud: Hud = {
   ready: false, config: null, mine: [], team: null, kind: 'local', tanks: [], current: null, round: 1, turnId: 0, wind: 0, phase: 'aiming', endsAt: 0, left: 0, self: null, myTurn: false,
   fuel: 100, angle: 45, power: 50, dir: 1, charging: false, out: false, last: null, weapon: 'STANDARD', ammo: {}, items: {}, itemUsed: false, flying: false, teleporting: false, placing: false, free: false,
-  result: null, fallen: [], eloDelta: {}, menu: false, guide: false, far: false, chatOpen: false, banner: null, fast: false, gravity: 1,
+  result: null, fallen: [], eloDelta: {}, menu: false, guide: false, chatOpen: false, banner: null, fast: false, gravity: 1,
 };
 export const useHud = create<Hud>(() => ({ ...emptyHud }));

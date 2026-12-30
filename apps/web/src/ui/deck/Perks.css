@@ -33,6 +33,7 @@
 .dk-sup[aria-disabled='true'] .ico { opacity: .5; } .dk-sup[data-state='spent'] .ico { filter: grayscale(1); }
 .dk-sup:not([data-state='ready'], [data-state='wait']) .dk-perks-art { top: 31px; height: 42px; } .dk-sup:not([data-state='ready'], [data-state='wait']) .dk-perks-art .ico { width: 37px; height: 37px; }
 .dk-sup:not([data-state='ready'], [data-state='wait']) .dk-perks-foot { top: 76px; height: 39px; }
+.dk-sup.on[aria-disabled='true'] { --face: #ffc65c; --shade: #ffb52e; --foot: #ffb52e; --light: #ffffff8c !important; color: var(--dk-ink); } .dk-sup.on[aria-disabled='true'] .ico { opacity: 1; } .dk-sup.on[aria-disabled='true'] em { color: inherit; }
 .dk-perks-ring { width: 38px; height: 38px; overflow: visible; } .dk-perks-ring circle { fill: none; stroke-width: 5; } .dk-perks-ring .bed { stroke: var(--dk-ink); stroke-width: 9; } .dk-perks-ring .left { stroke: var(--dk-dim); } .dk-perks-ring .gone { stroke: #2b3b52; }
 .dk-perks-ring text { font: 800 24px var(--font-stencil); text-anchor: middle; fill: var(--dk-text); }
 .dk-perks-lock { width: 32px; height: 32px; fill: var(--dk-dim); }
