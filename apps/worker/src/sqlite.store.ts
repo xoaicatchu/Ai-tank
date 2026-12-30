@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { HistoryRow, MatchRecord, Store, User } from '../../server/src/store/store';
+import type { HistoryRow, MatchRecord, Save, Store, User } from '../../server/src/store/store';
 
 export type Sql = { exec(q: string, ...v: unknown[]): { toArray(): Record<string, unknown>[] } };
 const KEEP = 300, COLS = 'id, name, username, passwordHash, elo, wins, games, xp';
@@ -10,7 +10,8 @@ export class SqliteStore implements Store {
     sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, username TEXT UNIQUE, passwordHash TEXT, elo INTEGER NOT NULL DEFAULT 1200, wins INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, xp INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS by_elo ON users (elo DESC) WHERE games > 0;
       CREATE TABLE IF NOT EXISTS matches (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, info TEXT NOT NULL, replay BLOB NOT NULL);
-      CREATE TABLE IF NOT EXISTS played (userId TEXT, n INTEGER, PRIMARY KEY (userId, n)) WITHOUT ROWID;`);
+      CREATE TABLE IF NOT EXISTS played (userId TEXT, n INTEGER, PRIMARY KEY (userId, n)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS saves (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, data TEXT NOT NULL);`);
   }
   private one(q: string, ...v: unknown[]) { return (this.sql.exec(q, ...v).toArray()[0] as unknown as User) ?? null; }
   async createUser(name: string) { return this.one(`INSERT INTO users (id, name) VALUES (?, ?) RETURNING ${COLS}`, randomUUID(), name)!; }
@@ -18,6 +19,11 @@ export class SqliteStore implements Store {
   async byUsername(u: string) { return this.one(`SELECT ${COLS} FROM users WHERE username = ?`, u); }
   async claim(id: string, username: string, hash: string) { return (await this.byUsername(username)) ? null : this.one(`UPDATE users SET username = ?, passwordHash = ? WHERE id = ? AND username IS NULL RETURNING ${COLS}`, username, hash, id); }
   async rename(id: string, name: string) { return this.one(`UPDATE users SET name = ? WHERE id = ? RETURNING ${COLS}`, name, id); }
+  async progress(id: string) { return (this.sql.exec('SELECT rev, data FROM saves WHERE id = ?', id).toArray()[0] as unknown as Save) ?? null; }
+  async keep(id: string, rev: number, data: string) {
+    const r = rev ? this.sql.exec('UPDATE saves SET rev = rev + 1, data = ? WHERE id = ? AND rev = ? RETURNING rev', data, id, rev) : this.sql.exec('INSERT OR IGNORE INTO saves VALUES (?, 1, ?) RETURNING rev', id, data);
+    return (r.toArray()[0]?.rev as number) ?? null;
+  }
   async recordMatch(m: MatchRecord) {
     const info = { id: m.id, map: m.map, mode: m.mode, ranked: m.ranked, at: m.startedAt.toISOString(), elo: m.elo, players: m.result.players.map(({ id, name, team, type, won, damage, kills }) => ({ id, name, team, type, won, damage, kills })) };
     const z = m.replay, n = this.sql.exec('INSERT INTO matches (id, info, replay) VALUES (?, ?, ?) RETURNING n', m.id, JSON.stringify(info), z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength)).toArray()[0].n as number;

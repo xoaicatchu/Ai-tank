@@ -71,10 +71,10 @@ function Clock() {
 }
 const TopCenter = memo(function TopCenter() {
   // the wind is drawn when the first turn starts; until then there is nothing true to show
-  const { stage, round, current, tanks, wind, known, myTurn, alone } = usePick((s) => ({ stage: s.config?.stage, round: s.round, known: s.turnId > 0, current: s.current, tanks: s.tanks, wind: s.wind, myTurn: s.myTurn, alone: s.mine.length === 1 })), { t } = useT(), cur = tanks.find((k) => k.id === current);
+  const { stage, shots, round, current, tanks, wind, known, myTurn, alone } = usePick((s) => ({ stage: s.config?.stage, shots: s.config?.hunt?.shots, round: s.round, known: s.turnId > 0, current: s.current, tanks: s.tanks, wind: s.wind, myTurn: s.myTurn, alone: s.mine.length === 1 })), { t } = useT(), cur = tanks.find((k) => k.id === current);
   return <div className="hud-tc">
     <div className="clock"><div className="wind" role="img" aria-label={`${t('wind')} ${known ? wind : '--'}`}><Vane side={-1} wind={wind} known={known} word={t('wind')} /><Vane side={1} wind={wind} known={known} word={t('wind')} /></div><Clock /></div>
-    <div className={`whose ${myTurn ? 'on' : ''}`} style={css({ '--t': cur ? teamColor(cur.team) : '#8fa3c2' })}><span>{stage && <>{t('stage')} <b className="num">{stage}</b>, </>}{t('round')} <b className="num">{round}</b></span>{cur && <strong className="truncate">{myTurn && alone ? t('yourTurn') : cur.name}</strong>}</div>
+    <div className={`whose ${myTurn ? 'on' : ''}`} style={css({ '--t': cur ? teamColor(cur.team) : '#8fa3c2' })}><span>{stage && <>{t('stage')} <b className="num">{stage}</b>, </>}{shots ? <>{t('shotN')} <b className="num">{Math.min(round, shots)}/{shots}</b></> : <>{t('round')} <b className="num">{round}</b></>}</span>{cur && <strong className="truncate">{myTurn && alone ? t('yourTurn') : cur.name}</strong>}</div>
   </div>;
 });
 
@@ -98,10 +98,10 @@ export function Hud() {
   const mates = h.tanks.filter((k) => k.id !== left.id && k.team === left.team), foes = h.tanks.filter((k) => k.team !== left.team).sort((a, b) => +b.alive - +a.alive);
   // opposite you stands the rival whose turn it is, otherwise the first one still in the fight
   const rival = foes.find((k) => k.boss && k.alive) ?? foes.find((k) => k.id === h.current && k.alive) ?? foes[0], rest = h.tanks.filter((k) => k.team !== left.team && k !== rival);
-  const watch = !h.mine.length, dock = h.myTurn ? 'dock' : 'dock away';
+  const watch = !h.mine.length, dock = h.myTurn ? 'dock' : 'dock wait';
   // upright, both leave the thumb rows: one stands beside the mini map, the other shares the line of the fuel gauge
   const home = h.free && <Cap label={t('recenter')} className="lit back" onClick={() => scene?.recenter()}><Icon n="target" /><Key k="C" /></Cap>;
-  return <div className={`hud ${touch ? 'touch' : ''} ${watch ? '' : dock.endsWith('away') ? 'idle' : ''}`}>
+  return <div className={`hud ${touch ? 'touch' : ''}`}>
     <div className="hud-tl"><Side t={left} turn={h.current === left.id} /><Mates list={mates} current={h.current} /><div className="under">{form !== 'low' && <MiniMap />}{!watch && home}
       {h.config?.mode === 'practice' && <Practice />}
       {h.kind === 'online' && <Chat />}</div></div>
@@ -121,7 +121,7 @@ export function Hud() {
 
     {!watch && touch && <Thumbs self={self} dock={dock} />}
     {!watch && !touch && <Deck self={self} dock={dock} />}
-    {h.kind === 'local' && !h.over && !!h.current && !h.mine.includes(h.current) && <div className="hud-bc !w-auto"><Cap label={t('fast')} aria-pressed={h.fast} className={`wide fast ${h.fast ? 'lit' : ''}`} onClick={() => scene?.toggleFast()}><Icon n="skip" />{t('fast')} x2<Key k={t('space')} /></Cap></div>}
+    {h.kind === 'local' && !h.over && !!h.current && !h.mine.includes(h.current) && <div className="hurry"><Cap label={t('fast')} aria-pressed={h.fast} className={`wide fast ${h.fast ? 'lit' : ''}`} onClick={() => scene?.toggleFast()}><Icon n="skip" />{t('fast')} x2<Key k={t('space')} /></Cap></div>}
     {h.kind === 'replay' && <div className="hud-bc !w-auto"><Btn className="btn-fire" onClick={() => { if (!scene?.closeReplay()) app.go(app.room ? 'room' : 'home'); }}><Icon n="close" />{t('close')}</Btn></div>}
     {watch && h.kind === 'online' && <div className="hud-bc !w-auto"><div className="read">{t('spectators')}</div></div>}
     {h.menu && <Menu />}

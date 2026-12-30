@@ -13,6 +13,13 @@ describe('accounts', () => {
     const ok = await q.http('/auth/login', 'POST', { username: name, password: 'mat-khau-1' }); expect(ok.body.user.id).toBe(p.id); expect(JSON.stringify(ok.body)).not.toContain('passwordHash');
     const [z] = await people(1); expect((await z.http('/auth/register', 'POST', { username: name, password: 'mat-khau-2' })).body.error).toBe('NAME_TAKEN');
   });
+  it('keeps the progress of a named account, refuses an old copy, a guest and too much text', async () => {
+    const [p] = await people(1), name = `s${Date.now().toString(36)}`; expect((await p.http('/save', 'POST', { rev: 0, data: '{}' })).body.error).toBe('GUEST');
+    await p.http('/auth/register', 'POST', { username: name, password: 'mat-khau-1' }); expect((await p.http('/save')).body).toEqual({ rev: 0, data: null });
+    const data = JSON.stringify({ coins: 1200, ups: { VIPER: { lv: 2, pick: [0, 0] } } }); expect((await p.http('/save', 'POST', { rev: 0, data })).body.rev).toBe(1);
+    const q = new Player(s.url, 'x'), l = await q.http('/auth/login', 'POST', { username: name, password: 'mat-khau-1' }); q.token = l.body.token ?? l.body.access ?? q.token; expect((await q.http('/save')).body).toEqual({ rev: 1, data });
+    expect((await q.http('/save', 'POST', { rev: 0, data: '{"coins":1}' })).status).toBe(409); expect((await p.http('/save')).body.data).toBe(data); expect((await p.http('/save', 'POST', { rev: 1, data: 'x'.repeat(7000) })).status).toBeGreaterThanOrEqual(400);
+  });
   it('rejects forged tokens over HTTP and WebSocket', async () => {
     const p = new Player(s.url, 'x'); p.token = `eyJhbGciOiJub25lIn0.${Buffer.from('{"sub":"1"}').toString('base64url')}.`;
     expect((await p.http('/me')).status).toBe(401); await expect(p.open()).rejects.toThrow('UNAUTHORIZED');

@@ -1,4 +1,4 @@
-"""The six tanks. Everything is modelled here from plates, wheels and links; pictures are rendered in layers for the battle and whole for the menus.
+"""The twelve tanks. Everything is modelled here from plates, wheels and links; pictures are rendered in layers for the battle and whole for the menus.
 
   python tanks.py OUT battle [TYPE,...]     hull, turret, barrel (black and grey paint) and four track frames
   python tanks.py OUT hero [TYPE,...]       3/4 front view with a baked soft shadow
@@ -12,7 +12,7 @@ from kit import *
 YAW, PITCH = 0, 4     # a true side view: the battle is a 2D game
 PIVOT = 2.15          # barrel axis
 PPU = 120 / PIVOT     # picture px per unit: the axis lands 24 game px (120 picture px) above the ground line
-COLORS = {'RANGER': '6f8a38', 'TITAN': '7c858f', 'FALCON': 'd39a35', 'PHANTOM': '5f4b94', 'THUNDER': '3a74b8', 'INFERNO': 'b5382a'}
+COLORS = {'RANGER': '6f8a38', 'TITAN': '7c858f', 'FALCON': 'd39a35', 'PHANTOM': '5f4b94', 'THUNDER': '3a74b8', 'INFERNO': 'b5382a', 'VIPER': '4f9a2f', 'MAMMOTH': '8a6a45', 'GLACIER': '8fb9cf', 'SABER': '74142a', 'PHOENIX': 'e0702a', 'OVERLORD': '2f333d'}
 def lin(h): return tuple(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))
 CREAM = (.78, .72, .58); YELLOW = (.80, .38, .02); ORANGE = (.85, .16, .01)
 
@@ -87,7 +87,7 @@ BANDS = {
     'RANGER': [(1, 0, 0, -1.52, .09, CREAM, 1.95, 3.2)],
     'FALCON': [(0, 1, 0, -.42, .13, (.80, .78, .72), 1.3, 3.2), (0, 1, 0, -.18, .05, (.80, .78, .72), 1.3, 3.2)],
     'THUNDER': [(1, 0, -.6, .55, .16, YELLOW, .5, 1.36), (1, 0, -.6, .24, .06, YELLOW, .5, 1.36)],
-    'TITAN': [], 'PHANTOM': [], 'INFERNO': []}
+    'TITAN': [], 'PHANTOM': [], 'INFERNO': [], 'VIPER': [], 'MAMMOTH': [(1, 0, 0, -1.9, .10, CREAM, 2.2, 3.5)], 'GLACIER': [(1, 0, -.5, -.9, .12, (.75, .85, .92), .5, 1.5)], 'SABER': [], 'PHOENIX': [], 'OVERLORD': []}
 
 
 class Kit:
@@ -555,7 +555,165 @@ def inferno(k, part, phase=0):
         tube([(.3, -.22, -.42), (1.5, -.2, -.42), (2.9, -.16, -.36), (3.2, -.1, -.28)], .06, k.brass); tube([(.3, .0, .42), (1.4, 0, .42), (2.9, 0, .37), (3.3, 0, .30)], .035, k.steel); cyl((3.45, 0, .40), (3.80, 0, .40), .05, k.steel, bevel=.01); ball(3.84, 0, .40, .06, hot)
 
 
-DESIGN = {f.__name__.upper(): f for f in (ranger, titan, falcon, phantom, thunder, inferno)}
+# ------------------------------------------------------------------ the six that are bought with coins
+def viper(k, part, phase=0):
+    """Low and pointed, venom in glass cylinders, two fangs under the muzzle."""
+    glow = emit('glow', (.22, 1, .05), 2.6)
+    if part == 'track': track(k, phase, [-1.80, -.62, .56, 1.74], .54, (2.66, .84, .33), (-2.66, .90, .34), w=.70, y=1.24, spokes=6, sag=.05, pitch=.36); return
+    if part == 'hull':
+        clad(k, [ring(.60, -2.5, 2.2, .84, .05, .05), ring(1.0, -2.8, 3.0, .84, .05, .1), ring(1.36, -2.9, 3.2, .84, .05, .1)], k.paint2)
+        h = clad(k, [ring(1.36, -2.95, 3.30, 1.56, .25, (.9, .8)), ring(1.52, -3.10, 3.62, 1.64, .25, (1.2, 1.0)), ring(1.82, -2.75, 1.10, 1.34, .2, (.5, .5))], k.paint, t=.065, cuts={(1, 'near'): 4, (0, 'near'): 3, (1, 'front'): 1}, top=3)
+        skirt(k, [-2.60, -1.55, -.50, .55, 1.60], .84, 1.38, y=-1.72, t=.09, cut=.24, mat=k.skirt)
+        for i in range(3):  # venom cells in the side
+            x = -1.95 + i * .82; box(x, -1.62, 1.66, .62, .16, .24, k.dark, .04); cyl((x - .22, -1.71, 1.66), (x + .22, -1.71, 1.66), .078, glow, n=20, bevel=0); [torus((x + d, -1.71, 1.66), (1, 0, 0), .092, .02, k.steel, 20) for d in (-.22, 0, .22)]
+        for y in (-.86, 0, .86):  # three upright tanks on the rear deck
+            cyl((-2.25, y, 1.88), (-2.25, y, 2.02), .34, k.dark, bevel=.03); cyl((-2.25, y, 2.02), (-2.25, y, 2.62), .27, glow, bevel=0); [torus((-2.25, y, z), (0, 0, 1), .285, .03, k.steel, 36) for z in (2.06, 2.32, 2.58)]; cyl((-2.25, y, 2.60), (-2.25, y, 2.76), .31, k.dark, r2=.22, bevel=.03); ball(-2.25, y, 2.80, .08, k.brass)
+            [cyl((-2.25 + .30 * math.cos(a), y + .30 * math.sin(a), 2.0), (-2.25 + .30 * math.cos(a), y + .30 * math.sin(a), 2.64), .025, k.steel, n=10, bevel=0) for a in (.6, 2.2, 3.8, 5.4)]
+        cable(k, bend((-2.25, -.86, 2.82), (-1.05, -.80, 2.02), -.14), .05, k.rubber); cable(k, bend((-2.25, .86, 2.82), (-1.05, .80, 2.02), -.14), .05, k.rubber)
+        for s in (-1, 1): slab([(1.70, s * 1.18, 1.76), (2.55, s * .72, 1.70), (2.45, s * .52, 1.75), (1.62, s * .92, 1.84)][::-1 if s < 0 else 1], .04, glow, 0, .01); hook(k, 3.26, s * .45, 1.12)
+        n = h[1, 'near']; handle(k, n.at(.62, .5)); periscope(k, 1.0, -.40, 1.90)
+    if part == 'turret':
+        cyl((0, 0, 1.82), (0, 0, 1.92), .98, k.core, bevel=.02)
+        t = clad(k, [ring(1.90, -1.30, 1.40, .90, .3, (.9, .55)), ring(2.12, -1.72, 1.92, 1.16, .4, (1.5, .85)), ring(2.60, -1.25, .42, .74, .3, (.7, .42))], k.paint, t=.07, cuts={'near': 2}, top=2, gap=.02)
+        for i in range(4): x = -.95 + i * .42; prism('scale', [(x, 2.62), (x + .30, 2.62), (x + .06, 3.02 - i * .07)], -.05, .05, k.paint2, .012)  # a ridge of spines
+        for s in (-1, 1): put(box(0, 0, 0, .46, .12, .02, glow, .01), t[1, 'nose_n' if s < 0 else 'nose_f'].at(.42, .62, .012))
+        number('8', t[1, 'near'].at(.24, .5, .008), .32, k.num); box(1.02, 0, 2.12, .5, .56, .46, k.paint2, .06); hatch(k, -.40, -.36, t['top'], .26); smokes(k, -.35, -1.12, 2.24, 3, .19); antenna(k, -1.15, .45, t['top'], 1.2)
+    if part == 'barrel':
+        cyl((0, -.34, 0), (0, .34, 0), .39, k.bpaint, bevel=.04); cyl((.2, 0, 0), (1.55, 0, 0), .24, k.bpaint, r2=.18, bevel=.03); cyl((1.5, 0, 0), (3.75, 0, 0), .115, k.gun, r2=.10); box(2.35, 0, -.17, 1.5, .16, .12, k.dark, .03); cyl((1.75, 0, .19), (2.95, 0, .19), .07, glow, n=20, bevel=0); [torus((x, 0, .19), (1, 0, 0), .085, .022, k.steel, 20) for x in (1.75, 2.35, 2.95)]
+        cyl((3.55, 0, 0), (4.05, 0, 0), .20, k.gun, r2=.17, bevel=.03); [prism('fang', [(3.62, .14 * s), (3.95, .14 * s), (4.42, .30 * s), (3.72, .30 * s)], -.05, .05, k.steel, .012) for s in (-1, 1)]; cyl((4.04, 0, 0), (4.06, 0, 0), .09, k.core, bevel=0)
+
+
+def mammoth(k, part, phase=0):
+    """The heaviest hull: two layers of slabs, tusks, a short fat howitzer."""
+    if part == 'track': track(k, phase, [-2.50, -1.50, -.50, .50, 1.50, 2.42], .47, (3.06, .98, .36), (-3.14, .98, .38), w=1.02, y=1.32, spokes=6, style='spoke', pitch=.48); return
+    if part == 'hull':
+        clad(k, [ring(.5, -2.9, 2.7, .84, .05, .05), ring(1.05, -3.3, 3.35, .84, .05, .05), ring(1.42, -3.4, 3.5, .84, .05, .05)], k.paint2)
+        h = clad(k, [ring(1.44, -3.50, 3.36, 1.88, .2, .3), ring(1.74, -3.58, 3.52, 1.94, .2, .34), ring(2.10, -3.30, 2.30, 1.72, .18, .2)], k.paint, t=.12, cuts={(0, 'near'): 4, (1, 'near'): 3, (1, 'front'): 3}, top=3, bolts=('front', 'near'), gap=.03)
+        for a in (-3.0, -1.0, 1.0):
+            for s in (-1, 1): slab([(a, s * 2.02, 1.62), (a, s * 2.02, 1.02), (a + .30, s * 2.02, .78), (a + 1.56, s * 2.02, .78), (a + 1.86, s * 2.02, 1.02), (a + 1.86, s * 2.02, 1.62)][::-1 if s > 0 else 1], .20, k.paint, .02, .05)
+            [bolt(k, Matrix.Translation((a + dx, -2.235, z)) @ Matrix.Rotation(R(90), 4, 'X'), .07) for dx, z in ((.20, 1.46), (1.66, 1.46), (.40, .94), (1.46, .94))]; slab([(a + .62, -2.235, 1.10), (a + 1.24, -2.235, 1.10), (a + 1.24, -2.235, 1.34), (a + .62, -2.235, 1.34)], .02, k.paint2, 0, .01)
+        for s in (-1, 1):  # tusks
+            P = [(3.35, s * 1.16, 1.22), (3.85, s * 1.24, 1.02), (4.22, s * 1.20, 1.08), (4.48, s * 1.10, 1.36)]
+            for i, (a, b) in enumerate(zip(P, P[1:])): cyl(a, b, .20 - i * .055, k.white, r2=.145 - i * .055, bevel=0); ball(*b, .145 - i * .055, k.white) if i < 2 else None
+            cyl((3.15, s * 1.12, 1.26), (3.50, s * 1.18, 1.17), .28, k.dark, bevel=.04); lamp(k, 3.10, s * 1.45, 2.06)
+        box(3.52, 0, 1.18, .24, 1.7, .52, k.paint2, .06); [hook(k, 3.66, y, 1.10) for y in (-.5, .5)]
+        louvres(k, -3.1, -2.1, -1.2, 1.2, 2.24, 6); [exhaust(k, -3.15, y, 2.46, .21) for y in (-1.42, 1.42)]; crate(k, .35, -1.62, 2.22, .9, .32, .32); roll(k, (-1.75, -1.62, 2.38), (-.75, -1.62, 2.38), .17, k.canvas); n = h[1, 'near']; handle(k, n.at(.5, .5), .34)
+    if part == 'turret':
+        cyl((0, 0, 2.10), (0, 0, 2.24), 1.45, k.core, bevel=.02)
+        t = clad(k, [ring(2.20, -1.90, 1.40, 1.40, .4, .5), ring(2.44, -2.20, 1.62, 1.60, .5, .55), ring(3.16, -2.05, 1.30, 1.46, .45, .5), ring(3.38, -1.70, .90, 1.12, .35, .4)], k.paint, t=.12, gap=.03, cuts={(1, 'near'): 1}, top=2, bolts=('nose_n', 'tail_n'))
+        slab([(-1.62, -1.78, 2.44), (.86, -1.78, 2.44), (1.02, -1.78, 2.74), (.80, -1.64, 3.14), (-1.55, -1.64, 3.14)], .20, k.paint, 0, .05); [bolt(k, Matrix.Translation((x, -1.985 + (z - 2.44) * .17, z)) @ Matrix.Rotation(R(82), 4, 'X'), .066) for x in (-1.42, -.35, .66) for z in (2.58, 2.98)]
+        number('66', Matrix.Translation((-.86, -1.935, 2.78)) @ Matrix.Rotation(R(80), 4, 'X'), .46, k.num); box(1.60, 0, 2.36, .70, 1.50, 1.06, k.paint, .12); box(1.86, 0, 2.36, .36, 1.16, .82, k.paint2, .08)
+        z = t['top']; hatch(k, -.75, -.45, z, .46); mgun(k, -.55, .55, z + .08, 1.1); optic(k, .42, -.50, z, 1.05); smokes(k, .98, -1.40, 3.0, 3, .22); box(-2.45, 0, 2.70, .40, 2.2, .74, k.paint2, .08); [box(-2.67, y, 2.70, .06, .12, .80, k.dark, .02) for y in (-.8, 0, .8)]; antenna(k, -1.55, .85, z, 1.2)
+    if part == 'barrel':
+        cyl((0, -.7, 0), (0, .7, 0), .70, k.bpaint, bevel=.07); cyl((.3, 0, 0), (1.75, 0, 0), .56, k.bpaint, r2=.50, bevel=.06); [torus((x, 0, 0), (1, 0, 0), .55, .045, k.dark) for x in (.95, 1.35)]; cyl((1.7, 0, 0), (2.75, 0, 0), .42, k.gun, bevel=.03); [cyl((1.75, s * .40, s2 * .40), (2.55, s * .40, s2 * .40), .075, k.steel, bevel=.02) for s in (-1, 1) for s2 in (-1, 1)]
+        cyl((2.60, 0, 0), (3.18, 0, 0), .56, k.gun, r2=.52, bevel=.07); torus((3.16, 0, 0), (1, 0, 0), .44, .06, k.steel); cyl((3.17, 0, 0), (3.20, 0, 0), .36, k.core, bevel=0)
+
+
+def glacier(k, part, phase=0):
+    """Ice grows out of the hull; the gun is a freezer."""
+    glow = emit('glow', (.10, .62, 1), 2.2); ice, ik = new_mat('ice'); finish(ik, ik('ShaderNodeBsdfPrincipled', {'Base Color': (.30, .66, .86, 1), 'Roughness': .12, 'Metallic': .15, 'Emission Color': (.06, .36, .62, 1), 'Emission Strength': .55}))
+    def shard(x, y, z, h, r, lean=(0, 0)):  # a six-sided crystal
+        d = V(lean[0], lean[1], 1).normalized(); a = V(x, y, z); cyl(a - d * .1, a + d * h * .62, r * .82, ice, r2=r, n=6, bevel=.012); cyl(a + d * h * .62, a + d * h, r, ice, r2=.012, n=6, bevel=0)
+    if part == 'track': track(k, phase, [-1.95, -.98, 0, .98, 1.95], .43, (2.70, .86, .34), (-2.72, .86, .34), w=.84, spokes=8, pitch=.42); return
+    if part == 'hull':
+        clad(k, [ring(.55, -2.6, 2.3, .84, .05, .05), ring(1.0, -2.95, 2.95, .84, .05, .05), ring(1.36, -3.0, 3.1, .84, .05, .05)], k.paint2)
+        h = clad(k, [ring(1.38, -3.10, 3.00, 1.68, .25, .5), ring(1.60, -3.20, 3.30, 1.76, .3, .7), ring(1.92, -2.80, 1.60, 1.48, .25, .4)], k.paint, t=.08, cuts={(0, 'near'): 3, (1, 'near'): 3, (1, 'front'): 2}, top=3)
+        skirt(k, [-2.65, -1.42, -.19, 1.04, 2.27], .70, 1.44, y=-1.78, t=.12, cut=.26, mat=k.paint)
+        for i in range(4): x = -2.04 + i * 1.23; slab([(x - .30, -1.915, 1.30), (x, -1.915, 1.02), (x + .30, -1.915, 1.30), (x + .16, -1.915, 1.36), (x, -1.915, 1.20), (x - .16, -1.915, 1.36)], .012, glow, 0, 0)
+        for x, y, z, hh, r, l in ((-2.55, -.95, 1.95, 1.05, .21, (-.35, -.18)), (-2.15, -1.05, 1.95, .72, .16, (.12, -.30)), (-2.75, -.35, 1.95, .80, .17, (-.55, 0)), (-2.25, .20, 1.95, 1.20, .23, (-.20, .05)), (-2.60, .85, 1.95, .95, .20, (-.40, .22)), (-1.85, .75, 1.95, .62, .14, (.15, .3)), (2.35, -1.28, 1.72, .44, .11, (.35, -.35)), (2.10, -1.42, 1.70, .34, .09, (0, -.5)), (2.35, 1.28, 1.72, .44, .11, (.35, .35))): shard(x, y, z, hh, r, l)
+        for y in (-.95, .95): lamp(k, 3.02, y, 1.86); hook(k, 3.20, y * .55, 1.16)
+        f = h[1, 'front']; put(box(0, 0, 0, .9, .40, .04, k.paint2, .02), f.at(.5, .45, .015)); [put(box(0, 0, 0, .10, .28, .02, glow, .008), f.at(.5 + d, .45, .045)) for d in (-.14, 0, .14)]; n = h[1, 'near']; vent(k, n.at(.18, .5), .5, .16, 6); handle(k, n.at(.62, .5)); periscope(k, 1.30, -.45, 1.98)
+    if part == 'turret':
+        cyl((0, 0, 1.92), (0, 0, 2.04), 1.12, k.core, bevel=.02)
+        t = clad(k, [ring(2.02, -1.35, 1.40, 1.06, .4, .6), ring(2.30, -1.75, 1.75, 1.34, .5, .8), ring(2.86, -1.30, .85, 1.00, .4, .5)], k.paint, t=.085, cuts={(1, 'near'): 2}, top=2)
+        number('27', t[1, 'near'].at(.26, .5, .008), .38, k.num); z = t['top']; hatch(k, -.10, -.42, z, .34); optic(k, .35, .35, z, .85)
+        for x, y, hh, r, l in ((-1.10, 0, 1.05, .22, (-.30, 0)), (-.85, .38, .74, .16, (0, .35)), (-1.00, -.42, .66, .15, (-.25, -.40)), (-1.45, .15, .60, .14, (-.8, .1))): shard(x, y, z - .05, hh, r, l)
+        q = t[1, 'near']; put(box(0, 0, 0, .62, .30, .03, k.core, .01), q.at(.76, .5, 0)); [put(box(0, 0, 0, .08, .22, .02, glow, 0), q.at(.64 + i * .08, .5, .02)) for i in range(4)]; box(1.20, 0, 2.18, .60, .84, .64, k.paint2, .07); smokes(k, .05, -1.24, 2.62, 3, .20)
+    if part == 'barrel':
+        cyl((0, -.42, 0), (0, .42, 0), .46, k.bpaint, bevel=.05); cyl((.2, 0, 0), (1.5, 0, 0), .30, k.bpaint, r2=.25, bevel=.04); cyl((1.45, 0, 0), (3.5, 0, 0), .17, glow, bevel=0); [cyl((1.55 + i * .24, 0, 0), (1.65 + i * .24, 0, 0), .30 - i * .008, k.steel, n=32, bevel=.02) for i in range(8)]; [box(2.5, s * .24, 0, 2.0, .05, .12, k.gun, .015) for s in (-1, 1)]
+        cyl((3.40, 0, 0), (3.92, 0, 0), .25, k.gun, r2=.31, bevel=.04); torus((3.91, 0, 0), (1, 0, 0), .27, .04, k.steel); cyl((3.90, 0, 0), (3.935, 0, 0), .20, glow, bevel=0)
+
+
+def saber(k, part, phase=0):
+    """A blade on tracks: long wedge, swept fins, a gun that ends in an edge."""
+    glow = emit('glow', (1, .06, .03), 2.6); B = dict(t=.055, gap=.018, bevel=.014, seg=1)
+    if part == 'track': track(k, phase, [-2.0, -1.0, 0, 1.0, 2.0], .42, (2.76, .82, .32), (-2.72, .86, .33), w=.76, y=1.22, spokes=5, pitch=.39); return
+    if part == 'hull':
+        clad(k, [ring(.5, -2.4, 2.3, .82, .1, .2), ring(.95, -2.9, 3.05, .82, .1, .2), ring(1.24, -3.0, 3.3, .82, .1, .2)], k.paint2, **B)
+        h = clad(k, [ring(1.26, -3.05, 3.40, 1.60, .3, (1.3, 1.1)), ring(1.46, -3.25, 4.05, 1.74, .4, (2.3, 1.5)), ring(1.84, -2.70, 1.30, 1.28, .3, (.8, .6))], k.paint, cuts={(1, 'near'): 3, (0, 'near'): 3}, top=3, **B)
+        for a, b in ((-2.75, -1.45), (-1.40, -.10), (-.05, 1.25)):  # leaning curtains with a red edge
+            for s in (-1, 1): slab([(a, s * 1.74, 1.38), (b, s * 1.74, 1.38), (b + .32, s * 1.70, .92), (b + .10, s * 1.68, .72), (a + .28, s * 1.68, .72)][::1 if s < 0 else -1], .07, k.paint, .014, .014, 1)
+            tube([(a + .36, -1.77, .78), (b + .12, -1.77, .78), (b + .31, -1.78, .94)], .022, glow)
+        for s in (-1, 1): slab([(-3.45, s * 1.42, 2.42), (-2.95, s * 1.42, 2.40), (-1.30, s * 1.42, 1.78), (-2.95, s * 1.42, 1.60)][::1 if s > 0 else -1], .07, k.paint2, 0, .014, 1); tube([(-3.43, s * 1.44, 2.45), (-2.95, s * 1.44, 2.43), (-1.32, s * 1.44, 1.81)], .022, glow); slab([(2.05, s * 1.12, 1.74), (3.02, s * .60, 1.60), (3.00, s * .48, 1.62), (1.98, s * .94, 1.79)][::-1 if s < 0 else 1], .03, glow, 0, 0)
+        louvres(k, -2.45, -1.45, -.85, .85, 1.90, 7); [(cyl((-3.0, y, 1.62), (-3.42, y, 1.64), .20, k.burnt, r2=.17, bevel=.02), cyl((-3.38, y, 1.64), (-3.44, y, 1.64), .13, glow, bevel=0)) for y in (-.6, .6)]; n = h[1, 'near']; vent(k, n.at(.12, .5), .5, .15, 6); [bolt(k, n.at(u, .16), .026) for u in (.05, .2, .35, .5, .62)]; periscope(k, 1.05, -.36, 1.88)
+    if part == 'turret':
+        cyl((0, 0, 1.84), (0, 0, 1.94), .98, k.core, bevel=.02)
+        t = clad(k, [ring(1.92, -1.45, 1.55, .92, .3, (1.1, .62)), ring(2.10, -2.05, 2.25, 1.20, .5, (2.0, .95)), ring(2.62, -1.40, .35, .70, .3, (.8, .42))], k.paint, cuts={'near': 2}, top=2, **B)
+        for s in (-1, 1): slab([(-2.75, s * 1.02, 2.96), (-2.25, s * 1.00, 2.94), (-.70, s * .86, 2.40), (-1.75, s * 1.06, 2.16)][::1 if s > 0 else -1], .06, k.paint, 0, .012, 1); tube([(-2.74, s * 1.03, 2.99), (-2.25, s * 1.01, 2.97), (-.72, s * .87, 2.43)], .022, glow)
+        q = t[1, 'near']; number('1', q.at(.40, .46, .006), .34, k.num); put(box(0, 0, 0, .70, .08, .02, glow, .006), t[1, 'nose_n'].at(.36, .56, .01)); z = t['top']; optic(k, -.15, -.22, z, .75); hatch(k, -.75, .16, z, .28); box(1.05, 0, 2.12, .60, .50, .42, k.paint2, .04); antenna(k, -1.15, -.35, z, 1.25)
+    if part == 'barrel':
+        cyl((0, -.32, 0), (0, .32, 0), .38, k.bpaint, bevel=.04); prism('sl', [(.2, -.24), (1.9, -.17), (2.2, -.05), (2.2, .12), (1.9, .20), (.2, .26)], -.20, .20, k.bpaint, .03); cyl((2.1, 0, 0), (4.35, 0, 0), .095, k.gun, r2=.085); box(2.95, 0, .115, 1.5, .05, .05, glow, 0)
+        prism('edge', [(2.45, -.10), (3.85, -.10), (4.62, -.36), (3.95, -.42), (2.75, -.24)], -.035, .035, k.steel, .012); cyl((4.10, 0, 0), (4.62, 0, 0), .145, k.gun, bevel=.03); [box(4.20 + i * .14, 0, 0, .06, .34, .14, k.core, .01) for i in range(3)]; cyl((4.61, 0, 0), (4.63, 0, 0), .07, k.core, bevel=0)
+
+
+def phoenix(k, part, phase=0):
+    """Wings of plates over a burning core, golden edges."""
+    hot = emit('hot', (1, .30, .02), 3.0)
+    if part == 'track': track(k, phase, [-1.95, -.98, 0, .98, 1.95], .45, (2.74, .88, .35), (-2.76, .88, .35), w=.82, y=1.26, spokes=8, pitch=.41); return
+    if part == 'hull':
+        clad(k, [ring(.55, -2.6, 2.4, .84, .05, .05), ring(1.05, -3.0, 3.05, .84, .05, .05), ring(1.38, -3.05, 3.2, .84, .05, .05)], k.paint2)
+        h = clad(k, [ring(1.40, -3.10, 3.10, 1.68, .2, .6), ring(1.60, -3.20, 3.42, 1.74, .25, .95), ring(1.90, -2.90, 1.55, 1.50, .2, .5)], k.paint, t=.08, cuts={(0, 'near'): 4, (1, 'near'): 3, (1, 'front'): 1}, top=3)
+        for i, x in enumerate((-2.55, -1.55, -.55, .45, 1.45)):  # feathers over the track
+            for s in (-1, 1): slab([(x - .10, s * (1.80 + .012 * i), 1.48), (x + 1.02, s * (1.80 + .012 * i), 1.48), (x + .80, s * (1.80 + .012 * i), 1.02), (x + .28, s * (1.80 + .012 * i), .68), (x + .02, s * (1.80 + .012 * i), 1.02)][::1 if s < 0 else -1], .08, k.paint if i % 2 == 0 else k.skirt, 0, .03)
+            tube([(x + .04, -1.90 - .012 * i, 1.04), (x + .28, -1.90 - .012 * i, .72), (x + .78, -1.90 - .012 * i, 1.04)], .028, k.brass)
+        cyl((-2.10, 0, 1.96), (-2.10, 0, 2.10), .74, k.dark, bevel=.03); cyl((-2.10, 0, 2.06), (-2.10, 0, 2.16), .62, hot, bevel=0); [box(-2.10, -.60 + i * .20, 2.19, 1.22 - abs(i - 3) * .16, .06, .08, k.dark, .02) for i in range(7)]; torus((-2.10, 0, 2.14), (0, 0, 1), .70, .06, k.brass)
+        for y in (-1.10, 1.10): cyl((-2.95, y, 1.90), (-3.40, y, 1.98), .25, k.burnt, r2=.22, bevel=.03); cyl((-3.36, y, 1.97), (-3.42, y, 1.98), .16, hot, bevel=0); torus((-3.05, y, 1.92), (1, 0, 0), .26, .03, k.brass)
+        for s in (-1, 1): slab([(1.95, s * 1.12, 1.84), (2.80, s * .66, 1.74), (2.72, s * .46, 1.77), (1.86, s * .86, 1.90)][::-1 if s < 0 else 1], .04, hot, 0, .01); hook(k, 3.26, s * .5, 1.16)
+        n = h[1, 'near']; [put(box(0, 0, 0, .34, .12, .02, hot, 0), n.at(.18 + i * .13, .5, .01)) for i in range(3)]; tube([tuple(n.at(u, .06, .02).translation) for u in (0, .5, 1)], .028, k.brass); periscope(k, 1.25, -.45, 1.98)
+    if part == 'turret':
+        cyl((0, 0, 1.90), (0, 0, 2.02), 1.10, k.core, bevel=.02)
+        t = clad(k, [ring(2.00, -1.25, 1.40, 1.02, .35, .6), ring(2.26, -1.62, 1.85, 1.28, .45, (1.1, .85)), ring(2.80, -1.20, .75, .92, .35, .5)], k.paint, t=.08, cuts={(1, 'near'): 2}, top=2)
+        for s in (-1, 1):  # three feathers each side, spread backwards
+            for i, (L, up) in enumerate(((1.75, 1.35), (1.75, .86), (1.55, .42))):
+                y = s * (1.12 + .10 * i); x0, z0 = -.70 - .10 * i, 2.66 - .16 * i; slab([(x0, y, z0), (x0 - L, y * 1.10, z0 + up), (x0 - L - .10, y * 1.10, z0 + up - .28), (x0 - .55, y, z0 - .34)][::-1 if s > 0 else 1], .07, k.paint if i != 1 else k.paint2, 0, .02); tube([(x0, y, z0 + .02), (x0 - L, y * 1.10, z0 + up + .02), (x0 - L - .10, y * 1.10, z0 + up - .28)], .03, k.brass); tube([(x0 - .35, y - s * -.05, z0 - .08), (x0 - L * .92, y * 1.09 + s * .05, z0 + up - .18)], .022, hot)
+        q = t[1, 'near']; number('77', q.at(.30, .5, .008), .36, k.num); z = t['top']; hatch(k, -.45, -.35, z, .32); optic(k, .30, .30, z, .8); ball(-.05, 0, z + .02, .16, hot, (1, 1, .5)); torus((-.05, 0, z + .03), (0, 0, 1), .19, .035, k.brass); box(1.24, 0, 2.16, .60, .80, .62, k.paint2, .07); [box(1.26 + d, -.42, 2.16, .06, .02, .30, hot, 0) for d in (-.13, 0, .13)]
+    if part == 'barrel':
+        cyl((0, -.42, 0), (0, .42, 0), .46, k.bpaint, bevel=.05); cyl((.2, 0, 0), (1.7, 0, 0), .30, k.bpaint, r2=.25, bevel=.04); torus((1.0, 0, 0), (1, 0, 0), .285, .035, k.brass); torus((1.68, 0, 0), (1, 0, 0), .26, .04, k.brass); cyl((1.6, 0, 0), (3.6, 0, 0), .16, k.gun, r2=.145); [box(2.55, .165 * math.cos(a), .165 * math.sin(a), 1.4, .035 + .03 * abs(math.sin(a)), .035 + .03 * abs(math.cos(a)), hot, 0) for a in (R(45), R(135), R(225), R(315))]
+        cyl((3.45, 0, 0), (3.95, 0, 0), .20, k.gun, r2=.27, bevel=.04); [prism('beak', [(3.55, .18 * s), (3.95, .24 * s), (4.38, .13 * s), (4.02, .36 * s), (3.60, .32 * s)], -.07, .07, k.brass, .015) for s in (-1, 1)]; cyl((3.94, 0, 0), (3.965, 0, 0), .16, hot, bevel=0)
+
+
+def overlord(k, part, phase=0):
+    """The last one to buy: two guns, golden trim, a crown of missiles."""
+    glow = emit('glow', (1, .55, .06), 2.6)
+    if part == 'track': track(k, phase, [-2.60, -1.74, -.88, -.02, .84, 1.70, 2.52], .41, (3.14, .96, .36), (-3.22, .96, .38), w=1.0, y=1.36, spokes=6, style='spoke', pitch=.46); return
+    if part == 'hull':
+        clad(k, [ring(.5, -3.0, 2.8, .88, .05, .05), ring(1.05, -3.4, 3.4, .88, .05, .05), ring(1.42, -3.5, 3.6, .88, .05, .05)], k.paint2)
+        h = clad(k, [ring(1.42, -3.60, 3.50, 1.92, .25, .5), ring(1.66, -3.70, 3.80, 1.98, .3, .8), ring(2.04, -3.35, 2.05, 1.74, .25, .4)], k.paint, t=.11, cuts={(0, 'near'): 5, (1, 'near'): 4, (1, 'front'): 2}, top=3, bolts=('front',), gap=.028)
+        for a in (-3.12, -1.80, -.48, .84, 2.16):
+            w = 1.24 if a < 2 else .86
+            for s in (-1, 1): slab([(a, s * 2.04, 1.56), (a, s * 2.04, .98), (a + .24, s * 2.04, .70), (a + w - .24, s * 2.04, .70), (a + w, s * 2.04, .98), (a + w, s * 2.04, 1.56)][::-1 if s > 0 else 1], .14, k.paint, .015, .04)
+            tube([(a + .06, -2.20, 1.00), (a + .27, -2.20, .76), (a + w - .27, -2.20, .76), (a + w - .06, -2.20, 1.00)], .034, k.brass); box(a + w / 2, -2.19, 1.26, w * .44, .02, .11, glow, .0)
+        n = h[1, 'near']; tube([tuple(n.at(u, .04, .03).translation) for u in (0, .5, 1)], .04, k.brass); f = h[1, 'front']; [put(box(0, 0, 0, .62, .62, .12, k.paint2, .04), f.at(u, .5, .03)) for u in (.26, .74)]; [put(box(0, 0, 0, .40, .10, .02, glow, 0), f.at(u, .5, .16)) for u in (.26, .74)]
+        for s in (-1, 1): prism('horn', [(3.40, .92), (4.05, 1.02), (4.42, 1.46), (3.92, 1.30), (3.42, 1.34)], s * 1.30 - .13, s * 1.30 + .13, k.steel, .03); lamp(k, 3.10, s * 1.18, 2.02); hook(k, 3.72, s * .5, 1.20)
+        louvres(k, -3.15, -2.15, -1.0, 1.0, 2.16, 7); [exhaust(k, -3.35, y, 2.34, .19) for y in (-1.55, -1.15, 1.15, 1.55)]; crate(k, .40, -1.64, 2.15, .8, .30, .30)
+    if part == 'turret':
+        cyl((0, 0, 2.04), (0, 0, 2.18), 1.45, k.core, bevel=.02)
+        t = clad(k, [ring(2.14, -1.90, 1.55, 1.40, .45, .6), ring(2.40, -2.35, 1.90, 1.66, .6, .8), ring(3.02, -2.10, 1.25, 1.42, .5, .6), ring(3.24, -1.70, .75, 1.08, .4, .45)], k.paint, t=.10, gap=.026, cuts={(1, 'near'): 3}, top=2, bolts=('nose_n',))
+        q = t[1, 'near']; tube([tuple(q.at(u, .05, .03).translation) for u in (0, .5, 1)], .038, k.brass); tube([tuple(t[1, 'nose_n'].at(u, .05, .03).translation) for u in (0, 1)], .038, k.brass)
+        st = [(.24 * (1 if i % 2 == 0 else .42) * math.sin(i * math.pi / 5), .24 * (1 if i % 2 == 0 else .42) * math.cos(i * math.pi / 5)) for i in range(10)]
+        def star(): m = bmesh.new(); m.faces.new([m.verts.new((x, y, .012)) for x, y in st][::-1]); mesh('star', m, decal('gold', YELLOW), 0, smooth=False)
+        inside(star, q.at(.50, .5)); z = t['top']
+        for s in (-1, 1):  # missile boxes
+            b = s * 1.02; box(-1.15, b, z + .36, 1.35, .62, .62, k.paint, .06); box(-.47, b, z + .36, .05, .54, .54, k.core, .02); [(cyl((-.60, b + dy, z + .36 + dz), (-.42, b + dy, z + .36 + dz), .105, k.dark, n=24, bevel=.01), cyl((-.50, b + dy, z + .36 + dz), (-.36, b + dy, z + .36 + dz), .075, k.redp, r2=.02, n=20, bevel=0)) for dy in (-.13, .13) for dz in (-.13, .13)]; tube([(-1.80, b - s * -.32, z + .66), (-.50, b - s * -.32, z + .66)], .03, k.brass); box(-1.15, b, z + .04, .5, .3, .16, k.dark, .03)
+        hatch(k, .05, -.02, z, .38); optic(k, .52, -.52, z, .95); cyl((-1.15, 0, z), (-1.15, 0, z + .72), .08, k.dark, bevel=.01); box(-1.15, 0, z + .86, .14, .84, .30, k.paint2, .05); box(-1.07, 0, z + .86, .02, .72, .20, glow, 0); box(1.70, 0, 2.38, .70, 1.80, .98, k.paint, .11); box(1.98, 0, 2.38, .30, 1.52, .74, k.paint2, .07); smokes(k, .70, -1.55, 2.84, 3, .22); box(-2.55, 0, 2.62, .34, 2.1, .56, k.paint2, .07)
+    if part == 'barrel':
+        cyl((0, -.85, 0), (0, .85, 0), .58, k.bpaint, bevel=.06)
+        for s in (-1, 1):
+            y = s * .44; cyl((.25, y, 0), (1.75, y, 0), .34, k.bpaint, r2=.30, bevel=.05); [torus((x, y, 0), (1, 0, 0), .335, .035, k.brass) for x in (.95, 1.72)]; cyl((1.7, y, 0), (3.25, y, 0), .205, k.gun, r2=.19); cyl((2.2, y, 0), (2.6, y, 0), .26, k.bpaint, bevel=.04); box(3.45, y, 0, .74, .52, .52, k.gun, .09); [box(3.30 + i * .28, y, 0, .13, .58, .30, k.core, .02) for i in range(2)]; torus((3.82, y, 0), (1, 0, 0), .185, .04, k.brass); cyl((3.80, y, 0), (3.83, y, 0), .16, k.core, bevel=0)
+        box(2.4, 0, 0, .30, .60, .20, k.dark, .04)
+
+
+DESIGN = {f.__name__.upper(): f for f in (ranger, titan, falcon, phantom, thunder, inferno, viper, mammoth, glacier, saber, phoenix, overlord)}
 FRAMES = 4
 
 

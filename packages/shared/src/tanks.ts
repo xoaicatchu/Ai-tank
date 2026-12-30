@@ -1,7 +1,7 @@
 import type { LText } from './constants';
 import type { WeaponId } from './weapons';
 
-export type TankTypeId = 'TITAN' | 'FALCON' | 'PHANTOM' | 'THUNDER' | 'INFERNO' | 'RANGER';
+export type TankTypeId = 'TITAN' | 'FALCON' | 'PHANTOM' | 'THUNDER' | 'INFERNO' | 'RANGER' | 'VIPER' | 'MAMMOTH' | 'GLACIER' | 'SABER' | 'PHOENIX' | 'OVERLORD';
 
 /** Shell types one tank can carry */
 export const MAX_SHELLS = 6;
@@ -26,6 +26,10 @@ export interface TankDefinition {
   /** What only this tank has. It always works; `v` holds its strength, first as the tank comes, then at level 10. `{n}` in the text stands for it. */
   trait: { name: LText; desc: LText; v: [number, number] };
   color: string;
+  /** Coins it costs. Without it the tank belongs to everybody. */
+  price?: number;
+  /** What makes a bought tank stronger: a factor on health and gun, and the level it comes with. Like upgrades it counts only against bots, never online. */
+  might?: number; start?: number;
   engine: { freq: number; rough: number };
 }
 
@@ -66,10 +70,48 @@ export const TANKS: Record<TankTypeId, TankDefinition> = {
     trait: { v: [60, 110], name: { vi: 'Bén lửa', en: 'Kindle' }, desc: { vi: 'Trúng thẳng thì đất dưới xe địch cháy 2 vòng, {n} mỗi vòng.', en: 'A direct hit sets the ground on fire for 2 rounds, {n} each.' } },
     engine: { freq: 52, rough: 0.65 },
   },
+  VIPER: {
+    id: 'VIPER', name: 'Viper', price: 1000, might: 1.1, start: 2, shells: ['STANDARD', 'TRIPLE', 'DRILL', 'CLUSTER_BOMB', 'POISON', 'METEOR'], hp: 930, armor: 0.04, fuelPerPx: 0.4, speed: 118, knockbackResist: 0, electricBonus: 0, burnResist: 0, color: '#4f9a2f',
+    role: { vi: 'Độc', en: 'Venom' }, desc: { vi: 'Thấp và nhanh, trúng thẳng là để lại khói độc.', en: 'Low and fast, a direct hit leaves venom behind.' },
+    trait: { v: [60, 105], name: { vi: 'Nọc độc', en: 'Venom' }, desc: { vi: 'Trúng thẳng thì khói độc bám quanh xe địch 2 vòng, {n} mỗi vòng.', en: 'A direct hit leaves gas around the enemy for 2 rounds, {n} each.' } },
+    engine: { freq: 104, rough: 0.2 },
+  },
+  MAMMOTH: {
+    id: 'MAMMOTH', name: 'Mammoth', price: 2200, might: 1.15, start: 3, shells: ['STANDARD', 'HEAVY', 'BOUNCE', 'NAPALM', 'EMP', 'NUKE'], hp: 1250, armor: 0.12, fuelPerPx: 1, speed: 48, knockbackResist: 0.65, electricBonus: 0, burnResist: 0.2, color: '#8a6a45',
+    role: { vi: 'Siêu nặng', en: 'Super heavy' }, desc: { vi: 'Hai lớp giáp, gần như không bị hất văng.', en: 'Two layers of plate, hardly ever pushed.' },
+    trait: { v: [30, 55], name: { vi: 'Giáp phản lực', en: 'Reactive plates' }, desc: { vi: 'Mỗi lần trúng đạn bớt {n} sát thương.', en: 'Every hit it takes is {n} weaker.' } },
+    engine: { freq: 32, rough: 0.9 },
+  },
+  GLACIER: {
+    id: 'GLACIER', name: 'Glacier', price: 4000, might: 1.2, start: 4, shells: ['STANDARD', 'HEAVY', 'DRILL', 'ICE', 'EMP', 'BLACK_HOLE'], hp: 1050, armor: 0.08, fuelPerPx: 0.6, speed: 78, knockbackResist: 0.2, electricBonus: 0, burnResist: 0, color: '#8fb9cf',
+    role: { vi: 'Băng', en: 'Ice' }, desc: { vi: 'Trúng thẳng là khóa bánh xích của địch.', en: 'A direct hit locks the enemy tracks.' },
+    trait: { v: [15, 30], name: { vi: 'Đóng băng', en: 'Deep freeze' }, desc: { vi: 'Trúng thẳng thì địch bị đóng băng 1 lượt. Bắn xe đang đóng băng mạnh thêm {n}%.', en: 'A direct hit freezes the enemy for 1 turn. Frozen tanks take {n}% more.' } },
+    engine: { freq: 70, rough: 0.3 },
+  },
+  SABER: {
+    id: 'SABER', name: 'Saber', price: 6500, might: 1.3, start: 5, shells: ['STANDARD', 'HEAVY', 'TRIPLE', 'DRILL', 'AIR_STRIKE', 'NUKE'], hp: 960, armor: 0.06, fuelPerPx: 0.42, speed: 112, knockbackResist: 0.05, electricBonus: 0, burnResist: 0, color: '#74142a',
+    role: { vi: 'Kết liễu', en: 'Finisher' }, desc: { vi: 'Địch càng yếu, đòn càng nặng.', en: 'The weaker the enemy, the harder it hits.' },
+    trait: { v: [20, 35], name: { vi: 'Nhát chém', en: 'Execute' }, desc: { vi: 'Địch dưới nửa máu thì trúng đạn đau thêm {n}%.', en: 'Enemies below half health take {n}% more.' } },
+    engine: { freq: 90, rough: 0.5 },
+  },
+  PHOENIX: {
+    id: 'PHOENIX', name: 'Phoenix', price: 10000, might: 1.4, start: 6, shells: ['STANDARD', 'HEAVY', 'BOUNCE', 'NAPALM', 'AIR_STRIKE', 'METEOR'], hp: 880, armor: 0.06, fuelPerPx: 0.5, speed: 95, knockbackResist: 0.1, electricBonus: 0, burnResist: 0.5, color: '#e0702a',
+    role: { vi: 'Tái sinh', en: 'Reborn' }, desc: { vi: 'Bị hạ một lần vẫn đứng dậy đánh tiếp.', en: 'Shot down once, it gets up and fights on.' },
+    trait: { v: [30, 50], name: { vi: 'Tái sinh', en: 'Rebirth' }, desc: { vi: 'Hết máu lần đầu thì sống lại với {n}% máu, mỗi trận 1 lần.', en: 'The first time its health runs out it comes back with {n}%, once a battle.' } },
+    engine: { freq: 84, rough: 0.45 },
+  },
+  OVERLORD: {
+    id: 'OVERLORD', name: 'Overlord', price: 15000, might: 1.5, start: 7, shells: ['STANDARD', 'HEAVY', 'CLUSTER_BOMB', 'BLACK_HOLE', 'METEOR', 'NUKE'], hp: 1050, armor: 0.12, fuelPerPx: 0.75, speed: 66, knockbackResist: 0.4, electricBonus: 0, burnResist: 0, color: '#2f333d',
+    role: { vi: 'Hai nòng', en: 'Twin guns' }, desc: { vi: 'Xe mạnh nhất, hai khẩu pháo và giàn tên lửa.', en: 'The strongest of all, two guns and a missile rack.' },
+    trait: { v: [4, 3], name: { vi: 'Song pháo', en: 'Twin salvo' }, desc: { vi: 'Cứ {n} phát thì phát cuối bắn 2 lần liền (trừ bom nguyên tử).', en: 'One shot in {n} is fired twice (not the nuke).' } },
+    engine: { freq: 40, rough: 0.7 },
+  },
 };
 /** a Falcon that has driven this far in its turn hits harder, px */
 export const RUN_UP = 60;
 /** The health bar has a notch every 250 HP, about one direct hit of a standard shell. */
 export const HP_NOTCH = 250;
 export const TANK_IDS = Object.keys(TANKS) as TankTypeId[];
+/** the level a tank has before anything was spent on it */
+export const startLevel = (t: TankTypeId) => TANKS[t].start ?? 1;
 export const PAINTS = ['#6f8a38', '#7c858f', '#d39a35', '#5f4b94', '#3a74b8', '#b5382a', '#2f8f83', '#c7692b', '#cdbb95', '#34465e', '#2d2f33', '#d8dadb'];

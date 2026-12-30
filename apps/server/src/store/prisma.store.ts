@@ -15,6 +15,11 @@ export class PrismaStore implements Store {
     } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return null; throw e; }
   }
   async rename(id: string, name: string) { const r = await this.db.user.updateMany({ where: { id }, data: { name } }); return r.count ? this.user(id) : null; }
+  progress(userId: string) { return this.db.progress.findUnique({ where: { userId }, select: { rev: true, data: true } }); }
+  async keep(userId: string, rev: number, data: string) {
+    if (rev) return (await this.db.progress.updateMany({ where: { userId, rev }, data: { rev: rev + 1, data } })).count ? rev + 1 : null;
+    try { await this.db.progress.create({ data: { userId, rev: 1, data } }); return 1; } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return null; throw e; }
+  }
   async recordMatch(m: MatchRecord) {
     await this.db.$transaction([
       this.db.match.create({ data: {

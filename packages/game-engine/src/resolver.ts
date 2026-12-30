@@ -57,6 +57,8 @@ export class Resolver {
   /** the fire shot: the first shell to land leaves this behind */
   fire: { damage: number; rounds: number; size: number } | null = null;
   private kindled = false; private shocked = new Set<string>(); private drained = new Map<TankState, number>();
+  /** frozen by this very shot: only the next one hits them harder */
+  private readonly iced = new Set<string>();
 
   constructor(readonly w: World, readonly shooter: TankState | null = null, readonly weapon: WeaponDefinition | null = null) {}
 
@@ -240,6 +242,9 @@ export class Resolver {
     if (!amount) return;
     const foe = by && by !== t && by.team !== t.team ? by : null, shot = foe === this.shooter && !!this.weapon && o.tag !== 'shock' && o.tag !== 'thorns' && o.tag !== 'fall';
     if (foe?.type === 'RANGER' && o.direct) amount = Math.round(amount * (1 + this.w.trait(foe) / 100));
+    if (foe?.type === 'SABER' && t.hp < t.maxHp / 2) amount = Math.round(amount * (1 + this.w.trait(foe) / 100));
+    if (foe?.type === 'GLACIER' && !this.iced.has(t.id) && t.statuses.some((s) => s.kind === 'frozen')) amount = Math.round(amount * (1 + this.w.trait(foe) / 100));
+    if (t.type === 'MAMMOTH' && o.tag !== 'fall') amount = Math.max(1, amount - this.w.trait(t));
     if (t.type === 'TITAN' && t.hp < t.maxHp / 2 && o.tag !== 'fall') amount = Math.round(amount * (1 - this.w.trait(t) / 100));
     const back = shot && t.statuses.some((s) => s.kind === 'thorns') ? Math.round(amount * SKILL.reflect) : 0; amount = Math.max(1, amount - back);
     this.clearStatus(t, 'cloak');
@@ -251,10 +256,13 @@ export class Resolver {
     if (by && by !== t && by.team !== t.team) { by.stats.damage += lost; this.enemyHit = true; }
     this.emit({ type: 'tank:damage', tankId: t.id, by: by?.id ?? null, amount, absorbed, hp: t.hp, shield: t.shield, tag: o.tag, x: Math.round(t.x), y: Math.round(t.y - 30) });
     if (foe?.type === 'PHANTOM') this.drained.set(foe, (this.drained.get(foe) ?? 0) + Math.round((lost * this.w.trait(foe)) / 100));
+    if (t.hp <= 0 && t.type === 'PHOENIX' && !t.reborn) { t.reborn = true; t.hp = Math.round((t.maxHp * this.w.trait(t)) / 100); this.emit({ type: 'tank:heal', tankId: t.id, amount: t.hp, hp: t.hp, reborn: true }); }
     if (t.hp <= 0) this.destroy(t, by);
     if (back) this.damage(foe!, back, flatDamage, { tag: 'thorns', by: t });
     if (!shot || !t.alive) return;
     if (foe!.type === 'THUNDER' && !this.shocked.has(t.id)) { this.shocked.add(t.id); this.after(0.25, () => this.damage(t, this.w.trait(foe!), flatDamage, { tag: 'shock' })); }
+    if (foe!.type === 'GLACIER' && o.direct) { this.iced.add(t.id); this.applyStatus(t, 'frozen', 1); }
+    if (foe!.type === 'VIPER' && o.direct && !this.kindled) { this.kindled = true; IMPACTS.zone({ type: 'zone', zone: 'gas', rounds: 2, damage: this.w.trait(foe!), size: 70 }, { x: t.x, y: t.y - 20, vx: 0, vy: 0, direct: t, critical: false, projectile: 0 }, this); }
     if (foe!.type === 'INFERNO' && o.direct && !this.kindled) { this.kindled = true; IMPACTS.zone({ type: 'zone', zone: 'fire', rounds: 2, damage: this.w.trait(foe!), size: 40 }, { x: t.x, y: t.y, vx: 0, vy: 0, direct: t, critical: false, projectile: 0 }, this); }
   }
   destroy(t: TankState, by: TankState | null = this.shooter) {

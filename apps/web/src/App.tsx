@@ -9,7 +9,7 @@ import { connect, OFFLINE_BUILD, rooms, serverNow, setOnMatch } from './net/clie
 import { useApp, useHud } from './store';
 import { Garage } from './ui/Garage';
 import { Hud } from './ui/Hud';
-import { Arsenal, Create, History, Home, Join, Leaderboard, Queue, Settings, Solo } from './ui/Menus';
+import { Account, Arsenal, Create, History, Home, Join, Leaderboard, Queue, Settings, Solo } from './ui/Menus';
 import { Result } from './ui/Result';
 import { Quests } from './ui/Upgrade';
 import { Room } from './ui/Room';
@@ -49,7 +49,7 @@ export function App() {
   useEffect(() => { if (screen !== 'battle' && game) setGame(null); }, [screen, game]);
   return <>
     {screen === 'battle' && game ? <Battle key={game.key} session={game.session} play={(s) => enter(s, game.make)} again={game.make ? (won) => play(game.make!, won) : undefined} />
-      : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'quests' ? <Quests /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : <Home play={play} />}
+      : screen === 'garage' ? <Garage /> : screen === 'arsenal' ? <Arsenal /> : screen === 'quests' ? <Quests /> : screen === 'solo' ? <Solo play={play} /> : screen === 'create' ? <Create /> : screen === 'join' ? <Join /> : screen === 'queue' ? <Queue /> : screen === 'room' && room ? <Room /> : screen === 'leaderboard' ? <Leaderboard /> : screen === 'history' ? <History play={play} /> : screen === 'settings' ? <Settings /> : screen === 'account' ? <Account /> : <Home play={play} />}
     {room && !['room', 'battle'].includes(screen) && <button type="button" className="btn btn-fire to-room" onClick={() => go('room')}>{t('toRoom')} {room.code}</button>}
     {!online && !OFFLINE_BUILD && (room || queued) && <div role="status" className="notice net-lost cut panel">{t('reconnecting')}</div>}
     {screen === 'battle' && online && <Away />}

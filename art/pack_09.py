@@ -5,7 +5,7 @@ import sys, os
 import numpy as np
 from PIL import Image, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLAN = {'home': ('key-home', (2560, 1440), 88), 'home-tall': ('key-home-tall', (1290, 2796), 88), 'ui-hangar': ('ui-hangar', None, 88), 'ui-logo': ('ui-logo', None, 92)} | {n: (f'ui-mode-{n}', (720, 405), 88) for n in ('ranked', 'solo', 'local', 'practice', 'create', 'join')}
+PLAN = {'home': ('key-home', (2560, 1440), 88), 'home-tall': ('key-home-tall', (1290, 2796), 88), 'ui-hangar': ('ui-hangar', None, 88), 'ui-logo': ('ui-logo', None, 92)} | {n: (f'ui-mode-{n}', (720, 405), 88) for n in ('ranked', 'solo', 'local', 'practice', 'create', 'join', 'hunt')}
 
 def clean_hero(im):
     """The baked shadow has to run out before the picture ends (shadow = black and not solid); sky light on oily steel turns violet around the wheels: neutral; then edge definition."""

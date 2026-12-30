@@ -15,7 +15,7 @@ for (const [how, w0, h0] of [['side', 844, 390], ['upright', 390, 844]] as const
   const desktop = await browser.newContext({ viewport: { width: 1366, height: 768 } }), phone = await browser.newContext({ viewport: { width: w0, height: h0 }, hasTouch: true, isMobile: true });
   const a = await Client.open(desktop, 'An'); await expect(a.page.getByText('Chưa kết nối máy chủ')).toHaveCount(0);
   await a.button('Tạo phòng').click(); await a.page.getByRole('radio', { name: 'Thung lũng xanh' }).click(); await a.button('Tạo phòng').click();
-  // the controls slide away while the rival plays, so the fire button is only measured on the phone's own turn; pressing it later proves the rest
+  // the fire button is measured on the phone's own turn; pressing it later proves the rest
   const turnPhone = async (width: number, height: number) => {
     await b.page.setViewportSize({ width, height }); await expect.poll(() => b.page.evaluate(() => { const c = document.querySelector('canvas')!.getBoundingClientRect(), e = document.querySelector('.fire')!, f = e.getBoundingClientRect(); return Math.abs(c.width - innerWidth) < 3 && Math.abs(c.height - innerHeight) < 3 && (!!e.closest('.away') || f.left >= 0 && f.top >= 0 && f.right <= innerWidth + 1 && f.bottom <= innerHeight + 1); }), { timeout: 10_000 }).toBe(true);
   };

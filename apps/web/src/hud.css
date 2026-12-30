@@ -13,9 +13,6 @@
 .hud-tr { right: calc(var(--g) + var(--sr)); top: calc(var(--g) + var(--st)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .hud-bc { left: 50%; bottom: calc(var(--g) + var(--sb)); transform: translateX(-50%); width: min(740px, 100vw - 440px); display: flex; flex-direction: column; gap: 6px; }
 .tools { display: flex; align-items: flex-start; gap: 6px; } .tools { width: 100%; justify-content: flex-end; }
-/* controls step aside while a shell is in the air or the enemy plays */
-.dock { transition: translate .3s cubic-bezier(.3, .9, .3, 1), opacity .2s; } .dock.away { translate: 0 110%; opacity: 0; pointer-events: none; }
-.dock.away button, .dock.away [data-hit] { pointer-events: none; }
 
 /* steel frames; --f picks the plate, --c the size of its corners */
 .cap, .read, .minimap, .lab, .whose, .vane, .tip-in, .ping { position: relative; border: 1px solid transparent; border-image: var(--f, var(--steel)) 16 fill / var(--c) / 1.5px; }
@@ -159,5 +156,8 @@
 .boss-in b { display: flex; align-items: center; gap: .3em; font: 800 clamp(44px, 10vh, 84px)/1 var(--font-stencil); text-transform: uppercase; color: #ffd45e; paint-order: stroke fill; -webkit-text-stroke: 6px #05080d; } .boss-in .icon { width: .62em; height: .62em; fill: #ffc53d; } .boss-in span { font: 800 clamp(20px, 4.2vh, 34px)/1.15 var(--font-stencil); paint-order: stroke fill; -webkit-text-stroke: 4px #05080d; }
 @keyframes boss-in { 0% { opacity: 0; clip-path: inset(0 50%); } 14%, 84% { opacity: 1; clip-path: inset(0 0); } 100% { opacity: 0; clip-path: inset(0 0); } }
 .side-crown.side-crown { flex: none; margin-inline: -3px; width: 19px; height: 19px; fill: #ffc53d; } .hud.hud .side-boss .life-tube { box-shadow: 0 0 0 2px #05080d, 0 0 0 4px #f7303c, 0 0 0 5.5px #05080d; } .hud.hud .side-boss .side-name b { color: #ffd45e; } .hud.hud .side-boss .side-face .f1 { fill: #b51524; }
+/* hurries the turns of the bots: under the clock, clear of the controls that stay */
+.hurry { left: 50%; top: calc(var(--st) + 158px); transform: translateX(-50%); }
+@media (orientation: portrait) { .touch .hurry { top: calc(var(--g) + var(--st) + var(--side) + var(--tc) + 226px); } }
 .hud.hud .fast { min-height: 44px; gap: 8px; }
 .hud.hud.hud .fast .key { position: static; } .hud.hud.hud .fast { padding: 0 16px; }

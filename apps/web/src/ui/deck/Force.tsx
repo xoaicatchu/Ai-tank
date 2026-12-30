@@ -14,7 +14,7 @@ const Step = ({ d, off, name, by }: { d: 1 | -1; off: boolean; name: string; by:
 /** The long ruler every artillery player knows: set the force on it, it stays there until it is changed. The hollow mark is the last shot.
  *  Needle, cover and figure follow the store past React; while the force runs, the browser's compositor moves needle and cover by itself. */
 export const Force = memo(function Force() {
-  const { last, myTurn, charging } = usePick((s) => ({ last: s.last, myTurn: s.myTurn, charging: s.charging })), { t, l } = useT(), off = !myTurn || charging;
+  const { last, canAim, charging } = usePick((s) => ({ last: s.last, canAim: s.canAim, charging: s.charging })), { t, l } = useT(), off = !canAim || charging;
   const hit = useRef<HTMLDivElement>(null), cover = useRef<HTMLElement>(null), now = useRef<HTMLSpanElement>(null), num = useRef<HTMLSpanElement>(null), drag = useRef<{ id: number; l: number; w: number } | null>(null), fine = useRef(false);
   useLive((s) => s.power, (p) => { cover.current!.style.transform = now.current!.style.transform = `translateX(${p}%)`; num.current!.textContent = force(p); hit.current!.setAttribute('aria-valuenow', `${p}`); });
   useChargeText(num, charging);

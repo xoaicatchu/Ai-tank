@@ -42,6 +42,17 @@ export function payFor(o: { stage: number; won: boolean; damage: number; streak:
   return { base, damage, boss, streak, total: base + damage + boss + streak };
 }
 
+/** Coin hunt: targets that do not shoot back, a fixed number of shots, and coins for whatever is hit. The first runs of a day pay double. */
+export const HUNT = { shots: 8, targets: 4, double: 5 } as const;
+/** How much health its targets have, as a part of a tank's: they grow with the stage that was reached, like everything else. */
+export const huntTough = (level: number) => Math.min(1.6, 0.34 + 0.02 * (level - 1));
+/** coins in one van */
+export const vanPay = (level: number) => 30 + 2 * Math.min(30, level);
+export function huntPay(o: { level: number; damage: number; kills: number; cleared: boolean; left: number; double: boolean }): Pay {
+  const s = Math.min(30, o.level), base = o.kills * vanPay(s), damage = Math.round(Math.min(3000, o.damage) / 20), clear = o.cleared ? 40 + 4 * s + 15 * o.left : 0, streak = o.double ? base + damage + clear : 0;
+  return { base, damage, boss: clear, streak, total: base + damage + clear + streak };
+}
+
 export type MissionKind = 'win' | 'hits' | 'damage' | 'kills' | 'special';
 export interface Mission { kind: MissionKind; goal: number; coins: number }
 const MISSIONS: Mission[] = [

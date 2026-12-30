@@ -12,6 +12,8 @@ const fail = (error: string, status: number): never => { throw new HttpException
 const parse = <T extends z.ZodTypeAny>(s: T, v: unknown): z.output<T> => { const r = s.safeParse(v); return r.success ? r.data : fail('INVALID', 400); };
 const Name = z.object({ name: z.string().max(60).default('') });
 const Creds = z.object({ username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.-]{3,24}$/), password: z.string().min(8).max(128) });
+/** One player's progress is about one kilobyte. What is in it is checked by the page that reads it; the server only keeps it. */
+const Progress = z.object({ rev: z.number().int().min(0), data: z.string().max(6000) });
 const bearer = (r: Request) => r.headers.authorization?.replace(/^Bearer /, '');
 
 @Controller('api')
@@ -32,6 +34,13 @@ export class ApiController {
     const u = await this.me(req), name = cleanName(parse(Name, b).name); if (name.length < 2) fail('INVALID', 400);
     await this.limit(req, 'name', 30, 600);
     const r = (await this.store.rename(u.id, name))!; this.hub.rename(u.id, name); return publicUser(r);
+  }
+  /** Coins and tanks belong to accounts with a name; a guest's stay in the browser. */
+  private async member(req: Request) { const u = await this.me(req); return u.username ? u : fail('GUEST', 403); }
+  @Get('save') async load(@Req() req: Request) { return (await this.store.progress((await this.member(req)).id)) ?? { rev: 0, data: null }; }
+  @Post('save') @HttpCode(200) async save(@Req() req: Request, @Body() b: unknown) {
+    const u = await this.member(req), s = parse(Progress, b); if (!(await this.cache.hit(`rl:save:${u.id}`, 40, 60))) fail('RATE_LIMITED', 429);
+    return { rev: (await this.store.keep(u.id, s.rev, s.data)) ?? fail('STALE', 409) };
   }
   @Get('rooms') rooms() { return this.hub.publicRooms(); }
   @Get('leaderboard') async leaderboard() {

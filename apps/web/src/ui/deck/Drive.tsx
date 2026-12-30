@@ -35,12 +35,12 @@ const Lock = () => <svg className="dk-drive-lock" viewBox="0 0 12 14" aria-hidde
 
 /** Backwards, forwards, and the fuel that is left: two ends of a track around a ten bar tank. The fuel falls with every frame of driving, so it is drawn past React. */
 export const Drive = memo(function Drive() {
-  const { myTurn, charging, low, dry, frozen } = usePick((s) => ({ myTurn: s.myTurn, charging: s.charging, low: s.fuel <= 30, dry: s.fuel < 0.5, frozen: !!s.tanks.find((x) => x.id === s.self)?.statuses.some((x) => x.kind === 'frozen') }));
+  const { canAim, myTurn, charging, low, dry, frozen } = usePick((s) => ({ canAim: s.canAim, myTurn: s.myTurn, charging: s.charging, low: s.fuel <= 30, dry: s.fuel < 0.5, frozen: !!s.tanks.find((x) => x.id === s.self)?.statuses.some((x) => x.kind === 'frozen') }));
   const { t, l } = useT(), tip = useTip(), box = useRef<HTMLElement>(null), bars = useRef<(HTMLElement | null)[]>([]);
   const empty = l({ vi: 'Hết xăng', en: 'No fuel' }), ice = l({ vi: 'Xe đang bị đóng băng', en: 'Your tracks are frozen' });
   useLive((s) => Math.min(100, Math.max(0, s.fuel)), (v) => { BARS.forEach((i) => { bars.current[i]!.style.transform = `scaleX(${part(v, i)})`; }); });
   const refuse = (why: string) => { complain('middle', why); box.current?.animate([0, -4, 4, -3, 0].map((x) => ({ transform: `translateX(${x}px)` })), 160); };
-  const go = (d: -1 | 1) => { if (frozen) return refuse(ice); if (dry) refuse(empty); battle()?.setMove(d); }, stop = () => battle()?.setMove(0);
+  const go = (d: -1 | 1) => { if (!myTurn) { battle()?.setDir(d); return; } if (frozen) return refuse(ice); if (dry) refuse(empty); battle()?.setMove(d); }, stop = () => battle()?.setMove(0);
   // the keyboard drives in BattleScene; here it only lights the plate that belongs to the key
   const words = useRef({ empty, refuse }); words.current = { empty, refuse };
   useEffect(() => {
@@ -52,14 +52,14 @@ export const Drive = memo(function Drive() {
     addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', clear);
     return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', clear); };
   }, []);
-  const key = (d: -1 | 1) => <Hold label={`${t('dkDrive')} ${d < 0 ? '←' : '→'}`} className={`dk-drive-end big ${d < 0 ? 'a' : 'd'}`} disabled={!myTurn} down={() => go(d)} up={stop}>
-    <End /><span>{frozen ? <Lock /> : <Arrow />}<kbd className="dk-kbd">{d < 0 ? 'A' : 'D'}</kbd></span></Hold>;
-  return <section ref={box} className={`dk-drive ${low ? 'low' : ''} ${dry ? 'dry' : ''} ${frozen ? 'ice' : ''} ${myTurn && !charging ? '' : 'off'}`}>
+  const key = (d: -1 | 1) => <Hold label={`${t('dkDrive')} ${d < 0 ? '←' : '→'}`} className={`dk-drive-end big ${d < 0 ? 'a' : 'd'}`} disabled={!canAim} down={() => go(d)} up={stop}>
+    <End /><span>{frozen && myTurn ? <Lock /> : <Arrow />}<kbd className="dk-kbd">{d < 0 ? 'A' : 'D'}</kbd></span></Hold>;
+  return <section ref={box} className={`dk-drive ${low ? 'low' : ''} ${dry && myTurn ? 'dry' : ''} ${frozen && myTurn ? 'ice' : ''} ${!canAim || charging ? 'off' : myTurn ? '' : 'turn'}`}>
     <div className="dk-drive-row">
       <Track />
       {key(-1)}
-      <div className="dk-drive-fuel" {...tip({ title: t('fuel'), text: l({ vi: 'Xăng để chạy xe trong lượt này.', en: 'What you can drive on this turn.' }), note: frozen ? ice : dry ? empty : undefined })}>
-        <p>{dry ? <strong>{empty}</strong> : <><Icon d={ITEM_PATHS.FUEL} /><Live className="num" of={(s) => `${Math.round(Math.max(0, s.fuel))}`} /></>}</p>
+      <div className="dk-drive-fuel" {...tip({ title: t('fuel'), text: !myTurn ? l({ vi: 'Chưa tới lượt bạn nên xe chưa chạy được. Bấm hai bên để quay trái, quay phải.', en: 'Not your turn, so the tank cannot drive. The two ends turn it left and right.' }) : l({ vi: 'Xăng để chạy xe trong lượt này.', en: 'What you can drive on this turn.' }), note: frozen ? ice : dry ? empty : undefined })}>
+        <p>{!myTurn ? <><Lock /><em>{l({ vi: 'Chờ lượt', en: 'Wait' })}</em></> : dry ? <strong>{empty}</strong> : <><Icon d={ITEM_PATHS.FUEL} /><Live className="num" of={(s) => `${Math.round(Math.max(0, s.fuel))}`} /></>}</p>
         <div>{BARS.map((i) => <i key={i}><b ref={(e) => { bars.current[i] = e; }} /></i>)}</div>
       </div>
       {key(1)}

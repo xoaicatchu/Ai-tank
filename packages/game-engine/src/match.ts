@@ -199,7 +199,7 @@ export class Match implements World {
     }
     if (wrapped) {
       this.round++;
-      if (this.round > MAX_ROUNDS && this.config.mode !== 'practice') { this.finish(now, this.leader(), 'rounds'); return; }
+      if (this.round > (this.config.hunt?.shots ?? MAX_ROUNDS) && this.config.mode !== 'practice') { this.finish(now, this.config.hunt ? null : this.leader(), 'rounds'); return; }
       for (const z of this.zones) z.rounds--;
       this.zones = this.zones.filter((z) => z.rounds > 0);
     }
@@ -234,7 +234,7 @@ export class Match implements World {
     });
     if (wrapped && this.config.crates && (this.round % SUPPLY_EVERY === 0 || showdown(this.config.stage, this.round) > 1)) this.supply(now);
 
-    if (this.config.mode === 'practice') this.burnTargets(now);
+    if (this.config.mode === 'practice' || this.config.hunt) this.burnTargets(now);
     const burning = this.zones.filter((z) => this.inZone(z, t));
     if (burning.length) {
       const r = new Resolver(this);
@@ -249,7 +249,9 @@ export class Match implements World {
   private burnTargets(now: number) {
     const r = new Resolver(this);
     for (const t of this.tanks) if (t.bot === 'dummy' && t.alive) for (const z of this.zones) if (t.alive && this.inZone(z, t)) r.damage(t, z.damage, flatDamage, { tag: z.kind === 'fire' ? 'burn' : 'gas', by: this.tank(z.owner) ?? null });
-    r.run(); this.flush(r, now + 350);
+    const ms = r.run(); this.flush(r, now + 350);
+    // a hunt can end while the last target burns
+    if (this.config.hunt && !this.tanks.some((t) => t.bot === 'dummy' && t.alive)) { this.phase = 'resolving'; this.resolveEndsAt = now + 350 + ms + 900; }
   }
   private inZone(z: ZoneState, t: TankState) {
     return z.points.some((p) => Math.abs(p.x - t.x) < z.r && Math.abs(p.y - t.y) < (z.kind === 'fire' ? 34 : z.r));
@@ -385,7 +387,7 @@ export class Match implements World {
     const armed = (k: StatusKind) => { if (w.id === 'NUKE' || !t.statuses.some((s) => s.kind === k)) return false; t.statuses = t.statuses.filter((s) => s.kind !== k); return true; };
     if (armed('power')) { r.multiplier *= SKILL.power; r.blast *= SKILL.wide; }
     if (armed('ignite')) r.fire = { damage: SKILL.fire, rounds: SKILL.fireRounds, size: 75 };
-    const twice = armed('double');
+    const twice = (t.type === 'OVERLORD' && w.id !== 'NUKE' && t.stats.shots % this.trait(t) === 0) || armed('double');
     const fireEvent: EventBody = { type: 'weapon:fire', tankId: t.id, weaponId: w.id, angle: t.angle, power, dir: t.dir, ammoLeft: t.ammo[w.id], duration: 0 };
     r.emit(fireEvent);
     // Every shell of the shot leaves from the same spot and flies the same way, one after the other; "twice" sends the whole shot again.

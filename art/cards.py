@@ -45,6 +45,14 @@ def solo(): cv = base(NIGHT, (1080, 480), violet, 22, ('#2a2058', '#a070d0'), ('
 def local(): cv = base(DAY, (300, 200), white, 33, None, ('#3c4a22', '#a3b04a')); tank(cv, 'FALCON', '#e2a02c', 1010, 590, 820, True); tank(cv, 'RANGER', '#6f9a38', 500, 690, 960); return cv
 def practice(): cv = base(GOLD, (1150, 430), warm, 44, None, ('#6a4426', '#dca25a')); blast(cv, 1190, 400, 150, 9); tank(cv, 'RANGER', '#6f9a38', 540, 690, 1060); return cv
 def create(): cv = base(DUSK_, (300, 470), warm, 55, ('#5c3a4a', '#e29a60')); tank(cv, 'TITAN', '#8a97a5', 720, 700, 1160); return cv
+def coins(cv, x0, x1, y0, y1, n, r, seed):
+    """Gold coins lying in heaps, a few standing on edge: a thick rim, a bright face, a struck star."""
+    q = np.random.default_rng(seed); ring = lambda x, y, a, b, m=30: [(x + a * math.cos(i * 6.2832 / m), y + b * math.sin(i * 6.2832 / m)) for i in range(m)]
+    for y, x, k in sorted((q.uniform(y0, y1), q.uniform(x0, x1), q.random()) for _ in range(n)):
+        a = r * (.6 + .6 * (y - y0) / max(1, y1 - y0)); b = a * (.44 if k < .8 else .92); d = a * .22
+        cv.shape(ring(x + a * .12, y + d * 1.9, a * 1.1, b * 1.05), rgb('#2a1606'), None, .6); cv.shape(ring(x, y + d, a, b), rgb('#8a4a08')); cv.shape(ring(x, y, a, b), rgb('#ffc42e')); cv.shape(ring(x, y, a * .8, b * .8), rgb('#e38f12')); cv.shape(ring(x, y + d * .22, a * .74, b * .74), rgb('#ffb21e'))
+        cv.shape([(x + a * (.5 if i % 2 == 0 else .22) * math.sin(i * .6283), y - b * (.5 if i % 2 == 0 else .22) * math.cos(i * .6283)) for i in range(10)], rgb('#fff0b0')); cv.shape([(x - a * .72, y - b * .36), (x - a * .30, y - b * .82), (x - a * .16, y - b * .80), (x - a * .62, y - b * .28)], rgb('#fff7d8'))
+def hunt(): cv = base(GOLD, (1150, 430), warm, 77, None, ('#6a4426', '#dca25a')); coins(cv, 880, 1420, 520, 640, 46, 46, 5); tank(cv, 'RANGER', '#f0b41c', 640, 680, 1080); coins(cv, 60, 1380, 640, 790, 60, 58, 8); return cv
 def join(): cv = base(DAY, (1200, 240), white, 66, None, ('#4a4630', '#b0a45c')); tank(cv, 'THUNDER', '#2f7fd6', 1080, 560, 700); tank(cv, 'INFERNO', '#c43a26', 330, 570, 700); tank(cv, 'RANGER', '#6f9a38', 700, 710, 960); return cv
 def poster(tall):
     """The start screen: our tank breaks over a crest and fires. Upright: sky for the logo on top, dark earth for the buttons below."""
@@ -70,6 +78,6 @@ if __name__ == '__main__':
     for n in ('home-tall', 'home'):
         if ONLY and n not in ONLY: continue
         Image.fromarray((np.clip(punch(poster(n != 'home').c, 3, .3), 0, 1) * 255 + .5).astype('u1')).save(f'{OUT}/{n}.png'); print(n, flush=True)
-    for f in (ranked, solo, local, practice, create, join):
+    for f in (ranked, solo, local, practice, create, join, hunt):
         if ONLY and f.__name__ not in ONLY: continue
         cv = f(); sparks(cv, 26, 3, (0, 100, W, H), 5) if f in (ranked, create) else None; Image.fromarray((np.clip(punch(cv.c, 3, .35), 0, 1) * 255 + .5).astype('u1')).save(f'{OUT}/{f.__name__}.png'); print(f.__name__, flush=True)

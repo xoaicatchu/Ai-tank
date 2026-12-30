@@ -18,7 +18,7 @@ const WAS = `M${OUT + 1.5} 0L${OUT + 13} -4.6V4.6Z`;
 
 /** The angle of the gun: grab the ring anywhere, turn the wheel, or hold W and S. The angle changes with every frame, so figure, needle and filled arc are drawn past React. `dk-aim` and `stencil` are what the tests look for. */
 export const Angle = memo(function Angle() {
-  const { myTurn, charging, last } = usePick((s) => ({ myTurn: s.myTurn, charging: s.charging, last: s.last })), { t, l } = useT(), off = !myTurn || charging;
+  const { canAim, charging, last } = usePick((s) => ({ canAim: s.canAim, charging: s.charging, last: s.last })), { t, l } = useT(), off = !canAim || charging;
   const ring = useRef<SVGPathElement>(null), side = useRef<SVGGElement>(null), arc = useRef<SVGPathElement>(null), needle = useRef<SVGGElement>(null), names = useRef<SVGGElement>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null), holds = useRef(false), rolled = useRef(0);
   useLive((s) => s.angle, (a) => { const turn = `rotate(${-a})`; arc.current!.setAttribute('transform', turn); needle.current!.setAttribute('transform', turn); ring.current!.setAttribute('aria-valuenow', `${a}`); });
@@ -40,7 +40,7 @@ export const Angle = memo(function Angle() {
   }, []);
 
   const aim = (e: PE) => {
-    const d = drag.current, scene = battle(), h = useHud.getState(); if (!d || !scene || !h.myTurn || h.charging) return;
+    const d = drag.current, scene = battle(), h = useHud.getState(); if (!d || !scene || !h.canAim || h.charging) return;
     const x = (e.clientX - d.x) * h.dir, y = Math.max(0, d.y - e.clientY); if (Math.hypot(x, y) < 12) return;
     const a = Math.atan2(y, x) / RAD, over = a - 90;
     if (over > TURN) scene.setDir(h.dir === 1 ? -1 : 1);

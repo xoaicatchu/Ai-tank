@@ -1,5 +1,5 @@
 import type { LText } from './constants';
-import type { TankTypeId } from './tanks';
+import { TANK_IDS, TANKS, type TankTypeId } from './tanks';
 import { isBoss } from './progress';
 /** What a skill is for. Two of the nine are chosen for a battle, from any group. */
 export type SkillGroup = 'attack' | 'defence' | 'tactic';
@@ -23,7 +23,7 @@ export const SKILL = { power: 1.6, wide: 1.35, fire: 140, fireRounds: 3, heal: 0
 export const LOADOUT_SIZE = 2;
 export const DEFAULT_LOADOUT: ItemId[] = ['POWER', 'REPAIR'];
 /** Bots outside the stage run bring what suits their tank. */
-export const botPerks = (type: TankTypeId): ItemId[] => [({ RANGER: 'POWER', TITAN: 'THORNS', FALCON: 'SHIELD', PHANTOM: 'CLOAK', THUNDER: 'DOUBLE', INFERNO: 'IGNITE' } as const)[type], 'REPAIR'];
+export const botPerks = (type: TankTypeId): ItemId[] => [({ RANGER: 'POWER', TITAN: 'THORNS', FALCON: 'SHIELD', PHANTOM: 'CLOAK', THUNDER: 'DOUBLE', INFERNO: 'IGNITE', VIPER: 'CLOAK', MAMMOTH: 'SHIELD', GLACIER: 'POWER', SABER: 'POWER', PHOENIX: 'IGNITE', OVERLORD: 'DOUBLE' } as const)[type], 'REPAIR'];
 /** The boss of each fifth stage is always the same tank, in this order. */
 export interface Boss { type: TankTypeId; name: LText; /** its own paint, which the player gets for the first win */ paint: string; tough: number; power: number }
 export const BOSSES: Boss[] = [
@@ -45,8 +45,9 @@ const lap = (stage: number) => Math.floor(bossNo(stage) / BOSSES.length);
 /** Enemies of the stage run hardly heal: repair and shield work on their much larger health, and hits must count. Each boss has its own pair, all of it attack. */
 const BOSS_KIT: Partial<Record<TankTypeId, ItemId>> = { INFERNO: 'IGNITE', PHANTOM: 'CLOAK', TITAN: 'THORNS' };
 export const stagePerks = (stage: number, type: TankTypeId): ItemId[] => (isBoss(stage) ? [BOSS_KIT[type] ?? 'POWER', 'DOUBLE'] : stage < 3 ? ['DOUBLE', 'TELEPORT'] /* nothing that takes a hit back */ : stage < 16 ? ['SHIELD', 'DOUBLE'] : botPerks(type));
-/** The first two stages are won by whoever hits: only tanks with little health. */
-export const stageTanks = (stage: number): TankTypeId[] => (stage < 3 ? ['FALCON', 'PHANTOM', 'RANGER', 'THUNDER'] : ['RANGER', 'TITAN', 'FALCON', 'PHANTOM', 'THUNDER', 'INFERNO']);
+/** The first two stages are won by whoever hits: only tanks with little health. The tanks that cost coins turn up one after the other, so everybody has met one before buying it. */
+const FREE = TANK_IDS.filter((t) => !TANKS[t].price), SOLD = TANK_IDS.filter((t) => TANKS[t].price);
+export const stageTanks = (stage: number): TankTypeId[] => (stage < 3 ? ['FALCON', 'PHANTOM', 'RANGER', 'THUNDER'] : [...FREE, ...SOLD.slice(0, Math.max(0, Math.floor((stage - 4) / 3)))]);
 /** Stage run: which level's name a stage goes by, and how much more health its enemies have. It rises with every stage up to number 50; a boss has more still. */
 export const stageLevel = (n: number) => (n < 4 ? 'easy' : n < 9 ? 'normal' : n < 16 ? 'hard' : 'expert') as 'easy' | 'normal' | 'hard' | 'expert';
 export const stageTough = (n: number) => (isBoss(n) ? bossOf(n).tough * (1 + 0.15 * lap(n)) : Math.min(3.2, [1, 1.04, 1.15, 1.35][n - 1] ?? 1.12 + 0.03 * (n - 1)));

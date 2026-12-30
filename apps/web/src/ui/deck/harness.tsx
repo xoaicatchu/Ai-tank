@@ -22,7 +22,7 @@ const tank = (id: string, name: string, team: number, o: Partial<HudTank>): HudT
 const me = (o: Partial<HudTank> = {}) => [tank('me', 'Xoai', 0, o), tank('foe', 'Diều Hâu', 1, { type: 'FALCON', paint: TANKS.FALCON.color, maxHp: 1020, hp: 760, level: 4 })];
 const status = (kind: string) => [{ kind, turns: 1 }] as unknown as HudTank['statuses'];
 const config = { mode: '1v1', map: 'VOLCANO_ISLAND', turnSeconds: 30, items: true, stage: 4 } as unknown as MatchConfig;
-const base: Partial<State> = { ready: true, config, mine: ['me'], self: 'me', current: 'me', tanks: me(), myTurn: true, round: 5, turnId: 5, wind: -0.3, left: 23, endsAt: 1, power: 60, angle: 45, last: { angle: 52, power: 71 }, weapon: own[0], ammo: Object.fromEntries(own.map((w) => [w, WEAPONS[w].ammo])), items: { REPAIR: 2, SHIELD: 2 } };
+const base: Partial<State> = { ready: true, config, mine: ['me'], self: 'me', current: 'me', tanks: me(), myTurn: true, canAim: true, round: 5, turnId: 5, wind: -0.3, left: 23, endsAt: 1, power: 60, angle: 45, last: { angle: 52, power: 71 }, weapon: own[0], ammo: Object.fromEntries(own.map((w) => [w, WEAPONS[w].ammo])), items: { REPAIR: 2, SHIELD: 2 } };
 const states: Record<string, Partial<State>> = {
   ready: {}, away: { myTurn: false, current: 'foe' }, charging: { charging: true }, flying: { flying: true }, lowfuel: { fuel: 14 }, nofuel: { fuel: 0 }, locked: { round: 1, last: null },
   cooldown: { tanks: me({ flyCd: 2 }), items: { SHIELD: 2 } }, empty: { ammo: Object.fromEntries(own.map((w, i) => [w, i ? 0 : -1])), items: { REPAIR: 0, SHIELD: 0 } }, used: { itemUsed: true },

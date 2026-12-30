@@ -23,6 +23,8 @@ export interface TankState {
   hidden?: boolean;
   /** the boss of a stage, never online */
   boss?: boolean;
+  /** a Phoenix that has already come back once */
+  reborn?: boolean;
 }
 export interface ZoneState {
   id: number; kind: ZoneKind; owner: string; rounds: number; damage: number;
@@ -37,6 +39,8 @@ export interface MatchConfig {
   practice?: { gravity: number; wind: number };
   /** number of the stage in a run against bots */
   stage?: number;
+  /** Coin hunt, never online: targets that do not shoot, and this many rounds to destroy them; `level` makes them tougher. */
+  hunt?: { shots: number; level: number };
 }
 export interface PlayerSetup {
   id: string; name: string; team: number; type: TankTypeId; paint: string;

@@ -49,6 +49,8 @@ export class Game extends DurableObject {
       case 'POST /api/auth/login': return json(await a.login(req, body));
       case 'GET /api/me': return json(await a.whoami(req));
       case 'PATCH /api/me': return json(await a.rename(req, body));
+      case 'GET /api/save': return json(await a.load(req));
+      case 'POST /api/save': return json(await a.save(req, body));
       case 'GET /api/rooms': return json(a.rooms());
       case 'GET /api/leaderboard': return json(await a.leaderboard());
       case 'GET /api/history': return json(await a.history(req));

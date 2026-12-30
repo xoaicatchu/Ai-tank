@@ -3,6 +3,7 @@ import { C2S, S2C, type ChatMessage, type GameEvent, type Intent, type IntentRep
 import type { GameMode } from '@tl/shared';
 import { actionId, type IntentInput, type Session } from '../game/session';
 import { errText, tr } from '../i18n';
+import { follow, forget, syncNow } from './progress';
 import { myLoadout, useApp, useHud, usePrefs } from '../store';
 
 export interface Me { id: string; name: string; username: string | null; elo: number; wins: number; games: number; xp: number }
@@ -18,15 +19,15 @@ const SERVER: string = import.meta.env.VITE_SERVER ?? '';
 /** Practice, bots and same-screen play only: a build without a server, or a page shown inside claude.ai, which may not call other hosts. */
 export const OFFLINE_BUILD = import.meta.env.VITE_OFFLINE === '1' && (!SERVER || /(^|\.)(claude\.ai|claudeusercontent\.com)$/.test(location.hostname));
 const TOKEN = 'tl-token';
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: unknown; /** goes out even when the page is being closed */ keepalive?: boolean } = {}): Promise<T> {
   if (OFFLINE_BUILD) throw new Error('OFFLINE');
   const token = localStorage.getItem(TOKEN);
-  const r = await fetch(`${SERVER}/api${path}`, { method: init.method ?? 'GET', headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: init.body ? JSON.stringify(init.body) : undefined });
+  const r = await fetch(`${SERVER}/api${path}`, { method: init.method ?? 'GET', headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: init.body ? JSON.stringify(init.body) : undefined, keepalive: init.keepalive });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((j as { error?: string }).error ?? (r.status === 429 ? 'RATE_LIMITED' : 'INVALID'));
   return j as T;
 }
-const adoptUser = (u: Me) => { useApp.getState().patch({ userId: u.id, elo: u.elo }); if (u.name) usePrefs.getState().set({ name: u.name }); };
+const adoptUser = (u: Me) => { useApp.getState().patch({ userId: u.id, elo: u.elo, username: u.username }); if (u.name) usePrefs.getState().set({ name: u.name }); follow(u.username ? u.id : null); };
 
 /** Guests get an account on first contact. The token keeps the same identity across reloads. */
 async function ensureToken(): Promise<string> {
@@ -38,9 +39,10 @@ async function ensureToken(): Promise<string> {
 }
 export async function account(kind: 'login' | 'register', username: string, password: string) {
   const r = await api<{ token: string; user: Me }>(`/auth/${kind}`, { method: 'POST', body: { username, password } });
-  localStorage.setItem(TOKEN, r.token); adoptUser(r.user); reconnect();
+  localStorage.setItem(TOKEN, r.token); adoptUser(r.user); reconnect(); await syncNow();
 }
-export function logout() { localStorage.removeItem(TOKEN); useApp.getState().patch({ userId: null, room: null }); reconnect(); }
+/** Only when the account holds everything: false, and nothing happens, when the last coins could not be saved. */
+export async function logout() { if (!(await syncNow(true))) return false; localStorage.removeItem(TOKEN); forget(); useApp.getState().patch({ userId: null, username: null, saved: 'no', room: null }); reconnect(); return true; }
 function reconnect() { socket?.disconnect(); socket = null; void connect(); }
 
 /** The person walked out. Until the server has heard it, whatever it still says about that room is not for us: without this, its last word opened the room again. */

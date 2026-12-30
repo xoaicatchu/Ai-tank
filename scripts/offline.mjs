@@ -12,7 +12,7 @@ const js = file('.js').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\
 const page = `<!DOCTYPE html>
 <html lang="vi"><head><meta charset="UTF-8">
 <title>Tank Legends</title>
-<meta name="claude:search" content="Tank Legends, a 2D turn-based tank artillery game in the style of Gunny and Worms. Pick an angle, set the force, fire, read the wind and blow holes in the terrain. Play against bots, practise, or share one screen with a friend. Six tanks, fifteen weapons, ten maps, illustrated battlefields.">
+<meta name="claude:search" content="Tank Legends, a 2D turn-based tank artillery game in the style of Gunny and Worms. Pick an angle, set the force, fire, read the wind and blow holes in the terrain. Play against bots, practise, or share one screen with a friend. Twelve tanks, fifteen weapons, ten maps, illustrated battlefields.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1426">
 <style>${file('.css')}</style></head>

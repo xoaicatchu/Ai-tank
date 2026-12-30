@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { BOSSES, bossOf, nextBoss, paintStage, missionsOf, GIFTS, shellExtra, TANKS, UP_MAX, upCost, WEAPONS, type TankTypeId, type WeaponId } from '@tl/shared';
-import { daily, gift, takeGift, takeMission, upShell, waiting, type Earned } from '../growth';
+import { BOSSES, bossOf, nextBoss, paintStage, missionsOf, GIFTS, shellExtra, startLevel, TANKS, UP_MAX, upCost, WEAPONS, type TankTypeId, type WeaponId } from '@tl/shared';
+import { buyTank, daily, doubles, gift, nextTank, takeGift, takeMission, upShell, waiting, type Earned } from '../growth';
 import { click } from '../game/sound';
 import { useT, type Key } from '../i18n';
 import { usePrefs } from '../store';
@@ -20,7 +20,7 @@ export function Up({ name, level, cost, now, next, more, buy, pic }: { name: str
     <button type="button" className="up-go num" disabled={full || coins < cost} aria-label={full ? `${name}: ${t('upMax')}` : `${t('upgrade')} ${name}, ${cost} ${t('coins')}`} onClick={() => { click(); buy(); set(hit + 1); }}>{full ? t('upMax') : <><Coin />{cost}</>}</button></div>;
 }
 export function ShellUp({ id, pic, tank }: { id: WeaponId; pic?: boolean; tank: TankTypeId }) {
-  const l = usePrefs((s) => s.shells[id] ?? 0), { t, l: tx } = useT(), w = WEAPONS[id], gun = usePrefs((s) => s.ups[tank]?.lv ?? 1), dmg = (n: number) => `${grownDamage(id, gun, n)}`, plus = w.ammo > 0 && shellExtra(l + 1) > shellExtra(l) && l < UP_MAX;
+  const l = usePrefs((s) => s.shells[id] ?? 0), { t, l: tx } = useT(), w = WEAPONS[id], gun = usePrefs((s) => s.ups[tank]?.lv ?? startLevel(tank)), dmg = (n: number) => `${grownDamage(id, tank, gun, n)}`, plus = w.ammo > 0 && shellExtra(l + 1) > shellExtra(l) && l < UP_MAX;
   return <Up name={tx(w.name)} level={l} cost={upCost(l)} now={`${t('damage')} ${dmg(l)}`} next={dmg(l + 1)} more={plus ? `, ${t('upRound')}` : undefined} buy={() => upShell(id)} pic={pic && <WeaponPic id={id} />} />;
 }
 
@@ -32,12 +32,20 @@ export function BossRoad({ won, tank }: { won?: number; tank?: TankTypeId }) {
   return <div className="boss-road"><TankPic type={b.type} paint={b.paint} w={54} /><div><b><Icon n="crown" />{t('bossStage')} {n}: {l(b.name)}</b><RoadBar stage={stage} />
     <small>{got ? <>{t('gotPaint')} {l(got.name)} <i style={{ background: got.paint }} /></> : <>{t('prize')}: {n === paintStage(BOSSES.indexOf(b)) && <>{t('newPaint')} <i style={{ background: b.paint }} />, </>}+200 {t('coins')}</>}</small></div>{got && tank && <button type="button" className="up-go paint-now" disabled={on} onClick={() => { click(); usePrefs.getState().set({ paints: { ...paints, [tank]: got.paint } }); }}>{on ? <><Icon n="check" />{t('painted')}</> : t('paintNow')}</button>}</div>;
 }
+/** The next tank to save for, and how far the coins reach. */
+export function TankGoal() {
+  const { t, l } = useT(), ups = usePrefs((s) => s.ups), coins = usePrefs((s) => s.coins), id = nextTank(ups); if (!id) return null;
+  const d = TANKS[id], price = d.price!, ok = coins >= price;
+  return <div className="boss-road goal"><TankPic type={id} paint={d.color} w={54} /><div><b>{d.name}, {l(d.role)}</b><i className="up-bar" style={{ ['--v' as string]: `${Math.min(1, coins / price) * 100}%` }} /><small className="num">{ok ? t('canBuy') : t('toBuy').replace('{n}', `${price - coins}`)}</small></div><button type="button" className="up-go num" disabled={!ok} onClick={() => { click(); buyTank(id); }}>{ok && t('buy')}<Coin />{price}</button></div>;
+}
+/** How many hunts of today still pay double. */
+export const useDoubles = () => doubles(usePrefs((s) => s.hunt));
 /** What the battle brought, and the three upgrades that make sense now, without leaving the result. */
 export function Pay({ e, tank }: { e: Earned; tank: TankTypeId }) {
-  const { t } = useT(), { pay } = e, d = daily(usePrefs((s) => s.daily)), list: [Key, number][] = [['payBase', pay.base], ['damage', pay.damage], ['payBoss', pay.boss], ['payStreak', pay.streak]];
+  const { t } = useT(), { pay } = e, d = daily(usePrefs((s) => s.daily)), list: [Key, number][] = e.hunt ? [['payVans', pay.base], ['damage', pay.damage], ['payClear', pay.boss], ['payDouble', pay.streak]] : [['payBase', pay.base], ['damage', pay.damage], ['payBoss', pay.boss], ['payStreak', pay.streak]];
   return <div className="pay"><div className="pay-sum panel cut"><b className="num"><Coin />+{pay.total}</b><ul>{list.filter(([, n]) => n > 0).map(([k, n]) => <li key={k}>{t(k)}{k === 'payStreak' ? ` x${e.streak}` : ''}<span className="num">+{n}</span></li>)}</ul>
     <ul className="pay-jobs">{missionsOf(d.day).map((m) => { const n = Math.min(m.goal, d.done[m.kind] ?? 0), ok = n >= m.goal, got = d.claimed.includes(m.kind); return <li key={m.kind} className={ok ? 'ok' : ''}><span>{t(`m_${m.kind}`)} {n}/{m.goal}</span>{got ? <Icon n="check" /> : ok ? <button type="button" onClick={() => { click(); takeMission(m.kind); }}><Coin />+{m.coins}</button> : <span className="num"><Coin />{m.coins}</span>}</li>; })}</ul></div>
-    <div className="pay-ups panel cut"><BossRoad won={e.paint} tank={tank} /><h3>{t('stronger')}<Coins /></h3><div className="pay-cards"><TankStep tank={tank} /><ShellUp id={e.shell} tank={tank} /><ShellUp id="STANDARD" tank={tank} /></div></div></div>;
+    <div className="pay-ups panel cut">{e.hunt ? <TankGoal /> : <BossRoad won={e.paint} tank={tank} />}<h3>{t('stronger')}<Coins /></h3><div className="pay-cards"><TankStep tank={tank} /><ShellUp id={e.shell} tank={tank} /><ShellUp id="STANDARD" tank={tank} /></div></div></div>;
 }
 
 /** Gift of the day and the three jobs of the day. */

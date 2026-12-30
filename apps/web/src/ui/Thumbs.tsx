@@ -34,21 +34,21 @@ function Support({ self }: { self: HudTank }) {
 }
 /** The shell in the barrel. A press opens the six, a second one picks. */
 function Loaded({ self }: { self: HudTank }) {
-  const { weapon, ammo, myTurn, flying } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, myTurn: s.myTurn, flying: s.flying })), { l, t } = useT(), ref = useRef<HTMLButtonElement>(null), [open, set] = useState(false), w = WEAPONS[weapon], n = ammo[weapon] ?? w.ammo;
-  useEffect(() => { if (!myTurn || flying) set(false); }, [myTurn, flying]);
+  const { weapon, ammo, myTurn, canAim, flying } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, myTurn: s.myTurn, canAim: s.canAim, flying: s.flying })), { l, t } = useT(), ref = useRef<HTMLButtonElement>(null), [open, set] = useState(false), w = WEAPONS[weapon], n = ammo[weapon] ?? w.ammo;
+  useEffect(() => { if (!canAim || flying) set(false); }, [myTurn, canAim, flying]);
   // a touch anywhere else closes it and still does what it was meant for
   useEffect(() => { if (!open) return; const f = (e: PointerEvent) => { if (!(e.target as Element).closest?.('.picker, .loaded')) set(false); }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, [open]);
   const go = () => { if (flying) { complain('shells', l({ vi: 'Đang bật Bay, tắt Bay để chọn đạn', en: 'Fly is on, cancel it to pick a shell' })); sound()?.sfx('error'); shake(ref.current); } else { click(); set(!open); } };
-  return <><button ref={ref} type="button" {...press} className={`tk-tile loaded ${open ? 'on' : ''}`} data-state={flying ? 'fly' : 'ready'} disabled={!myTurn} aria-disabled={flying || undefined} aria-expanded={open} aria-label={`${t('shells')}: ${l(w.name)}`} onClick={go}>
+  return <><button ref={ref} type="button" {...press} className={`tk-tile loaded ${open ? 'on' : ''}`} data-state={flying ? 'fly' : 'ready'} disabled={!canAim} aria-disabled={flying || undefined} aria-expanded={open} aria-label={`${t('shells')}: ${l(w.name)}`} onClick={go}>
     <Plate w={60} h={62} foot={43} /><svg className="tk-more" viewBox="0 0 12 8" aria-hidden><path d="M2 6.500L6 2L10 6.500" /></svg><span className="tk-art"><ShellIcon id={weapon} className="ico" /></span><i className="tk-n num">{n < 0 ? '\u221e' : n}</i><b>{t('dkShell')}</b></button>
     {open && <div className="picker" data-hit><Shells self={self} picked={() => set(false)} /></div>}</>;
 }
 /** Only the shells this tank carries, with the rounds that are left. */
 function Shells({ self, picked }: { self: HudTank; picked: () => void }) {
-  const { weapon, ammo, round, free, myTurn } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, round: s.round, free: s.config?.mode === 'practice', myTurn: s.myTurn })), { l, t } = useT();
+  const { weapon, ammo, round, free } = usePick((s) => ({ weapon: s.weapon, ammo: s.ammo, round: s.round, free: s.config?.mode === 'practice' })), { l, t } = useT();
   return <div className="shells">{TANKS[self.type].shells.map((id) => {
     const w = WEAPONS[id], n = ammo[id] ?? w.ammo, lock = (w.unlockRound ?? 0) > round && !free;
-    return <button key={id} type="button" {...press} data-on={id === weapon} data-lock={lock || undefined} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} className="shell-btn" onClick={() => { click(); if (myTurn) battle()?.select(id); picked(); }}>
+    return <button key={id} type="button" {...press} data-on={id === weapon} data-lock={lock || undefined} disabled={n === 0 || lock} aria-pressed={id === weapon} aria-label={l(w.name)} className="shell-btn" onClick={() => { click(); battle()?.select(id); picked(); }}>
       <ShellIcon id={id} className="ico" />{lock ? <span className="shell-lock"><Icon n="lock" />{t('round')} {w.unlockRound}</span> : <span className="shell-n num">{n < 0 ? '\u221e' : n}</span>}<b className="shell-name">{l(w.name)}</b></button>;
   })}</div>;
 }
@@ -79,11 +79,11 @@ function Teach() {
 const REACH = 40, ARC = `M${on(-HALF, 66)}A66 66 0 1 1 ${on(HALF, 66)}`;
 /** One stick for both jobs: sideways drives, up and down raises and lowers the gun; a small push moves it by a tenth of a degree. The rim is the fuel, drawn like the force around the fire button. */
 function Stick() {
-  const { myTurn, dry, low, frozen } = usePick((s) => ({ myTurn: s.myTurn, dry: s.fuel < 0.5, low: s.fuel <= 30, frozen: !!s.tanks.find((x) => x.id === s.self)?.statuses.some((x) => x.kind === 'frozen') })), { t, l } = useT(), pid = useRef<number | null>(null), was = useRef({ m: 0, a: 0 }), said = useRef(false), [at, put] = useState({ x: 0, y: 0 }), rim = useRef<SVGPathElement>(null), box = useRef<HTMLDivElement>(null);
+  const { myTurn, canAim, dry, low, frozen } = usePick((s) => ({ myTurn: s.myTurn, canAim: s.canAim, dry: s.fuel < 0.5, low: s.fuel <= 30, frozen: !!s.tanks.find((x) => x.id === s.self)?.statuses.some((x) => x.kind === 'frozen') })), { t, l } = useT(), pid = useRef<number | null>(null), was = useRef({ m: 0, a: 0 }), said = useRef(false), [at, put] = useState({ x: 0, y: 0 }), rim = useRef<SVGPathElement>(null), box = useRef<HTMLDivElement>(null);
   // the rim follows the fuel by itself; the words for a screen reader are written a few times a second at most
   useLive((s) => Math.max(0, s.fuel), (v) => { const p = rim.current!; p.style.visibility = v > 0 ? '' : 'hidden'; p.setAttribute('stroke-dasharray', `${Math.min(100, v)} 200`); });
   useEffect(() => { const say = () => { const s = useHud.getState(), v = `${t('angle')} ${s.angle.toFixed(1)}, ${t('fuel')} ${Math.round(Math.max(0, s.fuel))}`; if (box.current?.getAttribute('aria-label') !== v) box.current?.setAttribute('aria-label', v); }; say(); const i = setInterval(say, 150); return () => clearInterval(i); }, [t]);
-  const stuck = frozen ? l({ vi: 'Đóng băng', en: 'Frozen' }) : dry ? l({ vi: 'Hết xăng', en: 'No fuel' }) : '';
+  const stuck = !myTurn ? '' : frozen ? l({ vi: 'Đóng băng', en: 'Frozen' }) : dry ? l({ vi: 'Hết xăng', en: 'No fuel' }) : '';
   const steer = (m: 0 | 1 | -1, a: number) => {
     if (m !== was.current.m) { battle()?.setMove(m); if (m && stuck && !said.current) { said.current = true; complain('middle', frozen ? l({ vi: 'Xe đang bị đóng băng', en: 'Your tracks are frozen' }) : stuck); } }
     if (a !== was.current.a) battle()?.holdAngle(a); was.current = { m, a };
@@ -96,10 +96,10 @@ function Stick() {
     if (v < dead) steer(0, 0); else if (flat) steer(dx > 0 ? 1 : -1, 0); else steer(0, (dy < 0 ? 1 : -1) * (v > 27 ? 1 : 0.1));
   };
   const rest = () => { pid.current = null; said.current = false; steer(0, 0); put({ x: 0, y: 0 }); }, end = (e: PE) => { if (pid.current === e.pointerId) rest(); };
-  useEffect(() => { if (!myTurn) rest(); }, [myTurn]);
+  useEffect(() => { if (!canAim) rest(); }, [canAim]);
   useEffect(() => () => steer(0, 0), []);
   const { x, y } = at, way = (d: number) => (d === 0 && y < 0) || (d === 90 && x > 0) || (d === 180 && y > 0) || (d === 270 && x < 0);
-  return <div ref={box} className={`stick pad ${low ? 'low' : ''} ${stuck ? 'stuck' : ''}`} data-hit role="application" data-down={!!(x || y)} onPointerDown={(e) => { if (!myTurn || pid.current !== null) return; e.preventDefault(); pid.current = e.pointerId; cap(e); drag(e); }} onPointerMove={(e) => pid.current === e.pointerId && drag(e)} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}>
+  return <div ref={box} className={`stick pad ${low ? 'low' : ''} ${stuck ? 'stuck' : ''} ${myTurn ? '' : 'wait'}`} data-hit role="application" data-down={!!(x || y)} onPointerDown={(e) => { if (!canAim || pid.current !== null) return; e.preventDefault(); pid.current = e.pointerId; cap(e); drag(e); }} onPointerMove={(e) => pid.current === e.pointerId && drag(e)} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}>
     <svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="74" className="ink" /><path d={ARC} className="track" /><path ref={rim} d={ARC} className="fuel" pathLength={100} />{TICKS.map((d) => <path key={d} d={`M${on(d, 60)}L${on(d, 72)}`} className="tick" />)}
       <circle cx="75" cy="75" r="57" className="dish" /><path d="M18 75A57 57 0 0 0 132 75Z" className="low" /><circle cx="75" cy="75" r="54.5" className="lip" />
       {[0, 90, 180, 270].map((d) => <path key={d} d="M75 24.500L86 37.500H64Z" transform={`rotate(${d} 75 75)`} className={`way ${d % 180 ? 'level' : ''} ${way(d) ? 'on' : ''}`} />)}</svg>
@@ -112,7 +112,7 @@ function Stick() {
 const Step = ({ d, off, name }: { d: 1 | -1; off: boolean; name: string }) => <Hold label={`${name} ${d > 0 ? '+' : '-'}`} className="dk-btn force-step" disabled={off} down={() => battle()?.holdPower(d)} up={() => battle()?.holdPower(0)}><svg viewBox="0 0 16 16" aria-hidden><path d={d > 0 ? 'M8 2v12M2 8h12' : 'M2 8h12'} /></svg></Hold>;
 /** The long ruler every artillery player knows: set the force on it, it stays there until it is changed. The hollow mark is the last shot. */
 function PowerBar() {
-  const { last, myTurn, charging } = usePick((s) => ({ last: s.last, myTurn: s.myTurn, charging: s.charging })), { t } = useT(), off = !myTurn || charging, ref = useRef<HTMLDivElement>(null), pid = useRef<number | null>(null), cover = useRef<HTMLElement>(null), now = useRef<HTMLSpanElement>(null);
+  const { last, canAim, charging } = usePick((s) => ({ last: s.last, canAim: s.canAim, charging: s.charging })), { t } = useT(), off = !canAim || charging, ref = useRef<HTMLDivElement>(null), pid = useRef<number | null>(null), cover = useRef<HTMLElement>(null), now = useRef<HTMLSpanElement>(null);
   const set = (e: PE) => { const r = ref.current!.getBoundingClientRect(); battle()?.setPower(Math.round(((e.clientX - r.left) / r.width) * 200) / 2); }, end = () => { pid.current = null; };
   useLive((s) => s.power, (p) => { cover.current!.style.transform = now.current!.style.transform = `translateX(${p}%)`; ref.current!.setAttribute('aria-valuenow', `${p}`); });
   // cover and needle are moved by the browser's compositor, so they glide even when the battlefield drops a frame; they run on the clock of the shot

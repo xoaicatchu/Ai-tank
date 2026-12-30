@@ -1,5 +1,5 @@
 import { Match } from '@tl/game-engine';
-import { armorMul, bossOf, BOT_NAMES, BOT_NAMES_EN, ENGINE_VERSION, botPerks, gunMul, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTanks, stageTough, tankLevel, talentsOf, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
+import { armorMul, bossOf, BOT_NAMES, BOT_NAMES_EN, ENGINE_VERSION, botPerks, gunMul, HUNT, huntTough, isBoss, MAP_IDS, MODE_SLOTS, PAINTS, stageLevel, stagePerks, stagePower, stageTanks, stageTough, tankLevel, talentsOf, TANK_IDS, TANKS, type BotLevel, type GameMode, type MapId, type TankTypeId } from '@tl/shared';
 import type { GameEvent, Intent, IntentReply, MatchConfig, MatchSnapshot, PlayerSetup, ReplayData } from '@tl/protocol';
 import { myLoadout, usePrefs } from '../store';
 
@@ -32,7 +32,7 @@ export const actionId = () => `${Date.now().toString(36)}-${(counter++).toString
 /** The battle that is being played in this tab, for the case that the page is loaded again. */
 const SAVE = 'tl-battle';
 /** How the battle after this one is made. */
-type Run = { mode: Exclude<GameMode, 'practice'>; first?: MapId } | { first: MapId; second: TankTypeId };
+type Run = { hunt: true } | { mode: Exclude<GameMode, 'practice'>; first?: MapId } | { first: MapId; second: TankTypeId };
 interface Saved { version: string; id: string; config: MatchConfig; players: PlayerSetup[]; mine: string[]; clock: number; state: ReturnType<Match['save']>; first: MatchSnapshot; log: GameEvent[]; saved: boolean; run: Run }
 export const dropSave = () => { try { sessionStorage.removeItem(SAVE); } catch { /* storage can be blocked */ } };
 
@@ -116,7 +116,7 @@ const pick = <T,>(from: readonly T[]) => from[Math.floor(Math.random() * from.le
 const seed = () => Math.floor(Math.random() * 1e9);
 const me = (id: string, team: number): PlayerSetup => ({ id, name: usePrefs.getState().name, team, ...myLoadout() });
 /** The player with everything bought so far: only against bots and in practice, never online or against a friend on the same screen. */
-const grown = (): PlayerSetup => { const p = usePrefs.getState(), u = p.ups[p.tank]; return { ...me('me', 0), tough: armorMul(tankLevel(u)), power: gunMul(tankLevel(u)), shells: p.shells, level: tankLevel(u), talents: talentsOf(u) }; };
+const grown = (): PlayerSetup => { const p = usePrefs.getState(), u = p.ups[p.tank], might = TANKS[p.tank].might ?? 1; return { ...me('me', 0), tough: armorMul(tankLevel(u)) * might, power: gunMul(tankLevel(u)) * might, shells: p.shells, level: tankLevel(u), talents: talentsOf(u) }; };
 export const botSetup = (i: number, team: number, level: BotLevel, from: readonly TankTypeId[] = TANK_IDS): PlayerSetup => {
   const old = met(), other = from.filter((t) => t !== usePrefs.getState().tank), fresh = other.filter((t) => !old.slice(0, 4).includes(t)), type = pick(fresh.length ? fresh : other), name = pick(BOT_NAMES.filter((n) => !old.includes(n)));
   try { localStorage.setItem(MET, JSON.stringify([name, type, ...old].slice(0, 24))); } catch { /* private mode: only the memory of the last opponents is lost */ }
@@ -153,7 +153,7 @@ export function resume(): { session: LocalSession; make: (won?: boolean) => Loca
   try {
     const raw = sessionStorage.getItem(SAVE); if (!raw) return null;
     const o = JSON.parse(raw) as Saved, { run, config: { map, stage } } = o; if (o.version !== ENGINE_VERSION) throw new Error('other version');
-    return { session: new LocalSession(o.config, o.players, o.mine, o), make: 'second' in run ? duels(run.first, run.second, map) : stageRun(run.mode, run.first, o.saved ? undefined : stage, map) };
+    return { session: new LocalSession(o.config, o.players, o.mine, o), make: 'hunt' in run ? hunts(map) : 'second' in run ? duels(run.first, run.second, map) : stageRun(run.mode, run.first, o.saved ? undefined : stage, map) };
   } catch { dropSave(); return null; }
 }
 /** The second player's tank when nothing else was chosen: another one than the first player's. */
@@ -163,6 +163,15 @@ export function hotseat(map: MapId, second = otherTank()) {
   // the same tank twice gets two paints, or nobody could tell them apart
   const mine = usePrefs.getState(), own = TANKS[second].color; p2.paint = second === mine.tank && own === mine.paints[second] ? PAINTS.find((c) => c !== own && c === (second === 'INFERNO' ? TANKS.THUNDER : TANKS.INFERNO).color) ?? PAINTS.find((c) => c !== own)! : own;
   return new LocalSession({ mode: '1v1', map, seed: seed(), turnSeconds: 40, items: true, friendlyFire: true, crates: true, ranked: false }, [me('me', 0), p2], ['me', 'p2']);
+}
+/** Coin hunt: one field after the other, with armoured cash vans that stand still. */
+export function hunts(last: MapId | null = null) {
+  let map = last;
+  return () => {
+    const p = usePrefs.getState(), level = p.stage, vi = p.lang === 'vi'; map = map === null ? stageMap(level + 1) : otherMap(map);
+    const vans = Array.from({ length: HUNT.targets }, (_, i): PlayerSetup => ({ id: `van${i}`, name: `${vi ? 'Xe xu' : 'Cash van'} ${i + 1}`, team: 1, type: 'RANGER', paint: '#f3c51f', loadout: [], bot: 'dummy', tough: huntTough(level) }));
+    const s = new LocalSession({ mode: '1v1', map, seed: seed(), turnSeconds: 40, items: true, friendlyFire: true, crates: false, ranked: false, hunt: { shots: HUNT.shots, level } }, [grown(), ...vans], ['me']); s.run = { hunt: true }; return s;
+  };
 }
 export function practice(map: MapId, gravity: number) {
   const players = [grown(), ...[0, 1, 2].map((i) => ({ ...botSetup(i, 1, 'dummy'), name: `${usePrefs.getState().lang === 'vi' ? 'Bia' : 'Target'} ${i + 1}` }))];

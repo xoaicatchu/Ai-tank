@@ -26,7 +26,7 @@ export type EventBody =
   | { type: 'terrain:checksum'; value: number; carves: number }
   | { type: 'tank:damage'; tankId: string; by: string | null; amount: number; absorbed: number; hp: number; shield: number; tag?: HitTag; x: number; y: number }
   | { type: 'tank:destroyed'; tankId: string; by: string | null; x: number; y: number; multi: number }
-  | { type: 'tank:heal'; tankId: string; amount: number; hp: number }
+  | { type: 'tank:heal'; tankId: string; amount: number; hp: number; /** a Phoenix that got up again */ reborn?: boolean }
   | { type: 'tank:respawn'; tankId: string; x: number; y: number; tilt: number; hp: number }
   | { type: 'tank:shield'; tankId: string; shield: number }
   | { type: 'status:apply'; tankId: string; status: StatusKind; turns: number }

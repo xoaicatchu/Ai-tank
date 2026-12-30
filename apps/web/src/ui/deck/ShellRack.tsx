@@ -18,7 +18,7 @@ const left = (id: WeaponId, ammo: Partial<Record<WeaponId, number>>) => ammo[id]
 const locked = (id: WeaponId, round: number, free: boolean) => !free && (WEAPONS[id].unlockRound ?? 0) > round;
 /** One notch of the wheel: the next shell that can be fired, in the same order as Q and E (`cycle` in BattleScene). */
 const step = (d: 1 | -1) => {
-  const h = useHud.getState(), self = h.tanks.find((x) => x.id === h.self); if (!h.myTurn || !self) return;
+  const h = useHud.getState(), self = h.tanks.find((x) => x.id === h.self); if (!h.canAim || !self) return;
   const own = TANKS[self.type].shells, n = own.length, i = own.indexOf(h.weapon);
   for (let k = 1; k < n; k++) { const id = own[(i + d * k + n * n) % n]; if (left(id, h.ammo) !== 0 && !locked(id, h.round, h.config?.mode === 'practice')) { click(); battle()?.select(id); return; } }
 };
@@ -47,7 +47,7 @@ export const ShellRack = memo(function ShellRack({ self }: { self: HudTank }) {
         onPointerMove={(e) => { if (over !== id && (e.movementX || e.movementY)) setOver(id); }}
         // a disabled button gets no click, but it does get this
         onPointerDown={(e) => { if (no && e.button === 0) { shake(e.currentTarget); complain('shells', no); } }}
-        onClick={() => { click(); if (myTurn) battle()?.select(id); }}>
+        onClick={() => { click(); battle()?.select(id); }}>
         <ShellIcon id={id} className="dk-shell-pic" />
         {shut ? <span className="dk-shell-shut"><Lock />{t('round')} {w.unlockRound}</span> : n < 0 ? <svg viewBox="0 0 24 13" className="dk-shell-inf" aria-hidden><path d="M12 6.5C9.6 3.2 8 2 6.2 2A4.3 4.5 0 0 0 6.2 11C8 11 9.6 9.8 12 6.500S16 2 17.8 2A4.3 4.5 0 0 1 17.8 11C16 11 14.4 9.8 12 6.500Z" /></svg> : <span className="dk-shell-n num">{n}</span>}
       </button>;

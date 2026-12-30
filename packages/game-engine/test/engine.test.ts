@@ -295,6 +295,32 @@ describe('what works really works', () => {
     for (const m of [false, true]) { const v = (t: TankTypeId) => TANKS[t].trait.v[+m]; expect(more('RANGER', m).lost).toBeCloseTo(plain * (1 + v('RANGER') / 100), -1); expect(more('THUNDER', m).lost).toBe(plain + Math.round(v('THUNDER') * 0.92)); expect(more('PHANTOM', m).healed).toBe(Math.round((plain * v('PHANTOM')) / 100)); expect(more('INFERNO', m).fire).toBe(1); }
     const thick = (hp: number) => hitBy('FALCON', [], { type: 'TITAN' }, hp).lost; expect(thick(600)).toBeCloseTo(thick(1300) * 0.75, -1);
   });
+  it('the tanks that are for sale do what their text says', () => {
+    const plain = hitBy('FALCON').lost;
+    for (const m of [false, true]) {
+      const t: TalentId[] = m ? ['MASTER'] : [], v = (id: TankTypeId) => TANKS[id].trait.v[+m];
+      expect(hitBy('SABER', t).lost).toBe(plain); expect(hitBy('SABER', t, {}, 450).lost).toBeCloseTo(hitBy('FALCON', [], {}, 450).lost * (1 + v('SABER') / 100), -1);
+      expect(hitBy('VIPER', t).fire).toBe(1); expect(hitBy('FALCON', [], { type: 'MAMMOTH', talents: t }).lost).toBe(hitBy('FALCON', [], { type: 'MAMMOTH', talents: [] }).lost + TANKS.MAMMOTH.trait.v[0] - v('MAMMOTH'));
+      const g = game([setup('a', 0, { type: 'GLACIER', talents: t }), setup('b', 1)]); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!;
+      const hit = () => { const h = b.hp, r = new Resolver(g.m, a, WEAPONS.STANDARD); r.impact(WEAPONS.STANDARD.impact, { x: b.x, y: b.y - 15, vx: 0, vy: 100, direct: b, critical: false, projectile: 0 }); r.run(); return h - b.hp; };
+      expect(hit()).toBe(plain); expect(b.statuses.some((q) => q.kind === 'frozen')).toBe(true); expect(hit()).toBeCloseTo(plain * (1 + v('GLACIER') / 100), -1);
+    }
+  });
+  it('phoenix gets up once, and only once', () => {
+    const g = game([setup('a', 0), setup('b', 1, { type: 'PHOENIX' })]); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!, kill = () => { const r = new Resolver(g.m, a, WEAPONS.STANDARD); r.damage(b, 5000, flatDamage); r.run(); };
+    kill(); expect(b.alive).toBe(true); expect(b.hp).toBe(Math.round(b.maxHp * 0.3)); expect(b.reborn).toBe(true); expect(a.stats.kills).toBe(0); kill(); expect(b.alive).toBe(false); expect(a.stats.kills).toBe(1);
+    const q = game([setup('a', 0), setup('b', 1, { type: 'PHOENIX' })]); q.m.forfeit('b', q.now); expect(q.m.result?.winner).toBe(0);
+  });
+  it('overlord fires every fourth shot twice', () => {
+    const g = game([setup('a', 0, { type: 'OVERLORD' }), setup('b', 1)]), n: number[] = [];
+    for (let i = 0; i < 5; i++) { g.until('a'); const had = g.of('projectile:spawn').length; g.m.tank('a')!.hp = 1050; g.fire('a', { angle: 88, power: 15 }); n.push(g.of('projectile:spawn').length - had); g.settle(); }
+    expect(n).toEqual([1, 1, 1, 2, 1]);
+  });
+  it('a coin hunt ends after its shots, or as soon as every target is gone', () => {
+    const vans = [0, 1].map((i) => setup(`t${i}`, 1, { bot: 'dummy' })), make = () => { const g = game([setup('a', 0), ...vans], { hunt: { shots: 3, level: 1 } }); g.until('a'); return g; };
+    const g = make(); for (let i = 0; i < 3; i++) { expect(g.m.phase).toBe('aiming'); g.act('a', { type: 'SKIP' }); g.settle(); } expect(g.m.phase).toBe('ended'); expect(g.m.result!.winner).toBeNull();
+    const c = make(); for (const t of c.m.tanks) if (t.bot) t.hp = 1; const r = new Resolver(c.m, c.m.tank('a')!, WEAPONS.STANDARD); for (const t of c.m.tanks) if (t.bot) r.damage(t, 50, flatDamage); r.run(); c.act('a', { type: 'SKIP' }); c.settle(); c.wait(3000); expect(c.m.result?.winner).toBe(0);
+  });
   it('talents of the upgrade path work from the first turn', () => {
     const g = game([setup('a', 0, { talents: ['FUEL', 'GUARD', 'STOCK', 'KIT'] }), setup('b', 1)]); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!;
     expect(a.fuel).toBe(b.fuel + TALENT.fuel); expect(a.shield).toBe(a.maxHp * TALENT.guard); expect(a.ammo.HEAVY).toBe(b.ammo.HEAVY + 1); expect(a.ammo.NUKE).toBe(b.ammo.NUKE); expect(a.items.SHIELD).toBe(b.items.SHIELD! + 1);

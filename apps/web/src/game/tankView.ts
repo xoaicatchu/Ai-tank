@@ -14,7 +14,7 @@ export const GROW = 1.16; export const GROW_TALL = 1.5;
 /** A boss is drawn bigger still, with a red rim; what a shell hits stays the same. */
 const GROW_BOSS = 1.2, RIM = 0xf7303c;
 /** Barrel length in the picture, in world pixels before growing, so the flash sits on the muzzle that is drawn. */
-const BARREL: Record<TankState['type'], number> = { RANGER: 43, TITAN: 38, FALCON: 49, PHANTOM: 42, THUNDER: 43, INFERNO: 40 };
+const BARREL: Record<TankState['type'], number> = { RANGER: 43, TITAN: 38, FALCON: 49, PHANTOM: 42, THUNDER: 43, INFERNO: 40, VIPER: 45, MAMMOTH: 35, GLACIER: 43, SABER: 50, PHOENIX: 42, OVERLORD: 43 };
 
 /** The pictures hold 5 pixels per world pixel for close views. Seen from afar the graphics card would skip some of them, so there
  *  are copies in steps of the square root of 2, made before the battle starts. Every second one is an exact 2:1 average. */
