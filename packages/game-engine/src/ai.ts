@@ -138,14 +138,15 @@ export class AiBrain {
 
     // --- support items: at most one per turn, enforced again by the match
     if (rng.chance(lv.items) && !me.statuses.some((s) => s.kind === 'emp')) {
-      const has = (k: ItemId) => (me.items[k] ?? 0) > 0, use = (itemId: ItemId, x?: number) => steps.push({ delay: x === undefined && (itemId === 'REPAIR' || itemId === 'SHIELD') ? 700 : 2100 /* seen to the end before the gun moves */, intent: { type: 'ITEM', itemId, x } as never });
-      const foe = foes.reduce((a, b) => (Math.abs(b.x - me.x) < Math.abs(a.x - me.x) ? b : a)), late = m.round > 1;
+      const has = (k: ItemId) => (me.items[k] ?? 0) > 0, use = (itemId: ItemId) => steps.push({ delay: 700, intent: { type: 'ITEM', itemId } as never });
+      const late = m.round > 1;
       if (has('REPAIR') && me.hp < me.maxHp - 300) use('REPAIR');
       else if (has('SHIELD') && me.hp < me.maxHp * 0.6 && !me.shield) use('SHIELD');
+      // the rest goes with the shot of this turn
       else if (has('DRAIN') && me.hp < me.maxHp - 100 && rng.chance(0.7)) use('DRAIN');
       else if (has('FREEZE') && late && rng.chance(0.5)) use('FREEZE');
       else if (has('BURN') && late && rng.chance(0.5)) use('BURN');
-      else if (has('LASER') && late && rng.chance(0.5)) use('LASER', foe.x);
+      else if (has('LASER') && late && rng.chance(0.5)) use('LASER');
       else if (has('MISSILE') && late && rng.chance(0.5)) use('MISSILE');
     }
 

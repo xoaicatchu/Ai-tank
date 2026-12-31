@@ -6,10 +6,12 @@
 
 ## Skill và bàn
 
-- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 8 skill chia 2 nhóm. Mỗi lượt dùng tối đa 1 skill. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có. Luyện tập có đủ mọi skill. Bấm là thấy tác dụng ngay, phát bắn của lượt vẫn còn.
-  - Tấn công: Tên lửa ×2 (3 quả tự tìm địch gần nhất, 70 mỗi quả), Laser ×2 (chạm bản đồ, tia từ trời 240 sát thương, bán kính 80), Thiêu đốt ×2 (120 ngay, để lại lửa 100 mỗi lượt trong 3 vòng), Hút máu ×2 (lấy 150 máu địch gần nhất).
-  - Phòng thủ và khống chế: Sửa xe ×2 (30% máu, ít nhất 300), Lá chắn ×2 (25% máu, ít nhất 250), Đóng băng ×1 (50 sát thương, địch mất lượt kế tiếp), Dịch xe ×3.
-  - Giả lập 90 trận mỗi skill, hai máy khó ngang nhau, một bên mang 1 skill và bên kia không mang: thắng 54 đến 68%, riêng Dịch xe 43% vì máy dùng chưa khéo. Lá chắn cao nhất (68%) nên sau đó giảm từ 30% xuống 25% máu. Số liệu: `SKILL` trong `packages/shared/src/items.ts`.
+- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 8 skill chia 2 nhóm. Mỗi lượt dùng tối đa 1 skill. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có. Luyện tập có đủ mọi skill. Sửa xe, Lá chắn, Dịch xe có tác dụng ngay khi bấm và vẫn còn phát bắn của lượt. 5 skill còn lại nạp vào phát bắn: bấm để nạp, bấm lại để gỡ (không mất), chỉ khi viên đạn làm địch mất máu thì skill mới chạy, trên xe trúng nặng nhất, một lần mỗi phát. Trượt thì mất skill, không được gì. Bật Bay thì skill được gỡ ra.
+  - Tấn công, bắn trúng mới có: Tên lửa ×2 (3 quả lao theo, 90 mỗi quả), Laser ×2 (tia từ trời xuống xe trúng đạn, 290, bán kính 80), Thiêu đốt ×2 (160 ngay, để lại lửa 110 mỗi lượt trong 3 vòng), Hút máu ×2 (lấy 200 máu; nếu riêng viên đạn đã hạ địch thì vẫn hồi 200).
+  - Khống chế, bắn trúng mới có: Đóng băng ×1 (80 sát thương, địch mất lượt kế tiếp).
+  - Phòng thủ, có ngay: Sửa xe ×2 (30% máu, ít nhất 300), Lá chắn ×2 (25% máu, ít nhất 250), Dịch xe ×3.
+  - Cấp của đạn không làm skill mạnh thêm, cấp của xe thì có.
+  - Giả lập 90 trận mỗi skill, hai máy ngang nhau, một bên mang 1 skill và bên kia không mang: 49 đến 57% thắng. Số liệu: `SKILL` trong `packages/shared/src/items.ts`.
 - Mỗi xe có một nội tại luôn chạy, không tốn ô skill: Ranger Thiện xạ, Titan Lì đòn, Falcon Đà chạy, Phantom Khát máu, Thunder Giật điện, Inferno Bén lửa; 6 xe mua bằng xu xem bảng Xe. Số liệu: `trait` trong `packages/shared/src/tanks.ts`.
 - Thắng thì sang bàn kế tiếp ở bản đồ khác, gặp đối thủ khác. Thua thì đánh trận khác ở cùng số bàn, cũng đổi bản đồ và đối thủ. Số bàn được lưu.
 - Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 4,5%, bắn đau hơn 2%. Chỉ bàn 1 vẽ đường đạn và tâm ngắm. Từ bàn 2 phải tự căn theo khoảng cách, gió, lực và điểm rơi của phát trước; bật Bay cũng không vẽ. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
@@ -104,7 +106,7 @@ Bắt đầu 1200. K = 40 trong 20 trận đầu, 24 sau đó, 16 khi trên 2000
 
 1. `packages/shared/src/tanks.ts`: thêm id và chỉ số.
 2. `art/tanks.py`: thêm mô hình thân, tháp, nòng, xích rồi render (xem `art/README.md`).
-3. Nội tại: thêm `trait` cho xe, xử lý trong `resolver.ts`. Skill mới: thêm vào `ITEMS` (`items.ts`), xử lý trong `Match`, thêm hình trong `art/flat/icons.mjs`.
+3. Nội tại: thêm `trait` cho xe, xử lý trong `resolver.ts`. Skill mới: thêm vào `ITEMS` (`items.ts`); loại đi theo đạn (`rides`) xử lý ở `unleash` trong `resolver.ts`, loại có ngay ở `useItem` trong `match.ts`, thêm hình trong `art/flat/icons.mjs`.
 
 ## Thêm bản đồ
 

@@ -1,5 +1,12 @@
 # Báo cáo test
 
+## 2026-12-31, khuya (giờ Việt Nam): skill tấn công chỉ có tác dụng khi bắn trúng
+- Bài mới: bấm skill không làm ai mất máu; 5 skill đi theo đạn đều chạy đúng một lần khi trúng; trượt thì mất skill và không được gì; nạp rồi gỡ ra không mất; bật Bay hoặc hết lượt không mất.
+- Playwright 16 bài: 15 đạt lượt đầu, bài hai người đấu online hết giờ lượt khi máy đang bận, chạy lại riêng thì đạt.
+- Giả lập 90 trận mỗi skill, một bên mang và bên kia không: Tên lửa 53%, Laser 54%, Thiêu đốt 53%, Hút máu 57%, Đóng băng 49%, Lá chắn 57%, Sửa xe 53% thắng.
+- Bàn 5, 8, 10, 13, 15, 20 so với bản trước (41 đến 60 trận mỗi bàn): chênh từ thêm 4 đến bớt 11 điểm phần trăm, nằm trong sai số.
+- Đã xem ảnh cả 5 skill trong trận ở 844x390, Hút máu ở 1366x768. Màn hình chính nằm ngang từ 660 đến 1000 điểm ảnh: hàng nút không còn đè khung chọn xe.
+
 ## 2026-12-31, tối (giờ Việt Nam): điện thoại mặc định màn hình ngang
 - Playwright 16 bài: 15 đạt lượt đầu, bài `desk` lệch lực 3 đơn vị vì lúc đó máy đang chạy thêm hai trình duyệt khác, chạy lại riêng thì đạt. Bài mới `turn` thử ở 393x700 cầm dọc: khung ngang, gõ tên, đổi trong Cài đặt, kéo cần lái đúng hướng, xoay máy thật giữa trận.
 - Vitest phần web 61/61. Máy chủ không đổi.

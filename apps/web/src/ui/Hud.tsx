@@ -115,7 +115,7 @@ export function Hud() {
     {tall && <Edge />}
     {h.banner?.boss && <div key={h.banner.key} className="boss-in" role="status"><b><Icon n="crown" />{h.banner.text}<Icon n="crown" /></b><span>{h.banner.sub}</span></div>}
     {h.banner && !h.banner.boss && <div key={h.banner.key} className="banner"><b>{h.banner.text}</b>{h.banner.sub && <span>{h.banner.sub}</span>}</div>}
-    {touch && (h.teleporting || h.placing) && <div className="tip"><div className="tip-in">{t(h.placing ? 'placeTarget' : h.teleporting === 'LASER' ? 'pickBeam' : 'pickSpot')}</div><Cap label={t('cancel')} className="wide" onClick={() => { useHud.setState({ teleporting: null, placing: false }); battle()?.recenter(); }}>{t('cancel')}</Cap></div>}
+    {touch && (h.teleporting || h.placing) && <div className="tip"><div className="tip-in">{t(h.placing ? 'placeTarget' : 'pickSpot')}</div><Cap label={t('cancel')} className="wide" onClick={() => { useHud.setState({ teleporting: null, placing: false }); battle()?.recenter(); }}>{t('cancel')}</Cap></div>}
 
     {!watch && touch && <Thumbs self={self} dock={dock} />}
     {!watch && !touch && <Deck self={self} dock={dock} />}

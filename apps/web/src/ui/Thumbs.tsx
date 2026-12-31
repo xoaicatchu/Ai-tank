@@ -1,7 +1,7 @@
 import './Thumbs.css';
 import { memo, useEffect, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react';
 import { ITEM_PATHS } from '@tl/assets';
-import { TANKS, WEAPONS } from '@tl/shared';
+import { ITEMS, TANKS, WEAPONS } from '@tl/shared';
 import { battle, CHARGE_SECONDS, coarse } from '../game/BattleScene';
 import { click, sound } from '../game/sound';
 import { useT } from '../i18n';
@@ -56,9 +56,9 @@ function Shells({ self, picked }: { self: HudTank; picked: () => void }) {
 
 /** One line over the controls: how to finish or take back what has begun, or why a press did nothing. */
 function Line() {
-  const text = useNote((s) => (s.place ? s.text : '')), key = useNote((s) => s.key), now = useHud((s) => (!s.myTurn ? null : s.out ? 'out' : s.charging ? 'charge' : s.flying ? 'fly' : null)), { l } = useT();
+  const text = useNote((s) => (s.place ? s.text : '')), key = useNote((s) => s.key), now = useHud((s) => (!s.myTurn ? null : s.out ? 'out' : s.charging ? 'charge' : s.flying ? 'fly' : s.armed ? 'load' : null)), armed = useHud((s) => s.armed), { l, t } = useT();
   return <div className="tk-line" aria-live="polite">{text && now !== 'charge' && now !== 'out' ? <p key={key} className="bad"><svg viewBox="0 0 16 16" aria-hidden><circle cx="8" cy="8" r="7" /><path d="M8 4.3v4.2M8 11.4v.1" /></svg>{text}</p>
-    : now && <p key={now}>{now === 'out' ? l({ vi: 'HUỶ: thả tay là không bắn', en: 'CANCEL: let go and nothing is fired' }) : now === 'charge' ? l({ vi: 'Thả để bắn, kéo ra ngoài để huỷ', en: 'Let go to fire, slide off to cancel' }) : l({ vi: 'Ngắm rồi bắn: xe bay tới chỗ rơi', en: 'Aim and fire: the tank flies there' })}</p>}</div>;
+    : now && <p key={now}>{now === 'out' ? l({ vi: 'HUỶ: thả tay là không bắn', en: 'CANCEL: let go and nothing is fired' }) : now === 'charge' ? l({ vi: 'Thả để bắn, kéo ra ngoài để huỷ', en: 'Let go to fire, slide off to cancel' }) : now === 'load' ? armed && `${l(ITEMS[armed].name)}: ${t('loadedHint')}` : l({ vi: 'Ngắm rồi bắn: xe bay tới chỗ rơi', en: 'Aim and fire: the tank flies there' })}</p>}</div>;
 }
 /** The first turn on a phone: the stick has no labels, so say once what it does. Gone when both ways were tried, at a tap, or with the shot. */
 function Teach() {

@@ -1,4 +1,4 @@
-import type { WeaponId } from '@tl/shared';
+import { ITEMS, type ItemId, type WeaponId } from '@tl/shared';
 import type { BattleScene } from '../../game/BattleScene';
 import { useHud, type HudTank } from '../../store';
 
@@ -20,7 +20,7 @@ const fake = {
   release() { if (!pressAt) return; const p = performance.now() - pressAt < HOLD_MS ? get().power : at(performance.now()); fake.stopCharge(); set({ myTurn: false, power: p, flying: false, last: { angle: get().angle, power: p } }); setTimeout(() => set({ myTurn: true }), 1600); },
   stopCharge() { clearTimeout(pressTimer); pressAt = 0; if (get().charging) set({ charging: false }); },
   select(weapon: WeaponId) { set({ weapon }); }, fly() { if (get().myTurn) set({ flying: !get().flying }); },
-  item(id: string) { if (id === 'TELEPORT' || id === 'LASER') { set({ teleporting: get().teleporting === id ? null : id }); return; } const items = { ...get().items } as Record<string, number>; items[id]--; set({ items, itemUsed: true }); },
+  item(id: string) { if (id === 'TELEPORT') { set({ teleporting: get().teleporting === id ? null : id }); return; } if (ITEMS[id as ItemId]?.rides) { set({ armed: get().armed === id ? null : (id as ItemId) }); return; } const items = { ...get().items } as Record<string, number>; items[id]--; set({ items, itemUsed: true }); },
   guide(on: boolean) { set({ guide: on }); }, recenter() { set({ free: false }); }, skip() {}, practice() {}, lookAt() {}, edge: () => null, overview: () => null,
 };
 const loop = (now: number) => {

@@ -3,23 +3,23 @@ import { TANK_IDS, TANKS, type TankTypeId } from './tanks';
 import { isBoss } from './progress';
 /** What a skill is for. Two of the eight are chosen for a battle, from any group. */
 export type SkillGroup = 'attack' | 'defence';
-/** Each one does its whole work the moment it is pressed, in plain sight, and leaves the shot of the turn to its owner. Nothing here changes a later shot: that cannot be seen. */
+/** Repair, shield and teleport work the moment they are pressed and leave the shot of the turn. The others (`rides`) are loaded into the shot of the turn: only an enemy the shell hurts gets their work, a miss wastes them. */
 export type ItemId = 'MISSILE' | 'LASER' | 'BURN' | 'DRAIN' | 'REPAIR' | 'SHIELD' | 'FREEZE' | 'TELEPORT';
-export interface ItemDefinition { id: ItemId; group: SkillGroup; /** how often it works in one battle, at most one skill a turn */ uses: number; /** wants a place on the map */ aim?: boolean; name: LText; desc: LText; color: string }
+export interface ItemDefinition { id: ItemId; group: SkillGroup; /** how often it works in one battle, at most one skill a turn */ uses: number; /** wants a place on the map */ aim?: boolean; /** goes with the shell and works only on whom it hits */ rides?: boolean; name: LText; desc: LText; color: string }
 
 export const ITEMS: Record<ItemId, ItemDefinition> = {
-  MISSILE: { id: 'MISSILE', group: 'attack', uses: 2, color: '#ff8a3c', name: { vi: 'Tên lửa', en: 'Missiles' }, desc: { vi: '3 tên lửa tự bay trúng địch gần nhất, tổng 210 sát thương.', en: '3 missiles find the nearest enemy, 210 damage in all.' } },
-  LASER: { id: 'LASER', group: 'attack', uses: 2, aim: true, color: '#f472b6', name: { vi: 'Laser', en: 'Laser' }, desc: { vi: 'Chạm bản đồ: tia từ trời đánh xuống đó, 240 sát thương và khoét đất.', en: 'Tap the map: a beam from the sky, 240 damage, digs a hole.' } },
-  BURN: { id: 'BURN', group: 'attack', uses: 2, color: '#fbbf24', name: { vi: 'Thiêu đốt', en: 'Set ablaze' }, desc: { vi: 'Địch gần nhất cháy ngay 120, đứng yên thì cháy tiếp 100 mỗi lượt.', en: 'The nearest enemy burns for 120, then 100 each turn it stays there.' } },
-  DRAIN: { id: 'DRAIN', group: 'attack', uses: 2, color: '#fb7185', name: { vi: 'Hút máu', en: 'Drain' }, desc: { vi: 'Lấy 150 máu của địch gần nhất cộng vào xe mình.', en: 'Takes 150 health from the nearest enemy for your tank.' } },
+  MISSILE: { id: 'MISSILE', group: 'attack', uses: 2, rides: true, color: '#ff8a3c', name: { vi: 'Tên lửa', en: 'Missiles' }, desc: { vi: 'Bắn trúng: thêm 3 tên lửa, 270 sát thương. Trượt là mất.', en: 'On a hit: 3 missiles, 270 damage. Lost on a miss.' } },
+  LASER: { id: 'LASER', group: 'attack', uses: 2, rides: true, color: '#f472b6', name: { vi: 'Laser', en: 'Laser' }, desc: { vi: 'Bắn trúng: tia từ trời, 290 sát thương. Trượt là mất.', en: 'On a hit: a beam from the sky, 290 damage. Lost on a miss.' } },
+  BURN: { id: 'BURN', group: 'attack', uses: 2, rides: true, color: '#fbbf24', name: { vi: 'Thiêu đốt', en: 'Set ablaze' }, desc: { vi: 'Bắn trúng: địch cháy 160, đứng yên cháy tiếp 110 mỗi lượt. Trượt là mất.', en: 'On a hit: burns for 160, then 110 each turn it stays there. Lost on a miss.' } },
+  DRAIN: { id: 'DRAIN', group: 'attack', uses: 2, rides: true, color: '#fb7185', name: { vi: 'Hút máu', en: 'Drain' }, desc: { vi: 'Bắn trúng: hút 200 máu địch về xe mình. Trượt là mất.', en: 'On a hit: takes 200 health for your tank. Lost on a miss.' } },
   REPAIR: { id: 'REPAIR', group: 'defence', uses: 2, color: '#4ade80', name: { vi: 'Sửa xe', en: 'Repair kit' }, desc: { vi: 'Hồi ngay 30% máu, ít nhất 300.', en: 'Restores 30% health, at least 300.' } },
   SHIELD: { id: 'SHIELD', group: 'defence', uses: 2, color: '#38bdf8', name: { vi: 'Lá chắn', en: 'Shield' }, desc: { vi: 'Bọc xe, chặn 25% máu tối đa, ít nhất 250.', en: 'Blocks 25% of full health, at least 250.' } },
-  FREEZE: { id: 'FREEZE', group: 'defence', uses: 1, color: '#7dd3fc', name: { vi: 'Đóng băng', en: 'Deep freeze' }, desc: { vi: 'Địch gần nhất bị khóa trong băng, mất lượt kế tiếp.', en: 'Ice locks the nearest enemy: it loses its next turn.' } },
+  FREEZE: { id: 'FREEZE', group: 'defence', uses: 1, rides: true, color: '#7dd3fc', name: { vi: 'Đóng băng', en: 'Deep freeze' }, desc: { vi: 'Bắn trúng: địch đóng băng, mất lượt kế tiếp. Trượt là mất.', en: 'On a hit: ice locks the enemy for its next turn. Lost on a miss.' } },
   TELEPORT: { id: 'TELEPORT', group: 'defence', uses: 3, aim: true, color: '#c084fc', name: { vi: 'Dịch xe', en: 'Teleport' }, desc: { vi: 'Chạm bản đồ để dịch chuyển tới đó.', en: 'Tap the map to jump there.' } },
 };
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 /** What the skills do, in one place for the match, the texts and the tests. */
-export const SKILL = { missiles: 3, missile: 70, laser: 240, laserRadius: 80, laserCrater: 40, burn: 120, fire: 100, fireRounds: 3, fireSize: 45, drain: 150, frost: 50, heal: 0.3, guard: 0.25, least: 300, guardLeast: 250 } as const;
+export const SKILL = { missiles: 3, missile: 90, laser: 290, laserRadius: 80, laserCrater: 40, burn: 160, fire: 110, fireRounds: 3, fireSize: 45, drain: 200, frost: 80, heal: 0.3, guard: 0.25, least: 300, guardLeast: 250 } as const;
 export const LOADOUT_SIZE = 2;
 export const DEFAULT_LOADOUT: ItemId[] = ['MISSILE', 'REPAIR'];
 /** What was brought, without what does not exist (any more), filled up to two. */

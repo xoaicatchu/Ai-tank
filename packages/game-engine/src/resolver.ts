@@ -1,12 +1,15 @@
 import {
-  BODY_DT, EDGE, GRAVITY, MAPS, MAX_PROJECTILE_LIFE, OUT_OF_BOUNDS, PROJECTILE_DT, TANK_CENTER_Y, TANK_HIT_RADIUS, TANKS, WEAPONS,
-  type BehaviorSpec, type ImpactSpec, type ProjectileSpec, type StatusKind, type WeaponDefinition, type WeaponId,
+  BODY_DT, EDGE, GRAVITY, MAPS, MAX_PROJECTILE_LIFE, OUT_OF_BOUNDS, PROJECTILE_DT, SKILL, TANK_CENTER_Y, TANK_HIT_RADIUS, TANKS, WEAPONS,
+  type BehaviorSpec, type ImpactSpec, type ItemId, type ProjectileSpec, type StatusKind, type WeaponDefinition, type WeaponId,
 } from '@tl/shared';
 import { clamp, dsin, rad, stepProjectile, supportY, tiltAt, traceCircle, traceTerrain, type CarveOp, type Env, type Rng, type Terrain } from '@tl/physics';
 import type { CrateState, EventBody, HitTag, TankState, ZoneState } from '@tl/protocol';
 import { BEHAVIORS } from './behaviors';
 import { finalDamage, flatDamage, radialDamage, type DamageStrategy } from './damage';
 import { IMPACTS } from './impacts';
+
+/** from the shell that hits to the work of its skill, in seconds: the hit is seen first, and all shells of a salvo have arrived */
+const SKILL_WAIT = 0.3;
 
 export interface Projectile {
   id: number; x: number; y: number; vx: number; vy: number; age: number;
@@ -58,7 +61,44 @@ export class Resolver {
   /** frozen by this very shot: only the next one hits them harder */
   private readonly iced = new Set<string>();
 
-  constructor(readonly w: World, readonly shooter: TankState | null = null, readonly weapon: WeaponDefinition | null = null) {}
+  constructor(readonly w: World, readonly shooter: TankState | null = null, public weapon: WeaponDefinition | null = null) {}
+
+  /** the skill in this shot, how strong it is, and which enemies the shell has hurt so far */
+  private skill: { id: ItemId; power: number; hurt: Map<TankState, number>; last: { x: number; y: number } | null } | null = null;
+  load(id: ItemId, power: number) { this.skill = { id, power, hurt: new Map(), last: null }; }
+  /** The shell hurt an enemy. The skill picks the one it hit hardest, once per shot. */
+  private struck(t: TankState, amount: number) {
+    const s = this.skill; if (!s) return;
+    if (!s.hurt.size) this.after(SKILL_WAIT, () => { this.skill = null; const by = [...s.hurt].sort((a, b) => Number(b[0].alive) - Number(a[0].alive) || b[1] - a[1])[0][0]; this.unleash(s.id, s.power, by); });
+    s.hurt.set(t, (s.hurt.get(t) ?? 0) + amount);
+  }
+  /** What a skill does counts as its own, not as the shell: neither the kind nor the level of the shell, nor what the tank adds to its shells, change it. */
+  private apart(power: number, fn: () => void) { const { weapon, multiplier, blast } = this; this.weapon = null; this.multiplier = power; this.blast = 1; fn(); Object.assign(this, { weapon, multiplier, blast }); }
+  private unleash(id: ItemId, power: number, foe: TankState) {
+    const t = this.shooter!, later = (delay: number, fn: () => void) => this.after(delay, () => this.apart(power, fn));
+    this.emit({ type: 'item:hit', tankId: t.id, itemId: id, target: foe.id });
+    // the shell alone was enough: only what comes back to the own tank is left to do
+    if (!foe.alive) { if (id === 'DRAIN') { this.emit({ type: 'fx:drain', from: foe.id, to: t.id, duration: 1.1 }); this.after(1, () => this.heal(t, Math.round(SKILL.drain * power))); } return; }
+    switch (id) {
+      case 'MISSILE': for (let n = 0; n < SKILL.missiles; n++) this.after(0.35 + n * 0.14, () => this.homing(foe, n, () => this.apart(power, () => this.damage(foe, SKILL.missile, flatDamage)))); break;
+      case 'LASER': {
+        const at = () => ({ x: Math.round(foe.x), y: Math.round(foe.y - TANK_CENTER_Y) }), p = at();
+        this.emit({ type: 'fx:laser', ...p, wait: 0.55, duration: 0.5 });
+        later(0.6, () => this.explode(p.x, p.y, { damage: SKILL.laser, radius: SKILL.laserRadius, crater: SKILL.laserCrater, knockback: 0 }, { ...p, vx: 0, vy: 1, direct: foe, critical: false, projectile: 0 }, undefined, 'skill'));
+        break;
+      }
+      case 'BURN':
+        this.emit({ type: 'fx:ignite', x: Math.round(foe.x), y: Math.round(foe.y) });
+        this.apart(power, () => this.damage(foe, SKILL.burn, flatDamage, { tag: 'burn' }));
+        IMPACTS.zone({ type: 'zone', zone: 'fire', rounds: SKILL.fireRounds, damage: (SKILL.fire * power) / this.multiplier, size: SKILL.fireSize }, { x: foe.x, y: foe.y, vx: 0, vy: 0, direct: foe, critical: false, projectile: 0 }, this);
+        break;
+      case 'DRAIN':
+        this.emit({ type: 'fx:drain', from: foe.id, to: t.id, duration: 1.1 });
+        later(0.25, () => { const had = foe.hp; this.damage(foe, SKILL.drain, flatDamage); const got = had - foe.hp; this.after(0.75, () => this.heal(t, got)); });
+        break;
+      case 'FREEZE': this.apart(power, () => this.damage(foe, SKILL.frost, flatDamage)); if (foe.alive) this.applyStatus(foe, 'iced', 1); break;
+    }
+  }
 
   emit(body: EventBody, t = this.time) { this.events.push({ t: Math.round(t * 1000), body }); }
   after(delay: number, fn: () => void) { this.tasks.push({ at: this.time + delay, fn }); }
@@ -72,6 +112,7 @@ export class Resolver {
     };
     const p: Projectile = { id, x, y, vx, vy, age: 0, spec, behavior, impact, cleared, bounces: 0, split: false, ascending: vy < 0, path: event.path, ticks: 0, dead: false, event };
     p.path.push(Math.round(x), Math.round(y));
+    if (this.skill) event.skill = this.skill.id;
     this.projectiles.push(p);
     this.emit(event);
     return p;
@@ -105,6 +146,7 @@ export class Resolver {
     }
     for (const b of [...this.bodies.values()]) this.sleep(b);
     for (const [t, n] of this.drained) this.heal(t, n);
+    if (this.skill) this.emit({ type: 'item:miss', tankId: this.shooter!.id, itemId: this.skill.id, ...(this.skill.last ?? { x: Math.round(this.shooter!.x), y: Math.round(this.shooter!.y) }) });
     this.events.sort((a, b) => a.t - b.t); // stable: same-time events keep their order
     return Math.round(this.time * 1000);
   }
@@ -150,7 +192,7 @@ export class Resolver {
   }
 
   impact(specs: ImpactSpec[], hit: Hit) {
-    this.firstImpact ??= { x: hit.x, y: hit.y };
+    this.firstImpact ??= { x: hit.x, y: hit.y }; if (this.skill) this.skill.last = { x: Math.round(hit.x), y: Math.round(hit.y) };
     for (const s of specs) IMPACTS[s.type](s as never, hit, this);
   }
 
@@ -253,6 +295,7 @@ export class Resolver {
     if (foe?.type === 'PHANTOM') this.drained.set(foe, (this.drained.get(foe) ?? 0) + Math.round((lost * this.w.trait(foe)) / 100));
     if (t.hp <= 0 && t.type === 'PHOENIX' && !t.reborn) { t.reborn = true; t.hp = Math.round((t.maxHp * this.w.trait(t)) / 100); this.emit({ type: 'tank:heal', tankId: t.id, amount: t.hp, hp: t.hp, reborn: true }); }
     if (t.hp <= 0) this.destroy(t, by);
+    if (shot) this.struck(t, amount);
     if (!shot || !t.alive) return;
     if (foe!.type === 'THUNDER' && !this.shocked.has(t.id)) { this.shocked.add(t.id); this.after(0.25, () => this.damage(t, this.w.trait(foe!), flatDamage, { tag: 'shock' })); }
     if (foe!.type === 'GLACIER' && o.direct) { this.iced.add(t.id); this.applyStatus(t, 'frozen', 1); }

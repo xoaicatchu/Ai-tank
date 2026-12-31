@@ -31,7 +31,7 @@ const TAP_MS = 240;
 /** Pixels per CSS pixel. Always everything the screen can show, never less, however slow the device: a slow one loses sparks and smoke, not sharpness.
  *  An ordinary monitor (1 to 1.5) gets four rendered pixels for each of its own, which smooths every edge. `tl-dpr` is for automatic tests on machines without a graphics card. */
 const sharpness = () => { const own = window.devicePixelRatio || 1; let test = 0; try { test = +(localStorage.getItem('tl-dpr') ?? 0); } catch { /* storage can be blocked */ } return test || (own < 2 ? own * 2 : Math.min(own, 4)); };
-interface Shell { id: number; owner: string; visual: string; path: number[]; dt: number; t: number; img: Phaser.GameObjects.Image; end: string; /** it went under */ wet?: boolean; drill?: { x: number; y: number; dx: number; dy: number; dur: number; t: number }; main: boolean }
+interface Shell { id: number; owner: string; visual: string; path: number[]; dt: number; t: number; img: Phaser.GameObjects.Image; end: string; /** it went under */ wet?: boolean; drill?: { x: number; y: number; dx: number; dy: number; dur: number; t: number }; main: boolean; skill?: ItemId }
 /** a part of the interface in CSS px that a tank must not stand behind; `up` = it hangs at the top */
 interface Solid { l: number; t: number; r: number; b: number; up: boolean }
 /** height of the console on a computer with the gap under it, in px of a 1366 x 768 screen (ui/deck/Deck.css), and how it grows (ui/deck/Deck.tsx) */
@@ -52,6 +52,8 @@ export class BattleScene extends Phaser.Scene {
   private session!: Session;
   private terrain!: Terrain; private view!: TerrainView; private back!: Backdrop; fx!: Fx;
   private tanks = new Map<string, TankView>(); private state = new Map<string, TankState>();
+  /** the skill in the barrel of a tank, seen by everybody */
+  private loaded: { id: string; item: ItemId } | null = null;
   private shells: Shell[] = []; private zones: ZoneState[] = [];
   private crates = new Map<number, { img: Phaser.GameObjects.Image; chute: Phaser.GameObjects.Image | null; path: number[]; dt: number; t: number; y: number }>();
   private planes: { img: Phaser.GameObjects.Image; x0: number; x1: number; dur: number; t: number; kind: string }[] = [];
@@ -122,8 +124,8 @@ export class BattleScene extends Phaser.Scene {
     for (const c of s.crates) this.addCrate(c.id, [c.x, c.y], 0.05, c.y);
     this.seq = s.seq; this.clock = this.session.now() - this.session.delay;
     const mine = this.session.mine; setOwn(this.session.team);
-    useHud.setState({ ...emptyHud, ready: true, config: s.config, mine, team: this.session.team, kind: this.session.kind, round: s.round, turnId: s.turnId, wind: s.wind, phase: s.phase, endsAt: s.turnEndsAt, current: s.current, itemUsed: s.itemUsed, self: mine.includes(s.current ?? '') ? s.current : mine[0] ?? null, gravity: this.gravity, result: s.result });
-    this.fired = s.phase !== 'aiming';
+    useHud.setState({ ...emptyHud, ready: true, config: s.config, mine, team: this.session.team, kind: this.session.kind, round: s.round, turnId: s.turnId, wind: s.wind, phase: s.phase, endsAt: s.turnEndsAt, current: s.current, itemUsed: s.itemUsed, armed: s.armed ?? null, self: mine.includes(s.current ?? '') ? s.current : mine[0] ?? null, gravity: this.gravity, result: s.result });
+    this.fired = s.phase !== 'aiming'; this.loaded = s.armed && s.current ? { id: s.current, item: s.armed } : null;
     this.adopt();
     const f = this.tanks.get(s.current ?? mine[0] ?? s.tanks[0].id)!;
     this.cx = f.hidden ? s.width / 2 : f.x; this.cy = f.hidden ? 700 : f.y - 60; this.zoom = this.baseZoom() * 0.8; this.mode = 'tank';
@@ -242,7 +244,7 @@ export class BattleScene extends Phaser.Scene {
         for (const k of e.tanks) { const q = this.state.get(k.id)!; q.statuses = k.statuses; q.flyCd = k.flyCd; this.syncStatus(q); }
         this.cheer = null; this.zones = e.zones; this.fired = iced; st!.fuel = e.fuel;
         const own = h.mine.includes(e.tankId), me = own && !iced; if (me) { const now = performance.now(); if (this.hurries) this.hurriedAt = now; this.deafTo = now - this.hurriedAt < 1500 ? now + 700 : 0; }
-        useHud.setState({ current: e.tankId, round: e.round, turnId: e.turnId, wind: e.wind, endsAt: e.endsAt, phase: 'aiming', itemUsed: false, teleporting: null, placing: false, flying: false, power: h.power });
+        useHud.setState({ current: e.tankId, round: e.round, turnId: e.turnId, wind: e.wind, endsAt: e.endsAt, phase: 'aiming', itemUsed: false, teleporting: null, armed: null, placing: false, flying: false, power: h.power }); this.loaded = null;
         if (me) { const plan = this.plans.get(e.tankId); this.plans.delete(e.tankId); useHud.setState({ self: e.tankId }); if (plan) { T!.dir = st!.dir = plan.dir; st!.angle = plan.angle; this.aimDirty = true; this.preload = plan.weapon; } else if (this.session.kind !== 'replay') this.face(T!, st!); this.adopt(); S?.sfx('turn'); S?.sfx('load', { gain: 0.6 }); }
         const chief = e.turnId === 1 && this.session.kind !== 'replay' ? [...this.state.values()].find((k) => k.boss) : undefined;
         if (chief) useHud.setState({ banner: { text: tr('boss'), sub: chief.name.replace(/^\S+ /, ''), key: Date.now(), boss: true } });
@@ -285,7 +287,7 @@ export class BattleScene extends Phaser.Scene {
       case 'projectile:spawn': {
         const main = !this.shells.some((s) => s.main);
         if (this.shot?.id === e.owner && !this.shot.path) { this.shot.path = true; this.ghosts.set(e.owner, e.path); }
-        this.shells.push({ id: e.id, owner: e.owner, visual: e.visual, path: e.path, dt: e.dt, t: late, img: this.add.image(e.path[0], e.path[1], 'fx', `shell-${e.visual}`).setScale(((e.visual === 'fly' ? 2.7 * 0.625 : 1.6) / SHELL_SCALE) * this.heavier(e.owner)).setDepth(e.visual === 'fly' ? 4 : 8), end: e.end, main });
+        this.shells.push({ id: e.id, owner: e.owner, visual: e.visual, path: e.path, dt: e.dt, t: late, img: this.add.image(e.path[0], e.path[1], 'fx', `shell-${e.visual}`).setScale(((e.visual === 'fly' ? 2.7 * 0.625 : 1.6) / SHELL_SCALE) * this.heavier(e.owner)).setDepth(e.visual === 'fly' ? 4 : 8), end: e.end, main, skill: e.skill });
         if (e.visual === 'fly') this.tanks.get(e.owner)!.flying = true;
         if (main) S?.loop('whistle', 'whistle').set(0.3, 0.02);
         this.mode = this.mode === 'free' ? 'free' : 'shell'; break;
@@ -346,13 +348,19 @@ export class BattleScene extends Phaser.Scene {
       case 'fx:ignite': this.fx.ignite(e.x, e.y); S?.sfx('burn', this.place(e.x)); this.shake(5); this.focus(e.x, e.y - 60, 1.3); break;
       case 'item:use': {
         const it = ITEMS[e.itemId]; if (!it) break; // from an old replay
-        st!.items[e.itemId] = e.left; if (mine) useHud.setState({ itemUsed: h.config?.mode !== 'practice' });
+        st!.items[e.itemId] = e.left; this.loaded = null; if (mine) useHud.setState({ itemUsed: h.config?.mode !== 'practice', armed: null });
+        if (it.rides) { if (!mine) this.banner(`${st!.name}: ${lt(it.name)}`, lt(EFFECT[e.itemId])); break; } // the own one was seen in the barrel, and the shell shows it now
         if (e.itemId === 'TELEPORT') { this.fx.teleport(T!.x, T!.y); Object.assign(st!, { x: e.x, y: e.y, tilt: e.tilt }); T!.jump(e.x!, e.y!, e.tilt!); this.fx.teleport(e.x!, e.y!); if (mine) this.adopt2(); S?.sfx('teleport'); this.mode = 'tank'; }
-        else if (e.itemId === 'MISSILE') { S?.fire('TRIPLE', this.place(T!.x)); this.fx.land(T!.x, T!.y, 0.4); T!.fired(20); } else S?.sfx('item');
-        const to = e.target ? this.tanks.get(e.target) : undefined; if (to && (e.itemId === 'FREEZE' || e.itemId === 'BURN')) this.focus(to.x, to.y - 60, 1.5);
+        else S?.sfx('item');
         if (mine && h.myTurn && this.desk()) this.whisper(T!, `${lt(it.name)}: ${lt(EFFECT[e.itemId])}`); else this.banner(`${mine ? '' : `${st!.name}: `}${lt(it.name)}`, lt(EFFECT[e.itemId]));
         break;
       }
+      case 'item:arm': this.loaded = e.itemId ? { id: e.tankId, item: e.itemId } : null; if (mine) useHud.setState({ armed: e.itemId }); S?.sfx(e.itemId ? 'item' : 'load', this.place(T!.x)); if (e.itemId) { const m = T!.muzzle(); this.fx.flash(m.x, m.y, 90, hexNum(ITEMS[e.itemId].color), 0.35, 1); } break;
+      case 'item:hit': {
+        const q = this.tanks.get(e.target)!; this.popup(q.x, q.y - 34, `${lt(ITEMS[e.itemId].name)}!`, 'gold', 0.95); S?.sfx('item'); this.focus(q.x, q.y - 60, 1.5);
+        if (e.itemId === 'MISSILE') { S?.fire('TRIPLE', this.place(T!.x)); this.fx.land(T!.x, T!.y, 0.4); } break;
+      }
+      case 'item:miss': this.popup(e.x, Math.min(e.y, this.hazardY) - 34, `${tr('missed')} ${lt(ITEMS[e.itemId].name)}`, 'word', 0.8); if (mine) S?.sfx('error'); break;
       case 'crate:drop': this.addCrate(e.crate.id, e.path, e.dt, e.crate.y); break;
       case 'crate:fall': { const c = this.crates.get(e.id); if (c) this.tweens.add({ targets: c.img, y: e.y - 11, duration: 350, ease: 'Bounce.Out' }); break; }
       case 'crate:destroy': case 'crate:pickup': {
@@ -452,6 +460,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ================================================================ moving things
   private updateShells(dt: number) {
+    const own = this.loaded && this.tanks.get(this.loaded.id); if (own && own.alive && !own.hidden && dt > 0) { const m = own.muzzle(); this.fx.carry(this.loaded!.item, m.x, m.y, 0, 0, dt); }
     this.shells = this.shells.filter((s) => {
       s.t += dt;
       if (s.drill) {
@@ -465,7 +474,7 @@ export class BattleScene extends Phaser.Scene {
       s.img.setPosition(x, y).setRotation(spin ? s.t * 9 : Math.atan2(vy, vx));
       if (y >= this.hazardY && !s.wet) { s.wet = true; const k = MAPS[useHud.getState().config!.map].hazard; if (k !== 'void' && s.visual !== 'fly' && !this.terrain.solid(x, y)) { this.fx.splash(x, this.hazardY + 12, 0.5); sound()?.sfx(k === 'lava' ? 'burn' : 'splash', this.place(x)); } }
       if (s.visual === 'fly') { const o = this.tanks.get(s.owner)!, a = Math.atan2(vy, Math.abs(vx)) * Math.sign(vx || 1); if (o.flying) o.jump(x, y - 2, clamp(a * 0.55, -0.7, 0.7)); s.img.setFlipY(vx < 0).setRotation(vx < 0 ? Math.PI + a * 0.55 : a * 0.55).setPosition(x, y + 3); }
-      if (dt > 0) this.fx.trail(s.visual, x, y, vx, vy, dt);
+      if (dt > 0) { this.fx.trail(s.visual, x, y, vx, vy, dt); if (s.skill) this.fx.carry(s.skill, x, y, vx, vy, dt); }
       if (s.main) sound()?.loop('whistle', 'whistle').set(clamp(0.5 + vy / 1400, 0, 1), 0.05 + 0.16 * clamp(Math.hypot(vx, vy) / 900, 0, 1));
       return true;
     });
@@ -925,12 +934,13 @@ export class BattleScene extends Phaser.Scene {
     void this.send({ type: 'FIRE', angle: h.angle, power, direction: t.dir, weaponId: h.weapon }).then((r) => { if (!r.ok && r.error !== 'ALREADY_FIRED') { this.fired = false; this.syncHud(); } });
   };
   item = (id: ItemId) => { const h = useHud.getState(); if (!h.myTurn) return; if (ITEMS[id].aim) {
-      const on = h.teleporting !== id; useHud.setState({ teleporting: on ? id : null }); if (!on) { this.recenter(); return; }
-      // the beam is for a rival: bring it into the picture first, so one tap is enough
-      const t = this.me, foe = id === 'LASER' && t ? this.rival(t) : null; if (foe && t && !this.both(t, foe)) { this.mode = 'point'; this.point = { x: foe.x, y: foe.y - 40, until: Infinity }; } return;
-    } void this.send({ type: 'ITEM', itemId: id }); };
+      const on = h.teleporting !== id; useHud.setState({ teleporting: on ? id : null }); if (!on) this.recenter(); return;
+    }
+    // a skill in the barrel needs a shell to carry it, not the glider
+    if (ITEMS[id].rides) useHud.setState({ flying: false, teleporting: null });
+    void this.send({ type: 'ITEM', itemId: id }); };
   /** Arms or disarms the glider: the next shot carries the tank. */
-  fly = () => { const h = useHud.getState(), s = h.self ? this.state.get(h.self) : null; if (!this.me) return; if (s!.flyCd > 0) { this.refuse('FLY_COOLDOWN', 'perks'); return; } useHud.setState({ flying: !h.flying, teleporting: null }); sound()?.sfx('item'); };
+  fly = () => { const h = useHud.getState(), s = h.self ? this.state.get(h.self) : null; if (!this.me) return; if (s!.flyCd > 0) { this.refuse('FLY_COOLDOWN', 'perks'); return; } if (!h.flying && h.armed) this.item(h.armed); useHud.setState({ flying: !h.flying, teleporting: null }); sound()?.sfx('item'); };
   /** The keys 1, 2, ...: what was brought along, in the order of the buttons. */
   /** An improved shell looks it: up to half as big again. Only the picture grows, never what the simulation counts with. */
   /** steps driven in this turn */ private ran = 0;

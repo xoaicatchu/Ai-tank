@@ -10,5 +10,5 @@
 @media (orientation: portrait) { .home .add-home { align-self: flex-end; min-height: 38px; margin-top: 7px; padding: 4px 12px; font-size: 14.5px; position: relative; } .home .add-home::after { content: ''; position: absolute; inset: -4px 0; } }
 @media (orientation: portrait) and (max-height: 640px) { .home .add-home { display: none; } }
 @media (orientation: landscape) and (max-height: 520px) { .home .add-home { display: none; } /* the settings have it: here it would cover the tank */
-  @media (min-width: 721px) { .home:has(.who-acc) .setup { margin-top: -38px; } } .home .home-off { white-space: nowrap; } .home .mode.mode { height: 60px; } }
+  .home .home-off { white-space: nowrap; } .home .mode.mode { height: 60px; } }
 @media (orientation: portrait) and (min-width: 600px) { .home .modes:has(.mode-slim) { grid-template-columns: repeat(6, 1fr); } .home .modes:has(.mode-slim) .mode { grid-column: span 2; } .home .modes:has(.mode-slim) .mode:nth-child(-n + 2) { grid-column: span 3; } }

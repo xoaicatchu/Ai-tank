@@ -262,31 +262,57 @@ describe('what works really works', () => {
     expect(dealt({ power: 1.2 }).dmg).toBeCloseTo(plain * 1.2, -1);
     expect(dealt({ shells: { STANDARD: 5 } }).dmg).toBeCloseTo(plain * 1.3, -1);
   });
-  /** `a` uses a skill with a rival `b` far away; what happened, once it is all over */
+  /** `a` presses a skill; what happened, once it is all over */
   const used = (itemId: ItemId, o: { x?: (b: { x: number }) => number; a?: Partial<PlayerSetup>; before?: (g: ReturnType<typeof game>) => void } = {}) => {
-    const g = game([setup('a', 0, { loadout: [itemId], ...o.a }), setup('b', 1, { type: 'FALCON' })]); g.until('a'); o.before?.(g); const a = g.m.tank('a')!, b = g.m.tank('b')!, h = { a: a.hp, b: b.hp }, r = g.act('a', { type: 'ITEM', itemId, x: o.x?.(b) }); expect(r).toEqual({ ok: true });
+    const g = game([setup('a', 0, { loadout: [itemId], ...o.a }), setup('b', 1, { type: 'TITAN' })]); g.until('a'); o.before?.(g); const a = g.m.tank('a')!, b = g.m.tank('b')!, h = { a: a.hp, b: b.hp }, r = g.act('a', { type: 'ITEM', itemId, x: o.x?.(b) }); expect(r).toEqual({ ok: true });
     return { g, a, b, lost: h.b - b.hp, won: a.hp - h.a, left: a.items[itemId] };
   };
-  it('every skill does its work at once and leaves the shot of the turn', () => {
-    const thin = 1 - TANKS.FALCON.armor;
-    const m = used('MISSILE'); expect(m.g.of('projectile:spawn').map((e) => e.visual)).toEqual(['rocket', 'rocket', 'rocket']); expect(m.lost).toBeCloseTo(SKILL.missile * SKILL.missiles * thin, -1); expect(m.left).toBe(ITEMS.MISSILE.uses - 1); expect(m.g.of('terrain:destroy')).toHaveLength(0);
-    const l = used('LASER', { x: (b) => b.x + 6 }); expect(l.lost).toBeGreaterThanOrEqual(Math.floor(SKILL.laser * thin)); expect(l.lost).toBeLessThan(SKILL.laser * thin + 60); /* it may drop into the hole */ expect(l.g.of('terrain:destroy')).toHaveLength(1); expect(l.g.of('fx:laser')).toHaveLength(1);
-    const f = used('BURN'); expect(f.lost).toBeGreaterThan(80); const hp = f.b.hp; f.g.act('a', { type: 'SKIP' }); expect(f.g.m.current!.id).toBe('b'); expect(f.b.hp).toBeLessThan(hp - 60);
-    const d = used('DRAIN', { before: (g) => { g.m.tank('a')!.hp = 400; } }); expect(d.lost).toBeGreaterThan(100); expect(d.won).toBe(d.lost);
-    const r = used('REPAIR', { before: (g) => { g.m.tank('a')!.hp = 400; } }); expect(r.won).toBe(300); const s = used('SHIELD'); expect(s.a.shield).toBe(250);
-    for (const u of [m, l, f, d, r, s]) { if (u !== f) expect(u.g.fire('a')).toEqual({ ok: true }); }
+  /** the same shot of `a` with a skill in it or without: right on `b`, or nowhere near */
+  const shot = (itemId: ItemId | null, o: { miss?: boolean; bhp?: number; a?: Partial<PlayerSetup> } = {}) => {
+    const g = game([setup('a', 0, { loadout: [itemId ?? 'SHIELD'], ...o.a }), setup('b', 1, { type: 'TITAN' })]); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!; a.hp = 400; if (o.bhp) b.hp = o.bhp; const before = b.hp;
+    if (itemId) { expect(g.act('a', { type: 'ITEM', itemId })).toEqual({ ok: true }); expect([a.hp, b.hp, b.statuses.length, a.items[itemId]]).toEqual([400, before, 0, ITEMS[itemId].uses]); /* the press alone does nothing */ }
+    let best = 0; for (let p = 40; p < 75 && !best; p++) { const r = previewShot(g.m.terrain, { ...a, angle: 55, power: p, dir: a.dir, spec: WEAPONS.STANDARD.projectile }, g.m.env, [tankCircle(b.x, b.y, TANK_HIT_RADIUS)]); if (r.hit === 0) best = p; } expect(best).toBeGreaterThan(0);
+    expect(g.fire('a', { angle: 55, power: o.miss ? 15 : best, direction: a.dir })).toEqual({ ok: true });
+    return { g, a, b, lost: before - b.hp, won: a.hp - 400, left: itemId ? a.items[itemId]! : 0 };
+  };
+  const RIDES = (Object.keys(ITEMS) as ItemId[]).filter((i) => ITEMS[i].rides), thick = 1 - TANKS.TITAN.armor;
+  it('attack skills and the freeze go with the shell and work only on whom it hits', () => {
+    expect(RIDES).toEqual(['MISSILE', 'LASER', 'BURN', 'DRAIN', 'FREEZE']); const bare = shot(null);
+    expect(bare.lost).toBeGreaterThan(200); expect(bare.won).toBe(0);
+    for (const id of RIDES) { const s = shot(id); expect(s.g.of('item:hit')).toMatchObject([{ tankId: 'a', itemId: id, target: 'b' }]); expect(s.g.of('item:miss')).toHaveLength(0); expect(s.left).toBe(ITEMS[id].uses - 1); expect(s.lost).toBeGreaterThan(bare.lost + 50); expect(s.g.of('projectile:spawn')[0].skill).toBe(id); }
+    const m = shot('MISSILE'); expect(m.g.of('projectile:spawn').map((e) => e.visual)).toEqual(['shell', 'rocket', 'rocket', 'rocket']); expect(m.lost - bare.lost).toBeCloseTo(SKILL.missile * SKILL.missiles * thick, -1);
+    expect(shot('LASER').g.of('terrain:destroy').length).toBe(bare.g.of('terrain:destroy').length + 1);
+    const d = shot('DRAIN'); expect(d.won).toBe(d.lost - bare.lost); expect(d.won).toBe(Math.round(SKILL.drain * thick));
+    const f = shot('BURN'); expect(f.g.m.zones).toHaveLength(1); expect(f.g.m.zones[0].damage).toBe(SKILL.fire); const hp = f.b.hp; f.g.settle(); expect(f.g.m.current!.id).toBe('b'); expect(f.b.hp).toBeLessThan(hp - 60);
   });
-  it('a shot fired while a skill is still at work comes after it', () => {
-    const { g } = used('MISSILE'), last = Math.max(...g.events.map((e) => e.at)); expect(last).toBeGreaterThan(g.now + 900); g.fire('a'); expect(g.of('weapon:fire')[0].at).toBeGreaterThanOrEqual(last);
+  it('a miss wastes the skill and gives nothing', () => {
+    for (const id of RIDES) { const s = shot(id, { miss: true }); expect(s.lost).toBe(0); expect(s.won).toBeLessThanOrEqual(0); expect(s.b.statuses).toEqual([]); expect(s.g.m.zones).toHaveLength(0); expect(s.left).toBe(ITEMS[id].uses - 1); expect(s.g.of('item:hit')).toHaveLength(0); expect(s.g.of('item:miss')).toMatchObject([{ tankId: 'a', itemId: id }]); }
+  });
+  it('a loaded skill can be taken out again, is replaced by the other one, and costs nothing without a shot', () => {
+    const g = game([setup('a', 0, { loadout: ['DRAIN', 'MISSILE'] }), setup('b', 1)]); g.until('a'); const a = g.m.tank('a')!, press = (itemId: ItemId) => { expect(g.act('a', { type: 'ITEM', itemId })).toEqual({ ok: true }); return g.m.armed; };
+    expect(press('DRAIN')).toBe('DRAIN'); expect(g.m.snapshot(0).armed).toBe('DRAIN'); expect(press('DRAIN')).toBe(null); expect(press('DRAIN')).toBe('DRAIN'); expect(press('MISSILE')).toBe('MISSILE');
+    g.act('a', { type: 'SKIP' }); expect(g.m.armed).toBe(null); expect(a.items).toEqual({ DRAIN: 2, MISSILE: 2 }); g.until('a'); press('DRAIN'); expect(g.act('a', { type: 'FLY', angle: 60, power: 30, direction: 1 })).toEqual({ ok: true }); g.settle(); expect(a.items.DRAIN).toBe(2); expect(g.m.armed).toBe(null);
+  });
+  it('one shot sets a skill off once, however many shells it has', () => {
+    for (const w of ['TRIPLE', 'CLUSTER_BOMB'] as WeaponId[]) { const g = game([setup('a', 0, { loadout: ['DRAIN'] }), setup('b', 1, { type: 'TITAN' })]); const a = g.m.tank('a')!, b = g.m.tank('b')!; b.hp = b.maxHp = 9000; a.hp = 300; const r = new Resolver(g.m, a, WEAPONS[w]); r.load('DRAIN', 1); for (let i = 0; i < 3; i++) r.impact(WEAPONS[w].impact, { x: b.x, y: b.y - 15, vx: 0, vy: 100, direct: b, critical: false, projectile: 0 }); r.run(); expect(r.events.filter((e) => e.body.type === 'item:hit')).toHaveLength(1); expect(a.hp - 300).toBe(Math.round(SKILL.drain * thick)); }
+  });
+  it('neither the level nor the kind of the shell makes a skill stronger, the gun does', () => {
+    const drain = (a: Partial<PlayerSetup>) => shot('DRAIN', { a: { loadout: ['DRAIN'], ...a } }).won, plain = drain({}); expect(drain({ shells: { STANDARD: 5 } })).toBe(plain); expect(drain({ power: 1.2 })).toBeCloseTo(plain * 1.2, -1);
+  });
+  it('repair and shield work at once and leave the shot of the turn', () => {
+    const r = used('REPAIR', { before: (g) => { g.m.tank('a')!.hp = 400; } }); expect(r.won).toBe(300); const s = used('SHIELD'); expect(s.a.shield).toBe(250); for (const u of [r, s]) { expect(u.left).toBe(1); expect(u.g.fire('a')).toEqual({ ok: true }); }
   });
   it('a frozen tank loses exactly one turn, whatever it tries', () => {
-    const { g, b, lost } = used('FREEZE'); expect(lost).toBeGreaterThan(30); expect(b.statuses).toEqual([{ kind: 'iced', turns: 1 }]);
-    g.act('a', { type: 'SKIP' }); expect(g.m.current!.id).toBe('b'); expect(g.fire('b')).toEqual({ ok: false, error: 'FROZEN' }); g.wait(1500); expect(g.m.current!.id).toBe('b'); g.wait(900); expect(g.m.current!.id).toBe('a'); expect(b.statuses).toEqual([]);
+    const { g, b } = shot('FREEZE'); expect(b.statuses).toEqual([{ kind: 'iced', turns: 1 }]);
+    g.settle(); expect(g.m.current!.id).toBe('b'); expect(g.fire('b')).toEqual({ ok: false, error: 'FROZEN' }); g.wait(1500); expect(g.m.current!.id).toBe('b'); g.wait(900); expect(g.m.current!.id).toBe('a'); expect(b.statuses).toEqual([]);
     expect(g.act('a', { type: 'ITEM', itemId: 'FREEZE' })).toEqual({ ok: false, error: 'NO_ITEM' }); g.act('a', { type: 'SKIP' }); expect(g.fire('b')).toEqual({ ok: true });
   });
-  it('a skill can win the battle', () => { const { g, b } = used('MISSILE', { before: (g) => { g.m.tank('b')!.hp = 20; } }); expect(b.alive).toBe(false); g.settle(); expect(g.m.result).toMatchObject({ winner: 0 }); });
-  it('skills need a target or a place, and hurt no friend', () => {
-    const g = game([setup('a', 0, { loadout: ['LASER', 'REPAIR'] }), setup('b', 1)]); g.until('a'); expect(g.act('a', { type: 'ITEM', itemId: 'LASER' })).toEqual({ ok: false, error: 'BAD_TARGET' }); expect(g.act('a', { type: 'ITEM', itemId: 'REPAIR' })).toEqual({ ok: false, error: 'BAD_TARGET' }); expect(g.m.tank('a')!.items).toEqual({ LASER: ITEMS.LASER.uses, REPAIR: ITEMS.REPAIR.uses });
+  it('a skill can win the battle, and drains also when the shell alone was enough', () => {
+    const bare = shot(null).lost, m = shot('MISSILE', { bhp: bare + 40 }); expect(m.b.alive).toBe(false); m.g.settle(); expect(m.g.m.result).toMatchObject({ winner: 0 });
+    const d = shot('DRAIN', { bhp: 20 }); expect(d.b.alive).toBe(false); expect(d.won).toBe(SKILL.drain); expect(d.g.of('item:hit')).toHaveLength(1);
+  });
+  it('a skill that cannot work is refused and kept', () => {
+    const g = game([setup('a', 0, { loadout: ['TELEPORT', 'REPAIR'] }), setup('b', 1)]); g.until('a'); expect(g.act('a', { type: 'ITEM', itemId: 'TELEPORT' })).toEqual({ ok: false, error: 'BAD_TARGET' }); expect(g.act('a', { type: 'ITEM', itemId: 'REPAIR' })).toEqual({ ok: false, error: 'BAD_TARGET' }); expect(g.m.tank('a')!.items).toEqual({ TELEPORT: ITEMS.TELEPORT.uses, REPAIR: ITEMS.REPAIR.uses });
   });
   const hitBy = (type: TankTypeId, talents: TalentId[] = [], target: Partial<PlayerSetup> = {}, hp?: number) => { const g = game([setup('a', 0, { type, talents }), setup('b', 1, target)]); g.until('a'); const a = g.m.tank('a')!, b = g.m.tank('b')!; a.hp = 500; if (hp) b.hp = hp; const h0 = b.hp, r = new Resolver(g.m, a, WEAPONS.STANDARD); r.impact(WEAPONS.STANDARD.impact, { x: b.x, y: b.y - 15, vx: 0, vy: 100, direct: b, critical: false, projectile: 0 }); r.run(); return { lost: h0 - b.hp, healed: a.hp - 500, fire: g.m.zones.length }; };
   it('every tank has something only it does, and level 10 makes it stronger', () => {

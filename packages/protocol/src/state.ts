@@ -55,7 +55,7 @@ export interface MatchSnapshot {
   matchId: string; engine: string; seq: number; serverTime: number;
   config: MatchConfig; width: number; height: number; players: number;
   round: number; turnId: number; current: string | null; phase: Phase;
-  turnEndsAt: number; resolveEndsAt: number; wind: number; itemUsed: boolean;
+  turnEndsAt: number; resolveEndsAt: number; wind: number; itemUsed: boolean; /** the skill loaded into the shot of this turn */ armed?: ItemId | null;
   tanks: TankState[]; zones: ZoneState[]; crates: CrateState[];
   /** Terrain = generateMap(map, seed) followed by these operations */
   carves: CarveOp[]; checksum: number;

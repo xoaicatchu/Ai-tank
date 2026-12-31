@@ -53,7 +53,7 @@ export class LocalSession implements Session {
   private first: MatchSnapshot; private again: MatchSnapshot | null = null; private changed = false;
   constructor(readonly config: MatchConfig, readonly players: PlayerSetup[], readonly mine: string[], old?: Saved) {
     this.matchId = old?.id ?? `local-${actionId()}`;
-    this.match = new Match(this.matchId, config, players, (e) => { this.queue.push(...e); this.log.push(...e); this.changed ||= e.some((x) => ['turn:start', 'weapon:fire', 'tank:fly', 'item:use'].includes(x.type)); });
+    this.match = new Match(this.matchId, config, players, (e) => { this.queue.push(...e); this.log.push(...e); this.changed ||= e.some((x) => ['turn:start', 'weapon:fire', 'tank:fly', 'item:use', 'item:arm'].includes(x.type)); });
     this.team = mine.length === 1 ? players.find((p) => p.id === mine[0])!.team : null;
     if (old) {
       this.match.load(old.state); this.clock = old.clock; this.first = old.first; this.log.push(...old.log); this.saved = old.saved; this.run = old.run;

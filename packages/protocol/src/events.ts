@@ -2,7 +2,7 @@ import type { ItemId, StatusKind, WeaponId } from '@tl/shared';
 import type { CarveOp } from '@tl/physics';
 import type { CrateState, MatchResult, TankState, ZoneState } from './state';
 
-export type HitTag = 'direct' | 'critical' | 'burn' | 'gas' | 'fall' | 'drown' | 'shock';
+export type HitTag = 'direct' | 'critical' | 'burn' | 'gas' | 'fall' | 'drown' | 'shock' | 'skill';
 
 /**
  * Server → client match events. The `type` is also the WebSocket event name.
@@ -18,7 +18,7 @@ export type EventBody =
   | { type: 'tank:motion'; tankId: string; /** x,y,tilt triplets */ path: number[]; dt: number; splash?: boolean }
   | { type: 'weapon:select'; tankId: string; weaponId: WeaponId }
   | { type: 'weapon:fire'; tankId: string; weaponId: WeaponId; angle: number; power: number; dir: 1 | -1; ammoLeft: number; duration: number }
-  | { type: 'projectile:spawn'; id: number; owner: string; weaponId: WeaponId; visual: string; /** x,y pairs */ path: number[]; dt: number; end: 'impact' | 'split' | 'lost'; trimmed?: boolean }
+  | { type: 'projectile:spawn'; id: number; owner: string; weaponId: WeaponId; visual: string; /** x,y pairs */ path: number[]; dt: number; end: 'impact' | 'split' | 'lost'; trimmed?: boolean; /** the skill it carries */ skill?: ItemId }
   | { type: 'projectile:bounce'; id: number; x: number; y: number; nx: number; ny: number }
   | { type: 'projectile:drill'; id: number; x: number; y: number; x2: number; y2: number; duration: number }
   | { type: 'projectile:impact'; id: number; weaponId: WeaponId; x: number; y: number; radius: number; damage: number; kind: 'explode' | 'split' | 'mark' }
@@ -42,7 +42,13 @@ export type EventBody =
   | { type: 'fx:laser'; x: number; y: number; wait: number; duration: number }
   | { type: 'fx:drain'; from: string; to: string; duration: number }
   | { type: 'fx:ignite'; x: number; y: number }
-  | { type: 'item:use'; tankId: string; itemId: ItemId; left: number; /** whom it is meant for */ target?: string; /** how long it takes, ms: a shot waits for it */ busy?: number; x?: number; y?: number; tilt?: number }
+  /** a skill was loaded into the shot of this turn, or taken out again */
+  | { type: 'item:arm'; tankId: string; itemId: ItemId | null }
+  /** the shell that carried a skill hurt an enemy, or nobody */
+  | { type: 'item:hit'; tankId: string; itemId: ItemId; target: string }
+  | { type: 'item:miss'; tankId: string; itemId: ItemId; x: number; y: number }
+  /** used at once, or fired with the shell */
+  | { type: 'item:use'; tankId: string; itemId: ItemId; left: number; x?: number; y?: number; tilt?: number }
   | { type: 'tank:fly'; tankId: string; angle: number; power: number; dir: 1 | -1; cd: number }
   | { type: 'tank:land'; tankId: string; x: number; y: number; tilt: number }
   | { type: 'crate:drop'; crate: CrateState; path: number[]; dt: number }

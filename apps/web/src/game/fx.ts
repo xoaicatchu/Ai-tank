@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { hexNum, THEMES } from '@tl/assets';
-import { WEAPONS, type MapId, type WeaponId } from '@tl/shared';
+import { WEAPONS, type ItemId, type MapId, type WeaponId } from '@tl/shared';
 import type { ZoneState } from '@tl/protocol';
 import { Flames, type FireAt } from './flame';
 import { Particles, type PDef } from './particles';
@@ -210,6 +210,8 @@ export class Fx {
   }
 
   // ------------------------------------------------ trails, called every frame of flight
+  /** The skill a shell carries, on top of the trail of the shell; the same light waits at the muzzle while it is loaded. */
+  carry(id: ItemId, x: number, y: number, vx: number, vy: number, dt: number) { this.trail(`skill-${id}`, x, y, vx, vy, dt); }
   trail(v: string, x: number, y: number, vx: number, vy: number, dt: number) {
     const per = (rate: number, f: () => PDef) => { const k = rate * dt * Math.min(1, this.o.density + 0.25); for (let i = Math.floor(k + Math.random()); i > 0; i--) { const q = Math.random(); const d = f(); d.x -= vx * dt * q; d.y -= vy * dt * q; this.p.emit(d); } };
     const puff = (rate: number, c0: number, c1: number, s = 0.2, life = 0.9, a = 0.42, lit?: number) => per(rate * 0.75, () => ({ frame: Math.random() < 0.5 ? 'fx-smoke1' : 'fx-smoke2', x, y, vx: R(-5, 5) + vx * 0.05, vy: R(-9, 3) + vy * 0.05, wind: 3, life: R(0.5, 0.85) * life, s0: s * 0.55, s1: s * R(0.85, 1.25), a0: Math.max(0.62, a), c0: lit ?? c0, c1: lit ? c0 : c1, cp: lit ? 5 : 1, rot: R(0, 6), vr: R(-0.6, 0.6), z: 7.5 }));
@@ -240,6 +242,11 @@ export class Fx {
       case 'gas': puff(40, 0xc4ea62, 0x86ad3a, 0.36, 1.7, 0.34); drops(16, 0xd8ff7a, 0x5fa315, 400); halo(30, 0x9ae62e, 0.35); break;
       case 'beacon': glow(60, 0xffc46b, 0x9d0208, 0.26); drops(30, 0xffd9a0, 0xd62800); halo(56, 0xff5a1f, 0.8); break;
       case 'meteor': glow(170, 0xffe08a, 0xd62800, 0.72, 0.5); puff(90, 0x3a2620, 0x1a1315, 0.7, 2, 0.66, 0xff7a2a); drops(56, 0xffd27a, 0xff4d00); halo(120, 0xff7a1f, 0.85); break;
+      case 'skill-MISSILE': glow(70, 0xffe08a, 0xff5a00, 0.34, 0.4); drops(46, 0xffe0a0, 0xff6a14, 160); halo(96, 0xff8a3c, 0.9); break;
+      case 'skill-LASER': streak(70, 0xffffff, 0xf472b6, 0.9, 0.34); glow(46, 0xffd6ee, 0xe0329a, 0.3, 0.34); halo(96, 0xf472b6, 1); break;
+      case 'skill-BURN': glow(150, 0xffe37a, 0xe02a00, 0.46, 0.5); drops(26, 0xffd36b, 0xe02a00, -120); halo(104, 0xffa01f, 0.9); break;
+      case 'skill-DRAIN': glow(90, 0xff9aa8, 0xc80f35, 0.34, 0.5); drops(50, 0xff5a70, 0xa00822, 420); halo(96, 0xff2f4f, 0.95); break;
+      case 'skill-FREEZE': per(90, () => ({ frame: 'fx-flake', x: x + R(-14, 14), y: y + R(-14, 14), vx: R(-34, 34), vy: R(-20, 40), life: R(0.4, 1), s0: R(0.3, 0.7), s1: 0.05, c0: 0xffffff, c1: 0x6fd6ff, add: true })); halo(96, 0x7fdcff, 1); break;
       // the turret that a wreck throws into the air
       case 'wreck': puff(46, 0x37312f, 0x171518, 0.34, 1.9, 0.7, 0xff8a3a); glow(60, 0xffc66b, 0xd63000, 0.22, 0.34); halo(44, 0xff7a2a, 0.5); break;
     }
