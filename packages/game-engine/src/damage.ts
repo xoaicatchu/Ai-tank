@@ -30,7 +30,6 @@ export function finalDamage(strategy: DamageStrategy, c: DamageContext): number 
   let d = strategy(c) * c.multiplier;
   if (d <= 0) return 0;
   const target = TANKS[c.target.type];
-  if (c.tag === 'thorns') return Math.max(1, Math.round(d)); // it was weighed once already
   if (c.attacker && c.weapon?.tags.includes('electric')) d *= 1 + TANKS[c.attacker.type].electricBonus;
   if (c.tag === 'burn') d *= 1 - target.burnResist;
   if (c.tag !== 'fall' && c.tag !== 'gas') d *= 1 - target.armor;

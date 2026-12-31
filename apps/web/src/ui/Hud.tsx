@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as PE, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { ITEM_PATHS } from '@tl/assets';
-import { FLY_COOLDOWN, HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, WEAPONS, type ItemId, type StatusKind } from '@tl/shared';
+import { FLY_COOLDOWN, HP_NOTCH, ITEMS, MAPS, MAX_WIND, TANKS, WEAPONS } from '@tl/shared';
 import { along, battle, CHARGE_SECONDS } from '../game/BattleScene';
 import { teamColor } from '../game/hudInk';
 import { click } from '../game/sound';
@@ -23,11 +23,9 @@ const useShape = () => useSyncExternalStore(watchSize, shape);
 const thumbs = () => shape() !== 'wide' || matchMedia('(pointer: coarse)').matches;
 const useThumbs = () => useSyncExternalStore(watchSize, thumbs);
 
-/** what the signs beside the health bar are painted with */
-const TINT: Partial<Record<StatusKind, string>> = { cloak: 'text-[#c4b5fd]', double: 'text-[#f87171]', power: 'text-[#ff9a5c]', ignite: 'text-[#fbbf24]', thorns: 'text-[#5eead4]' };
 function Status({ t }: { t: HudTank }) {
   const { t: tr } = useT();
-  return <span className="side-status">{t.shield > 0 && <span className="num side-shield" title={tr('shield')}><ItemIcon id="SHIELD" />{t.shield}</span>}{t.statuses.map((s) => s.kind === 'frozen' ? <Icon key="f" n="frozen" className="text-[#8be4fb]" /> : s.kind === 'emp' ? <Icon key="e" n="emp" className="text-[#7dd3fc]" /> : <ItemIcon key={s.kind} id={s.kind.toUpperCase() as ItemId} className={TINT[s.kind]} />)}</span>;
+  return <span className="side-status">{t.shield > 0 && <span className="num side-shield" title={tr('shield')}><ItemIcon id="SHIELD" />{t.shield}</span>}{t.statuses.map((s) => s.kind === 'emp' ? <Icon key="e" n="emp" className="text-[#7dd3fc]" /> : <Icon key={s.kind} n="frozen" className="text-[#8be4fb]" />)}</span>;
 }
 /** light, body and shade of the health bar */
 const hpInk = (q: number): Vars => (q > 0.5 ? { '--k0': '#c9ff9a', '--k': '#4fd13f', '--k1': '#157a2c' } : q > 0.25 ? { '--k0': '#fff0a8', '--k': '#ffab1f', '--k1': '#a5520a' } : { '--k0': '#ffb7a8', '--k': '#f7303c', '--k1': '#8a0a1c' });
@@ -117,7 +115,7 @@ export function Hud() {
     {tall && <Edge />}
     {h.banner?.boss && <div key={h.banner.key} className="boss-in" role="status"><b><Icon n="crown" />{h.banner.text}<Icon n="crown" /></b><span>{h.banner.sub}</span></div>}
     {h.banner && !h.banner.boss && <div key={h.banner.key} className="banner"><b>{h.banner.text}</b>{h.banner.sub && <span>{h.banner.sub}</span>}</div>}
-    {touch && (h.teleporting || h.placing) && <div className="tip"><div className="tip-in">{t(h.placing ? 'placeTarget' : 'pickSpot')}</div><Cap label={t('cancel')} className="wide" onClick={() => useHud.setState({ teleporting: false, placing: false })}>{t('cancel')}</Cap></div>}
+    {touch && (h.teleporting || h.placing) && <div className="tip"><div className="tip-in">{t(h.placing ? 'placeTarget' : h.teleporting === 'LASER' ? 'pickBeam' : 'pickSpot')}</div><Cap label={t('cancel')} className="wide" onClick={() => { useHud.setState({ teleporting: null, placing: false }); battle()?.recenter(); }}>{t('cancel')}</Cap></div>}
 
     {!watch && touch && <Thumbs self={self} dock={dock} />}
     {!watch && !touch && <Deck self={self} dock={dock} />}

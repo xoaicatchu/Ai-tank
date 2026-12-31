@@ -6,12 +6,11 @@
 
 ## Skill và bàn
 
-- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 9 skill chia 3 nhóm. Mỗi lượt dùng tối đa 1 skill. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có. Luyện tập có đủ mọi skill.
-  - Tấn công: Đạn nặng ×3 (mạnh thêm 60%, nổ rộng thêm 35%), Bắn đúp ×2, Đạn cháy ×3 (140 mỗi vòng, 3 vòng).
-  - Phòng thủ: Sửa xe ×2 (30% máu, ít nhất 300), Lá chắn ×2 (30% máu, ít nhất 300), Phản đòn ×3 (chịu nửa sát thương, nửa kia dội lại kẻ bắn).
-  - Chiến thuật: Dịch xe ×3, Tàng hình ×3 (không bị trúng thì phát kế mạnh thêm 60%), Tiếp tế ×2 (thêm 1 viên mỗi loại đạn trừ bom nguyên tử, hồi 15% máu, đầy xăng).
-- Mỗi xe có một nội tại luôn chạy, không tốn ô skill: Ranger Thiện xạ, Titan Lì đòn, Falcon Đà chạy, Phantom Hút máu, Thunder Giật điện, Inferno Bén lửa; 6 xe mua bằng xu xem bảng Xe. Số liệu: `trait` trong `packages/shared/src/tanks.ts`.
-- Bom nguyên tử không cộng với skill nào.
+- Mỗi trận mang đúng 2 skill, chọn ở đầu màn hình chính trong 8 skill chia 2 nhóm. Mỗi lượt dùng tối đa 1 skill. Server cũng chỉ nhận tối đa 2, máy cũng chỉ mang 2. Bay, lái xe và 6 loại đạn luôn có. Luyện tập có đủ mọi skill. Bấm là thấy tác dụng ngay, phát bắn của lượt vẫn còn.
+  - Tấn công: Tên lửa ×2 (3 quả tự tìm địch gần nhất, 70 mỗi quả), Laser ×2 (chạm bản đồ, tia từ trời 240 sát thương, bán kính 80), Thiêu đốt ×2 (120 ngay, để lại lửa 100 mỗi lượt trong 3 vòng), Hút máu ×2 (lấy 150 máu địch gần nhất).
+  - Phòng thủ và khống chế: Sửa xe ×2 (30% máu, ít nhất 300), Lá chắn ×2 (25% máu, ít nhất 250), Đóng băng ×1 (50 sát thương, địch mất lượt kế tiếp), Dịch xe ×3.
+  - Giả lập 90 trận mỗi skill, hai máy khó ngang nhau, một bên mang 1 skill và bên kia không mang: thắng 54 đến 68%, riêng Dịch xe 43% vì máy dùng chưa khéo. Lá chắn cao nhất (68%) nên sau đó giảm từ 30% xuống 25% máu. Số liệu: `SKILL` trong `packages/shared/src/items.ts`.
+- Mỗi xe có một nội tại luôn chạy, không tốn ô skill: Ranger Thiện xạ, Titan Lì đòn, Falcon Đà chạy, Phantom Khát máu, Thunder Giật điện, Inferno Bén lửa; 6 xe mua bằng xu xem bảng Xe. Số liệu: `trait` trong `packages/shared/src/tanks.ts`.
 - Thắng thì sang bàn kế tiếp ở bản đồ khác, gặp đối thủ khác. Thua thì đánh trận khác ở cùng số bàn, cũng đổi bản đồ và đối thủ. Số bàn được lưu.
 - Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 4,5%, bắn đau hơn 2%. Từ bàn 9 chỉ hiện nửa đầu đường đạn. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
 
@@ -57,7 +56,7 @@ Cùng góc, cùng lực, cùng gió thì mọi loại đạn của mọi xe bay 
 | Ranger | Có sẵn | ×1 | 1 | 1000 | 8% | Thiện xạ: Trúng thẳng vào xe địch mạnh thêm 10 (25)%. |
 | Titan | Có sẵn | ×1 | 1 | 1120 | 13% | Lì đòn: Dưới nửa máu thì chịu ít hơn 20 (35)% sát thương. |
 | Falcon | Có sẵn | ×1 | 1 | 1060 | 6% | Đà chạy: Chạy một đoạn trước khi bắn thì phát đó mạnh thêm 20 (40)%. |
-| Phantom | Có sẵn | ×1 | 1 | 980 | 5% | Hút máu: Hồi máu bằng 20 (35)% sát thương gây ra. |
+| Phantom | Có sẵn | ×1 | 1 | 980 | 5% | Khát máu: Hồi máu bằng 20 (35)% sát thương gây ra. |
 | Thunder | Có sẵn | ×1 | 1 | 1000 | 7% | Giật điện: Mỗi phát trúng giật thêm 60 (110) sát thương. |
 | Inferno | Có sẵn | ×1 | 1 | 1050 | 8% | Bén lửa: Trúng thẳng thì đất dưới xe địch cháy 2 vòng, 60 (110) mỗi vòng. |
 | Viper | 1.000 | ×1,1 | 2 | 1040 | 6% | Nọc độc: Trúng thẳng thì khói độc bám quanh xe địch 2 vòng, 60 (105) mỗi vòng. |

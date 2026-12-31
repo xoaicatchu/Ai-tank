@@ -1,0 +1,14 @@
+.add-home { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 5px 14px; color: #ffe2a3; font: 700 16px/1.1 var(--font-stencil); cursor: pointer; border: 0; border-radius: 9px; background: #121a26e6; box-shadow: inset 0 0 0 1.5px #ffb52e99; }
+.add-home:active { scale: .97; } .add-home .icon { width: 17px; height: 17px; fill: #ffb52e; }
+.add-sheet { width: min(520px, 100%); }
+.add-sheet ol { display: grid; gap: 9px; margin: 0; padding: 0; counter-reset: s; list-style: none; }
+.add-sheet li { position: relative; min-height: 38px; padding: 9px 12px 9px 50px; counter-increment: s; font-size: 16px; line-height: 21px; border-radius: 9px; background: #1c2634; }
+.add-sheet li::before { content: counter(s); position: absolute; left: 10px; top: 6px; width: 28px; font: 800 19px/28px var(--font-stencil); text-align: center; color: #2a1200; border-radius: 7px; background: #ffc24a; }
+.add-sheet p { display: grid; gap: 9px; margin-top: 12px; font-size: 15px; line-height: 20px; color: #dbe3ea; }
+.home .add-home { justify-self: start; align-self: flex-start; flex: none; margin-top: 8px; }
+/* upright: a small tag in the sky over the tank; very short screens keep it in the settings only */
+@media (orientation: portrait) { .home .add-home { align-self: flex-end; min-height: 38px; margin-top: 7px; padding: 4px 12px; font-size: 14.5px; position: relative; } .home .add-home::after { content: ''; position: absolute; inset: -4px 0; } }
+@media (orientation: portrait) and (max-height: 640px) { .home .add-home { display: none; } }
+@media (orientation: landscape) and (max-height: 520px) { .home .add-home { display: none; } /* the settings have it: here it would cover the tank */
+  .home:has(.who-acc) .setup { margin-top: -38px; } .home .home-off { white-space: nowrap; } .home .mode.mode { height: 60px; } }
+@media (orientation: portrait) and (min-width: 600px) { .home .modes:has(.mode-slim) { grid-template-columns: repeat(6, 1fr); } .home .modes:has(.mode-slim) .mode { grid-column: span 2; } .home .modes:has(.mode-slim) .mode:nth-child(-n + 2) { grid-column: span 3; } }

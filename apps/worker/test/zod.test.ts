@@ -9,7 +9,7 @@ const good: unknown[] = [
   { text: ' xin chào ' }, { mode: '1v1', ranked: true, loadout }, { settings, password: 'x', isPublic: true, loadout }, { settings, loadout }, { code: ' ab2cd ', loadout, spectate: true }, loadout, settings,
   { op: 'settings', settings: { turnSeconds: 40 } }, { op: 'team', team: 1 }, { op: 'loadout', loadout }, { op: 'addBot', level: 'hard' }, { op: 'kick', playerId: 'x' }, { op: 'host', playerId: 'x' }, { op: 'spectate', on: true },
 ];
-const junk = [undefined, null, 0, -1, 1.5, 1e9, 2 ** 60, NaN, Infinity, '', ' ', 'x'.repeat(400), 'STANDARD', '__proto__', true, [], [1], ['REPAIR', 'REPAIR'], ['REPAIR', 'SHIELD', 'DOUBLE'], {}, { a: 1 }, '#GGGGGG', 'RANDOM'];
+const junk = [undefined, null, 0, -1, 1.5, 1e9, 2 ** 60, NaN, Infinity, '', ' ', 'x'.repeat(400), 'STANDARD', '__proto__', true, [], [1], ['REPAIR', 'REPAIR'], ['REPAIR', 'SHIELD', 'FREEZE'], {}, { a: 1 }, '#GGGGGG', 'RANDOM'];
 it('accepts, rejects and cleans exactly like zod', async () => {
   vi.resetModules(); vi.doMock('zod', () => import('../src/zod')); const mine = await import('../../../packages/protocol/src/index'); expect(mine.IntentSchema).not.toBe(real.IntentSchema);
   let n = 0, passed = 0;

@@ -18,7 +18,7 @@ const IMPACT: Record<WeaponId, Boom> = {
   BLACK_HOLE: { len: 2, low: 36, cut: 600, tail: 0.9, ring: 70 }, NUKE: { len: 4, low: 28, cut: 850, crack: 1, tail: 1.6 }, AIR_STRIKE: { len: 0.8, low: 80, cut: 1500, crack: 0.8 },
   LIGHTNING: { len: 1.1, low: 90, cut: 5200, crack: 1.3 }, POISON: { len: 1.4, low: 150, cut: 1000, tail: 0.9 }, METEOR: { len: 1.2, low: 55, cut: 1200, crack: 0.9, tail: 0.4 },
 };
-export type SfxName = 'click' | 'load' | 'turn' | 'tick' | 'bounce' | 'hit' | 'destroyed' | 'debris' | 'win' | 'lose' | 'heal' | 'shield' | 'teleport' | 'item' | 'crate' | 'freeze' | 'plane' | 'split' | 'error' | 'splash' | 'pulse' | 'thunder' | 'servo' | 'burn' | 'hurt' | 'strike' | 'thud';
+export type SfxName = 'click' | 'load' | 'turn' | 'tick' | 'bounce' | 'hit' | 'destroyed' | 'debris' | 'win' | 'lose' | 'heal' | 'shield' | 'teleport' | 'item' | 'crate' | 'freeze' | 'plane' | 'split' | 'error' | 'splash' | 'pulse' | 'thunder' | 'servo' | 'burn' | 'hurt' | 'strike' | 'thud' | 'break' | 'lock' | 'laser' | 'drain';
 export interface Place { gain?: number; pan?: number }
 /** a little higher or lower every time, so that the same shell never sounds twice alike */
 const vary = (k: number) => 2 ** ((Math.random() * 2 - 1) * k / 12);
@@ -116,6 +116,11 @@ export class SoundKit {
       case 'item': this.tone(o, 660, 660, 0.09, 0.2, 'square'); this.tone(o, 990, 990, 0.16, 0.2, 'square', 0.08); break;
       case 'crate': this.hiss(o, 0.16, 0.5, 1200, 300, 'bandpass', 0, 1.5); this.tone(o, 740, 1110, 0.2, 0.2, 'triangle', 0.1); break;
       case 'freeze': for (let i = 0; i < 8; i++) this.tone(o, 1700 + Math.random() * 2600, 1500, 0.2, 0.09, 'sine', i * 0.035); this.hiss(o, 0.4, 0.2, 7000, 3000, 'highpass'); break;
+      // ice breaks off: a crack, then splinters
+      case 'break': this.hiss(o, 0.08, 0.8, 6500, 1800, 'highpass'); for (let i = 0; i < 9; i++) this.tone(o, 2100 + Math.random() * 3200, 1700, 0.14, 0.1, 'triangle', 0.03 + Math.random() * 0.35); break;
+      case 'lock': [0, 0.14, 0.26, 0.35, 0.42, 0.48].forEach((t) => this.tone(o, 1480, 1480, 0.05, 0.16, 'square', t)); break;
+      case 'laser': this.tone(o, 1900, 130, 0.6, 0.4, 'sawtooth'); this.tone(o, 960, 62, 0.65, 0.4, 'square', 0.01); this.hiss(o, 0.6, 0.6, 5200, 500, 'bandpass', 0, 0.8); break;
+      case 'drain': this.tone(o, 520, 90, 0.5, 0.35, 'sine'); for (let i = 0; i < 9; i++) this.tone(o, 180 + i * 46, 300 + i * 60, 0.12, 0.16, 'sine', 0.2 + i * 0.09); break;
       case 'plane': this.hiss(o, 3.1, 0.5, 260, 420, 'lowpass', 0, 2, 1.4); this.tone(o, 92, 70, 3.1, 0.3, 'sawtooth', 0, 1.4); break;
       case 'split': this.hiss(o, 0.12, 0.5, 3600, 800, 'bandpass'); this.tone(o, 900, 300, 0.12, 0.25, 'square'); break;
       case 'error': this.tone(o, 190, 150, 0.16, 0.25, 'square'); break;

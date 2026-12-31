@@ -59,7 +59,7 @@ export class LocalSession implements Session {
       this.match.load(old.state); this.clock = old.clock; this.first = old.first; this.log.push(...old.log); this.saved = old.saved; this.run = old.run;
       // the flight was cut off by the reload, its result stands
       if (this.match.phase === 'resolving') this.match.resolveEndsAt = Math.min(this.match.resolveEndsAt, this.clock + 900);
-      this.again = this.match.snapshot(this.clock); for (const t of this.again.tanks) if (this.team !== null && t.team !== this.team && t.statuses.some((s) => s.kind === 'cloak')) t.hidden = true;
+      this.again = this.match.snapshot(this.clock);
       return;
     }
     this.first = this.match.snapshot(this.clock);

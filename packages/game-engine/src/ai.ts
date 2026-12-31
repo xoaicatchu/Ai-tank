@@ -43,8 +43,7 @@ export class AiBrain {
   private rng: Rng;
   private lv: Level;
   private bias: { a: number; p: number };
-  private shot: { aimX: number; power: number; dir: number; range: number; blind?: boolean } | null = null;
-  private seen = new Map<string, { x: number; y: number }>();
+  private shot: { aimX: number; power: number; dir: number; range: number } | null = null;
   /** hits in a row, or misses in a row below zero */
   private run = 0;
 
@@ -55,12 +54,12 @@ export class AiBrain {
     this.bias = { a: s() * this.lv.biasA, p: s() * this.lv.biasP };
   }
 
-  save() { return { rng: this.rng.state, bias: this.bias, shot: this.shot, run: this.run, seen: [...this.seen] }; }
-  load(s: ReturnType<AiBrain['save']>) { this.rng.state = s.rng; this.bias = s.bias; this.shot = s.shot; this.run = s.run; this.seen = new Map(s.seen); }
+  save() { return { rng: this.rng.state, bias: this.bias, shot: this.shot, run: this.run }; }
+  load(s: ReturnType<AiBrain['save']>) { this.rng.state = s.rng; this.bias = s.bias; this.shot = s.shot; this.run = s.run; }
 
   /** Compare where the shell landed with where it was meant to land and adjust. */
   observe(at: { x: number; y: number } | null, _m: Match, hit = false) {
-    if (!this.shot?.blind) this.run = hit ? Math.max(1, this.run + 1) : Math.min(-1, this.run - 1);
+    this.run = hit ? Math.max(1, this.run + 1) : Math.min(-1, this.run - 1);
     if (!at || !this.shot) return;
     const over = (at.x - this.shot.aimX) * this.shot.dir;
     // range grows with power squared, so dP = miss * P / 2R
@@ -88,15 +87,7 @@ export class AiBrain {
     return best;
   }
 
-  private enemies(m: Match, me: TankState) {
-    return m.tanks.filter((t) => t.alive && t.team !== me.team).map((t) => {
-      const hidden = t.statuses.some((s) => s.kind === 'cloak');
-      if (!hidden) this.seen.set(t.id, { x: t.x, y: t.y });
-      // a cloaked tank is only known by its last seen position
-      const p = this.seen.get(t.id) ?? { x: t.x + this.rng.range(-250, 250), y: t.y };
-      return hidden ? { ...t, x: clamp(p.x + this.rng.range(-170, 170), 60, m.width - 60), y: p.y } : t;
-    });
-  }
+  private enemies(m: Match, me: TankState) { return m.tanks.filter((t) => t.alive && t.team !== me.team); }
 
   private *solve(m: Match, me: TankState, at: Shooter, w: WeaponDefinition, foes: TankState[], coarse = false): Generator<void, Solution | null> {
     let best: Solution | null = null;
@@ -147,15 +138,15 @@ export class AiBrain {
 
     // --- support items: at most one per turn, enforced again by the match
     if (rng.chance(lv.items) && !me.statuses.some((s) => s.kind === 'emp')) {
-      const has = (k: ItemId) => (me.items[k] ?? 0) > 0, use = (itemId: ItemId) => steps.push({ delay: 700, intent: { type: 'ITEM', itemId } as never });
+      const has = (k: ItemId) => (me.items[k] ?? 0) > 0, use = (itemId: ItemId, x?: number) => steps.push({ delay: x === undefined && (itemId === 'REPAIR' || itemId === 'SHIELD') ? 700 : 2100 /* seen to the end before the gun moves */, intent: { type: 'ITEM', itemId, x } as never });
+      const foe = foes.reduce((a, b) => (Math.abs(b.x - me.x) < Math.abs(a.x - me.x) ? b : a)), late = m.round > 1;
       if (has('REPAIR') && me.hp < me.maxHp - 300) use('REPAIR');
       else if (has('SHIELD') && me.hp < me.maxHp * 0.6 && !me.shield) use('SHIELD');
-      else if (has('THORNS') && me.hp < me.maxHp * 0.8) use('THORNS');
-      else if (has('AMMO') && me.hp < me.maxHp * 0.8) use('AMMO');
-      else if (has('CLOAK') && m.round > 1 && rng.chance(0.6)) use('CLOAK');
-      else if (has('POWER') && m.round > 1 && rng.chance(0.5)) use('POWER');
-      else if (has('IGNITE') && m.round > 1 && rng.chance(0.5)) use('IGNITE');
-      else if (has('DOUBLE') && lv.weapons > 2 && rng.chance(0.35)) use('DOUBLE');
+      else if (has('DRAIN') && me.hp < me.maxHp - 100 && rng.chance(0.7)) use('DRAIN');
+      else if (has('FREEZE') && late && rng.chance(0.5)) use('FREEZE');
+      else if (has('BURN') && late && rng.chance(0.5)) use('BURN');
+      else if (has('LASER') && late && rng.chance(0.5)) use('LASER', foe.x);
+      else if (has('MISSILE') && late && rng.chance(0.5)) use('MISSILE');
     }
 
     // --- candidate weapons
@@ -227,7 +218,7 @@ export class AiBrain {
     let da = this.bias.a + rng.range(-lv.noiseA, lv.noiseA), dp = this.bias.p + rng.range(-lv.noiseP, lv.noiseP);
     if (lv.acc !== undefined && best.miss < 200) ({ da, dp } = yield* this.slip(m, at, best, hit));
     const angle = clamp(best.angle + da, 0, 90), power = clamp(best.power + dp, 5, 100);
-    this.shot = { aimX: best.x, power: best.power, dir: best.dir, range: Math.abs(best.x - at.x), blind: m.tanks.some((t) => t.alive && t.team !== me.team && t.statuses.some((s) => s.kind === 'cloak')) }; // missing a hidden tank is not made up for later
+    this.shot = { aimX: best.x, power: best.power, dir: best.dir, range: Math.abs(best.x - at.x) };
 
     if (best.weapon !== me.weapon) steps.push({ delay: 450, intent: { type: 'SELECT', weaponId: best.weapon } as never });
     const from = me.dir === best.dir ? me.angle : 45;

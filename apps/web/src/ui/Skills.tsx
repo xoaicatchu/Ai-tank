@@ -7,16 +7,16 @@ import { useT } from '../i18n';
 import { usePrefs } from '../store';
 import { Icon, ItemPic } from './bits';
 
-const GROUPS: { id: SkillGroup; key: 'skAttack' | 'skDefence' | 'skTactic' }[] = [{ id: 'attack', key: 'skAttack' }, { id: 'defence', key: 'skDefence' }, { id: 'tactic', key: 'skTactic' }];
+const GROUPS: { id: SkillGroup; key: 'skAttack' | 'skDefence' }[] = [{ id: 'attack', key: 'skAttack' }, { id: 'defence', key: 'skDefence' }];
 const k = (c: string) => ({ '--k': c }) as CSSProperties;
 
-/** All nine in their three groups, each with what it does and how often. */
+/** All eight in their two groups, each with what it does and how often. */
 export function SkillGroups({ pick }: { pick: (id: ItemId) => void }) {
   const { t, l } = useT(), own = usePrefs((s) => s.loadout);
   return <div className="sk-groups">{GROUPS.map((g) => <section key={g.id} data-group={g.id}><h3>{t(g.key)}</h3>{ITEM_IDS.filter((i) => ITEMS[i].group === g.id).map((i) => { const d = ITEMS[i], at = own.indexOf(i); return <button key={i} type="button" className="sk-card" aria-pressed={at >= 0} aria-label={l(d.name)} style={k(d.color)} onClick={() => { click(); pick(i); }}>
     <ItemPic id={i} /><span><b>{l(d.name)}</b><small>{l(d.desc)}</small></span><em className="num">{at >= 0 ? <Icon n="check" /> : `x${d.uses}`}</em></button>; })}</section>)}</div>;
 }
-/** Two places on the home screen; a tap on one opens the nine, a tap there fills it. */
+/** Two places on the home screen; a tap on one opens the eight, a tap there fills it. */
 export function SkillSlots() {
   const { t, l } = useT(), own = usePrefs((s) => s.loadout), [slot, open] = useState(-1);
   const pick = (id: ItemId) => { const a = [...own], was = a.indexOf(id), at = Math.min(slot, a.length); if (was >= 0 && a[at]) [a[was], a[at]] = [a[at], a[was]]; else if (was < 0) a[at] = id; usePrefs.getState().set({ loadout: a.slice(0, LOADOUT_SIZE) }); open(-1); };

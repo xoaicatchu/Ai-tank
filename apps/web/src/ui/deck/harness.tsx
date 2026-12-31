@@ -26,7 +26,7 @@ const base: Partial<State> = { ready: true, config, mine: ['me'], self: 'me', cu
 const states: Record<string, Partial<State>> = {
   ready: {}, away: { myTurn: false, current: 'foe' }, charging: { charging: true }, flying: { flying: true }, lowfuel: { fuel: 14 }, nofuel: { fuel: 0 }, locked: { round: 1, last: null },
   cooldown: { tanks: me({ flyCd: 2 }), items: { SHIELD: 2 } }, empty: { ammo: Object.fromEntries(own.map((w, i) => [w, i ? 0 : -1])), items: { REPAIR: 0, SHIELD: 0 } }, used: { itemUsed: true },
-  frozen: { tanks: me({ statuses: status('frozen') }) }, emp: { tanks: me({ statuses: status('emp') }), items: { SHIELD: 2 } }, teleport: { items: { TELEPORT: 1, SHIELD: 2 }, teleporting: true },
+  frozen: { tanks: me({ statuses: status('frozen') }) }, emp: { tanks: me({ statuses: status('emp') }), items: { SHIELD: 2 } }, teleport: { items: { TELEPORT: 1, SHIELD: 2 }, teleporting: 'TELEPORT' },
   many: { config: { ...config, mode: 'practice', stage: undefined } as MatchConfig, items: Object.fromEntries(ITEM_IDS.map((i) => [i, 99])) }, guide: { guide: true }, teach: {},
 };
 usePrefs.setState({ lang: q.get('lang') === 'en' ? 'en' : 'vi', deskShots: state === 'teach' ? 0 : 2, stickSeen: state !== 'teach', muted: true });

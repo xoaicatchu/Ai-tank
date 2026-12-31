@@ -14,7 +14,7 @@ const drop = (place?: Place) => { const n = useNote.getState(); if (n.place && (
 /** The line above the force ruler: what to do while charging, picking a spot or flying, or why something did not work. That comes first; the advice returns after it. */
 export const Note = memo(function Note() {
   const text = useNote((s) => (s.place === 'middle' ? s.text : '')), key = useNote((s) => s.key), { l } = useT();
-  const now = useHud((s) => (!s.myTurn ? null : s.charging ? 'charge' : s.placing ? 'place' : s.teleporting ? 'jump' : s.flying ? 'fly' : null));
+  const now = useHud((s) => (!s.myTurn ? null : s.charging ? 'charge' : s.placing ? 'place' : s.teleporting === 'LASER' ? 'beam' : s.teleporting ? 'jump' : s.flying ? 'fly' : null));
   const esc = <><kbd className="dk-kbd">Esc</kbd>{l({ vi: 'để huỷ', en: 'to cancel' })}</>;
   // whatever does work, by mouse or by key, takes the old complaint away
   useEffect(() => useHud.subscribe((s, was) => {
@@ -25,5 +25,5 @@ export const Note = memo(function Note() {
   return <div className="dk-note" aria-live="polite">{text ? <p key={key} className="bad"><svg viewBox="0 0 16 16" aria-hidden><circle cx="8" cy="8" r="7" /><path d="M8 4.3v4.2M8 11.4v.1" /></svg>{text}</p>
     : now && <p key={now} className={now}>{now === 'charge' ? <>{l({ vi: 'Nhả để bắn,', en: 'Let go to fire,' })}{esc}</>
       : now === 'fly' ? <><Icon n="fly" />{l({ vi: 'Ngắm rồi bắn: xe bay tới chỗ rơi', en: 'Aim and fire: the tank flies to the landing spot' })}</>
-      : <><Icon n="target" />{now === 'jump' ? l({ vi: 'Bấm chỗ muốn tới,', en: 'Click where to go,' }) : l({ vi: 'Bấm chỗ đặt mục tiêu,', en: 'Click where to put the target,' })}{esc}</>}</p>}</div>;
+      : <><Icon n="target" />{now === 'beam' ? l({ vi: 'Bấm chỗ muốn bắn laser,', en: 'Click where the beam should strike,' }) : now === 'jump' ? l({ vi: 'Bấm chỗ muốn tới,', en: 'Click where to go,' }) : l({ vi: 'Bấm chỗ đặt mục tiêu,', en: 'Click where to put the target,' })}{esc}</>}</p>}</div>;
 });

@@ -10,6 +10,8 @@ import { account, askCode, api, fetchReplay, logout, OFFLINE_BUILD, queue, rooms
 import { useApp, usePrefs } from '../store';
 import { Btn, Choice, Icon, Page, Paint, Row, TankPic, Toggle, useMap, useScene, WeaponPic, type IconName } from './bits';
 import { grownDamage, salvo } from './deck/shared';
+import { Install } from './Install';
+import { Rail } from './Rail';
 import { SkillGroups, SkillSlots } from './Skills';
 import { Coin, Coins, ShellUp, useDoubles, useWaiting, RoadBar } from './Upgrade';
 import { Backdrop, pic, RankBadge, rankPart } from './Stage';
@@ -47,7 +49,7 @@ const togglePerk = (id: ItemId) => { const { loadout: a, set } = usePrefs.getSta
 function Setup() {
   const p = usePrefs(), { t, l, lang } = useT(), go = useApp((s) => s.go), d = TANKS[p.tank], full = p.loadout.length === LOADOUT_SIZE;
   return <section className="setup">
-    <div className="set-tanks"><h2>{t('pickTank')}<span>{d.name}, {l(d.role)}</span></h2><div role="radiogroup" aria-label={t('pickTank')}>{TANK_IDS.map((id) => <button key={id} type="button" role="radio" aria-checked={id === p.tank} aria-label={owns(id, p.ups) ? TANKS[id].name : `${TANKS[id].name}, ${TANKS[id].price} ${t('coins')}`} className={owns(id, p.ups) ? '' : 'shut'} onClick={() => { click(); if (owns(id, p.ups)) p.set({ tank: id }); else { useApp.getState().patch({ look: id }); go('garage'); } }}><TankPic type={id} paint={p.paints[id]} w={64} />{owns(id, p.ups) ? <b>{TANKS[id].name}</b> : <b className="num price"><Coin />{TANKS[id].price!.toLocaleString(lang === 'vi' ? 'de-DE' : 'en-US')}</b>}{p.ups[id] && <em className="num">{tankLevel(p.ups[id])}</em>}</button>)}</div></div>
+    <div className="set-tanks"><h2>{t('pickTank')}<span>{d.name}, {l(d.role)}</span></h2><Rail at={p.tank} role="radiogroup" aria-label={t('pickTank')}>{TANK_IDS.map((id) => <button key={id} type="button" role="radio" aria-checked={id === p.tank} aria-label={owns(id, p.ups) ? TANKS[id].name : `${TANKS[id].name}, ${TANKS[id].price} ${t('coins')}`} className={owns(id, p.ups) ? '' : 'shut'} onClick={() => { click(); if (owns(id, p.ups)) p.set({ tank: id }); else { useApp.getState().patch({ look: id }); go('garage'); } }}><TankPic type={id} paint={p.paints[id]} w={64} />{owns(id, p.ups) ? <b>{TANKS[id].name}</b> : <b className="num price"><Coin />{TANKS[id].price!.toLocaleString(lang === 'vi' ? 'de-DE' : 'en-US')}</b>}{p.ups[id] && <em className="num">{tankLevel(p.ups[id])}</em>}</button>)}</Rail></div>
     <div className="set-skills"><h2>{t('pickPerks')}<span className={`num ${full ? 'ok' : ''}`}>{p.loadout.length}/{LOADOUT_SIZE}</span></h2><SkillSlots /></div>
   </section>;
 }
@@ -62,6 +64,7 @@ export function Home({ play }: { play: Play }) {
   return <><Backdrop /><div className="screen home">
     <header><h1 className="logo" aria-label="Tank Legends"><img src={pic('ui-logo')} alt="" draggable={false} /></h1><nav className="home-nav">{nav.map(([i, k, sub, dot]) => <button key={k} type="button" aria-label={t(k)} onClick={() => { click(); go(k); }}><span className="nav-ic"><Icon n={i} />{!!dot && <i className="dot num">{dot}</i>}</span><span><b>{t(k)}</b><small>{sub}</small></span></button>)}<Coins /></nav><PlayerCard /></header>
     <Setup />
+    <Install />
     {!online && !OFFLINE_BUILD && <p className="home-off" role="status"><i />{t('offline')}</p>}
     <div className="home-foot"><div className="modes">{OFFLINE_BUILD ? <><Hunt play={play} /><ModeCard art="solo" name={t('solo')} sub={t('soloSub')} onClick={solo('ai')} /><ModeCard art="local" name={t('local')} sub={t('localSub')} onClick={solo('local')} /><ModeCard art="practice" name={t('practice')} sub={t('practiceSub')} onClick={solo('practice')} /></>
       : <><ModeCard art="ranked" icon="crown" name={t('duel')} sub={t('duelSub')} onClick={need(() => void queue.join('1v1', true))} /><Hunt play={play} /><ModeCard art="solo" name={t('solo')} sub={t('soloSub')} onClick={solo('ai')} /><ModeCard slim icon="users" art="create" name={t('create')} sub={t('createSub')} onClick={need(() => go('create'))} /><ModeCard slim icon="link" art="join" name={t('join')} sub={t('joinSub')} onClick={need(() => go('join'))} /></>}</div>
@@ -100,7 +103,7 @@ type Start = 'run' | 'easy' | 'normal' | 'hard' | 'expert';
 const LEVELS = ['easy', 'normal', 'hard', 'expert'] as const;
 
 /** Picks the tank of one of two players on the same device. */
-const TankRow = ({ name, value, onChange }: { name: string; value: TankTypeId; onChange: (t: TankTypeId) => void }) => { const paints = usePrefs((s) => s.paints), ups = usePrefs((s) => s.ups), { l } = useT(); return <div className="panel cut opt"><h3>{name}<span>{TANKS[value].name}, {l(TANKS[value].role)}</span></h3><div className="tank-row" role="radiogroup" aria-label={name}>{myTanks(ups).map((id) => <button key={id} type="button" role="radio" aria-checked={id === value} aria-label={TANKS[id].name} onClick={() => { click(); onChange(id); }}><TankPic type={id} paint={paints[id]} w={52} /></button>)}</div></div>; };
+const TankRow = ({ name, value, onChange }: { name: string; value: TankTypeId; onChange: (t: TankTypeId) => void }) => { const paints = usePrefs((s) => s.paints), ups = usePrefs((s) => s.ups), { l } = useT(); return <div className="panel cut opt"><h3>{name}<span>{TANKS[value].name}, {l(TANKS[value].role)}</span></h3><Rail at={value} className="tank-row" role="radiogroup" aria-label={name}>{myTanks(ups).map((id) => <button key={id} type="button" role="radio" aria-checked={id === value} aria-label={TANKS[id].name} onClick={() => { click(); onChange(id); }}><TankPic type={id} paint={paints[id]} w={52} /></button>)}</Rail></div>; };
 
 export function Solo({ play }: { play: Play }) {
   const { t } = useT(), [kind] = useState<SoloKind>(() => { const k = soloKind; soloKind = 'ai'; return k; }), [lv, setLv] = useState<Start>('run'), [mode, setMode] = useState<Exclude<GameMode, 'practice'>>('1v1'), [map, setMap] = useState<MapId | 'RANDOM'>('GREEN_VALLEY'), n = mode === 'ffa' ? FFA_LOCAL : MODE_SLOTS[mode], p = usePrefs(), [second, setSecond] = useState(otherTank);
@@ -163,7 +166,7 @@ export function SettingsBody() {
   const vol = (k: 'music' | 'sfx' | 'ambient') => <Row label={t(k)}><div className="vol"><input type="range" min={0} max={1} step={0.05} value={p[k]} aria-label={t(k)} style={{ '--v': `${p[k] * 100}%` } as CSSProperties} onChange={(e) => p.set({ [k]: +e.target.value })} /><b className="num">{Math.round(p[k] * 100)}</b></div></Row>;
   const full = () => { const d = document as Document & { webkitExitFullscreen?: () => void }, e = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }; if (document.fullscreenElement) void d.exitFullscreen(); else void (e.requestFullscreen?.() ?? e.webkitRequestFullscreen?.()); };
   return <div className="set"><Row label={t('lang')}><Choice value={p.lang} onChange={(lang) => p.set({ lang })} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} /></Row>{vol('music')}{vol('sfx')}{vol('ambient')}
-    <div className="set-more"><Toggle on={p.reduceShake} label={t('reduceShake')} onChange={(v) => p.set({ reduceShake: v })} /><Toggle on={p.reduceFlash} label={t('reduceFlash')} onChange={(v) => p.set({ reduceFlash: v })} />{/* iPhones have no full screen for pages */(document.fullscreenEnabled || 'webkitExitFullscreen' in document) && <Btn className="btn-ghost" onClick={full}><Icon n="full" />{t('fullscreen')}</Btn>}</div></div>;
+    <div className="set-more"><Toggle on={p.reduceShake} label={t('reduceShake')} onChange={(v) => p.set({ reduceShake: v })} /><Toggle on={p.reduceFlash} label={t('reduceFlash')} onChange={(v) => p.set({ reduceFlash: v })} />{/* iPhones have no full screen for pages */(document.fullscreenEnabled || 'webkitExitFullscreen' in document) && <Btn className="btn-ghost" onClick={full}><Icon n="full" />{t('fullscreen')}</Btn>}<Install row /></div></div>;
 }
 /** What the account does for the player right now, in one line. */
 const useSaved = () => { const { t } = useT(), s = useApp((a) => a.saved), on = useApp((a) => a.online); return t(s === 'yes' ? 'accSaved' : s === 'wait' ? 'accSaving' : on ? 'accFailed' : 'accOffline'); };

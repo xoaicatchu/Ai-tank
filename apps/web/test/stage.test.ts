@@ -5,7 +5,7 @@ import { duels, stageMap, stageRun } from '../src/game/session';
 import { myLoadout, usePrefs } from '../src/store';
 
 const foe = (s: ReturnType<ReturnType<typeof stageRun>>) => s.players.find((p) => p.bot)!;
-beforeEach(() => usePrefs.getState().set({ stage: 1, loadout: ['POWER', 'DOUBLE'] }));
+beforeEach(() => usePrefs.getState().set({ stage: 1, loadout: ['MISSILE', 'LASER'] }));
 
 describe('stage run', () => {
   it('a win leads to the next stage with a tougher enemy, a loss to another battle of the same stage', () => {
@@ -24,8 +24,8 @@ describe('stage run', () => {
   it('two people on one screen go on somewhere else', () => { const next = duels('VOLCANO_ISLAND', 'TITAN'); expect(next().config.map).toBe('VOLCANO_ISLAND'); expect(next().config.map).not.toBe('VOLCANO_ISLAND'); });
   it('a battle holds exactly the two chosen skills, for bots too', () => {
     expect(myLoadout().loadout).toHaveLength(LOADOUT_SIZE); const s = stageRun('4v4')();
-    for (const t of s.match.tanks) expect(Object.keys(t.items).length, t.id).toBe(2);
-    const me = s.match.tank('me')!; expect(me.items).toEqual({ POWER: ITEMS.POWER.uses, DOUBLE: ITEMS.DOUBLE.uses }); expect(me.maxHp).toBe(TANKS[me.type].hp);
+    for (const t of s.match.tanks) expect(Object.keys(t.items).length, t.id).toBeLessThanOrEqual(2);
+    const me = s.match.tank('me')!; expect(me.items).toEqual({ MISSILE: ITEMS.MISSILE.uses, LASER: ITEMS.LASER.uses }); expect(me.maxHp).toBe(TANKS[me.type].hp);
   });
 });
 

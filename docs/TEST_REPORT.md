@@ -1,5 +1,12 @@
 # Báo cáo test
 
+## 2026-12-31, chiều (giờ Việt Nam): 8 skill mới, lửa và băng mới, xe một hàng, nút thêm vào màn hình chính
+- Vitest 227/227; sau khi chỉnh máu 2 trùm đầu chỉ chạy lại các bài liên quan (60 và 20 bài, đều đạt). Playwright 14/14, có 2 bài hai người đấu online. Sau đó chỉ sửa CSS màn hình chính cho điện thoại nằm ngang và máy tính bảng.
+- Bắn đúp cũ: 240 phát giả lập, trúng giữa xe được khoảng 1,9 lần, trúng lệch chỉ 1,5 đến 1,8 lần, 31 đến 47 trong 228 phát không được thêm gì.
+- 8 skill, mỗi skill 90 trận, một bên mang và bên kia không: 54 đến 68%, Dịch xe 43%. Lá chắn đo ở mức 30%, sau đó giảm còn 25%.
+- Độ khó bàn 2, 8, 13, 15, 16, 20 gần bằng bản trước (48 trận mỗi bàn, sai số lớn, khoảng 10 điểm phần trăm). Trùm bàn 5 và 10 khó lên, đã giảm máu và chỉ còn 1 skill tấn công.
+- Chưa thử trên iPhone thật, chưa bấm thử việc thêm vào màn hình chính trên máy thật.
+
 ## 2026-12-29, tối (giờ Việt Nam): cách bắn mới, một đường đạn, nâng cấp, 4 bản đồ mới
 - Vitest 171/171: có bài kiểm tra mọi loại đạn, mọi xe, mọi cấp nâng cấp bay cùng một đường; từng skill đều có tác dụng đo được; xu chỉ cộng một lần mỗi trận; hai người một máy không dùng nâng cấp.
 - Bản offline: chơi trọn bàn 1 ở 393x720, 844x390 và 1440x810 rồi sang bàn 2.

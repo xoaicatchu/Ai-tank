@@ -4,7 +4,7 @@ export type WeaponId =
   | 'STANDARD' | 'HEAVY' | 'TRIPLE' | 'CLUSTER_BOMB' | 'NAPALM' | 'ICE' | 'EMP' | 'DRILL'
   | 'BOUNCE' | 'BLACK_HOLE' | 'NUKE' | 'AIR_STRIKE' | 'LIGHTNING' | 'POISON' | 'METEOR';
 
-export type StatusKind = 'frozen' | 'emp' | 'cloak' | 'thorns' | 'power' | 'double' | 'ignite';
+export type StatusKind = 'frozen' | 'emp' | /** in a block of ice: the next turn is lost */ 'iced';
 export type ZoneKind = 'fire' | 'gas';
 
 /** How a projectile behaves in flight and when it touches the ground. */

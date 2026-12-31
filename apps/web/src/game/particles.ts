@@ -24,7 +24,7 @@ const STRIPS: Record<string, Strip> = {
 };
 
 /** pictures with more pixels than the ones the numbers were made for */
-const unitOf = (f: string) => (f === 'fx-core' ? 64 / 24 : /^(earth|metal|ice)-/.test(f) ? 0.5 : /^smoke-/.test(f) ? 128 / 192 : 1);
+const unitOf = (f: string) => (f === 'fx-core' ? 64 / 24 : /^(earth|metal|ice)-/.test(f) ? 0.5 : /^crystal-/.test(f) ? 1 : /^smoke-/.test(f) ? 128 / 192 : 1);
 
 const lerpColor = (a: number, b: number, t: number) => {
   const r = (a >> 16) + ((b >> 16) - (a >> 16)) * t, g = ((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t, l = (a & 255) + ((b & 255) - (a & 255)) * t;

@@ -1,6 +1,6 @@
 import {
-  EDGE, ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, ITEMS, SKILL, TALENT, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, RUN_UP, SUPPLY_EVERY, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, blastMul, showdown, shellExtra, shellMul, worldWidthFor,
-  type ItemId, type StatusKind, type TalentId, type WeaponId,
+  EDGE, ENGINE_VERSION, FLY_COOLDOWN, FLY_SPEC, FUEL_PER_TURN, ITEM_IDS, ITEMS, SKILL, TALENT, MAPS, MAX_ROUNDS, RECONNECT_SECONDS, RUN_UP, SUPPLY_EVERY, TANK_CENTER_Y, TANK_HIT_RADIUS, TANKS, TURN_GAP_MS, WEAPON_IDS, WEAPONS, WIND_DRIFT, blastMul, showdown, shellExtra, shellMul, worldWidthFor,
+  type ItemId, type TalentId, type WeaponId,
 } from '@tl/shared';
 import { generateMap, launchVelocity, moveStep, muzzleOf, pivotOf, Rng, supportY, Terrain, tiltAt, traceTerrain, rad, type CarveOp, type Env } from '@tl/physics';
 import type {
@@ -8,6 +8,7 @@ import type {
 } from '@tl/protocol';
 import { AiBrain, type BotStep } from './ai';
 import { flatDamage } from './damage';
+import { IMPACTS } from './impacts';
 import { Resolver, type World } from './resolver';
 
 const LATE_GRACE = 300; // ms accepted after the clock hits zero, to cover the network
@@ -16,6 +17,8 @@ const SEEN_LIMIT = 400;
 const SAFE = 270;
 /** pieces of a bot's plan that are worked out in one tick of a stage battle (ai.ts, planning) */
 const PIECES = 4;
+/** how long the turn of a tank in ice lasts: long enough to see why nothing happens */
+const ICED_MS = 1700;
 
 const fail = (error: IntentError): IntentReply => ({ ok: false, error });
 
@@ -38,12 +41,16 @@ export class Match implements World {
   turnEndsAt = 0;
   resolveEndsAt = 0;
   itemUsed = false;
+  /** a skill is still at work until then: what follows in the same turn happens after it */
+  private busyUntil = 0;
   result: MatchResult | null = null;
   seq = 0;
   private order: string[] = [];
   private cursor = -1;
   private ids = 1;
   private fired = false;
+  /** the tank whose turn it is sits in a block of ice: the turn passes by itself */
+  private iced = false;
   private turnStartedAt = 0;
   private steps = 0;
   private seen = new Set<string>();
@@ -160,13 +167,14 @@ export class Match implements World {
     }
     const t = this.current;
     if (!t) return;
+    if (this.iced) { if (now >= this.turnStartedAt + ICED_MS && now >= this.busyUntil) { t.statuses = t.statuses.filter((s) => s.kind !== 'iced'); this.send(now, { type: 'status:clear', tankId: t.id, status: 'iced' }); this.endTurn(now, 'iced'); } return; }
     if (t.bot) this.runBot(t, now);
-    if (this.phase === 'aiming' && this.turnEndsAt && now > this.turnEndsAt + LATE_GRACE) this.endTurn(now, 'timeout');
+    if (this.phase === 'aiming' && this.turnEndsAt && now > Math.max(this.busyUntil, this.turnEndsAt + LATE_GRACE)) this.endTurn(now, 'timeout');
   }
   private get gap() { return this.brisk ? 400 : TURN_GAP_MS; }
   private ended() { return (this.phase as Phase) === 'ended'; }
 
-  private endTurn(now: number, reason: 'fired' | 'timeout' | 'skip') {
+  private endTurn(now: number, reason: 'fired' | 'timeout' | 'skip' | 'iced') {
     const t = this.current;
     if (t) {
       for (const s of t.statuses) if (s.kind === 'frozen' || s.kind === 'emp') s.turns--;
@@ -213,9 +221,9 @@ export class Match implements World {
     this.seen.clear();
     t.fuel = this.tankful(t.id);
     if (t.flyCd > 0) t.flyCd--;
-    const wasCloaked = t.statuses.some((s) => s.kind === 'cloak');
-    t.statuses = t.statuses.filter((s) => s.kind !== 'cloak' && s.kind !== 'thorns');
-    if (wasCloaked && !t.statuses.some((s) => s.kind === 'power')) t.statuses.push({ kind: 'power', turns: 1 }); // a hit takes the cloak off, so this one stayed unseen: an ambush
+    this.busyUntil = 0; this.iced = t.statuses.some((s) => s.kind === 'iced');
+    // targets have no turn to lose: their ice melts after one of the player's
+    for (const k of this.tanks) if (k.bot === 'dummy') k.statuses = k.statuses.filter((s) => s.kind !== 'iced' || s.turns-- > 0);
 
     // One wind per round, the same for everybody, drifting slowly so a miss can be corrected next round.
     const max = MAPS[this.config.map].maxWind;
@@ -225,9 +233,8 @@ export class Match implements World {
     this.updateZones();
 
     this.turnStartedAt = now;
-    this.turnEndsAt = this.config.turnSeconds ? now + this.config.turnSeconds * 1000 : 0;
+    this.turnEndsAt = this.iced ? now + ICED_MS : this.config.turnSeconds ? now + this.config.turnSeconds * 1000 : 0;
     this.botNextAt = now + (this.brisk ? 450 : 1100);
-    if (wasCloaked) this.send(now, { type: 'status:clear', tankId: t.id, status: 'cloak', x: t.x, y: t.y, tilt: t.tilt });
     this.send(now, {
       type: 'turn:start', turnId: this.turnId, round: this.round, tankId: t.id, wind: this.env.wind, endsAt: this.turnEndsAt, fuel: t.fuel,
       tanks: this.tanks.map((k) => ({ id: k.id, statuses: structuredClone(k.statuses), flyCd: k.flyCd })), zones: structuredClone(this.zones),
@@ -276,9 +283,8 @@ export class Match implements World {
     const y = Math.max(50, Math.min(...alive.map((t) => t.y)) - 215), want = Math.max(2, Math.ceil(alive.length / 2)), drops: { x0: number; crate: CrateState; path: number[] }[] = [];
     for (const t of alive.slice(0, want)) {
       if (this.crates.length >= want + 1) break;
-      const cloaked = t.statuses.some((s) => s.kind === 'cloak'); // a crate must not give a hidden tank away
       for (let i = 0; i < 6; i++) {
-        const d = this.descend(cloaked ? this.rng.range(200, this.width - 200) : t.x + (this.rng.chance(0.5) ? 1 : -1) * this.rng.range(60, 170), y);
+        const d = this.descend(t.x + (this.rng.chance(0.5) ? 1 : -1) * this.rng.range(60, 170), y);
         if (!d) continue;
         this.crates.push(d.crate); drops.push(d); break;
       }
@@ -334,9 +340,11 @@ export class Match implements World {
     const key = `${playerId}:${i.actionId}`;
     if (this.seen.has(key)) return fail('DUPLICATE');
     if (this.fired || this.phase === 'resolving') return fail('ALREADY_FIRED');
+    if (this.iced) return fail('FROZEN');
     if (this.turnEndsAt && now > this.turnEndsAt + LATE_GRACE) return fail('TURN_OVER');
     if (this.seen.size > SEEN_LIMIT) return fail('RATE_LIMITED');
     this.seen.add(key);
+    now = Math.max(now, this.busyUntil);
     switch (i.type) {
       case 'FIRE': return this.fire(t, i, now);
       case 'FLY': return this.fly(t, i, now);
@@ -383,11 +391,7 @@ export class Match implements World {
     const own = this.setups.find((p) => p.id === t.id)!, level = own.shells?.[w.id] ?? 0;
     r.multiplier = (own.power ?? 1) * shellMul(level) * showdown(this.config.stage, this.round); r.blast = blastMul(level);
     if (t.type === 'FALCON' && this.steps >= RUN_UP) r.multiplier *= 1 + this.trait(t) / 100;
-    // a skill waits for the next shot; the nuke is strong enough alone and leaves it waiting
-    const armed = (k: StatusKind) => { if (w.id === 'NUKE' || !t.statuses.some((s) => s.kind === k)) return false; t.statuses = t.statuses.filter((s) => s.kind !== k); return true; };
-    if (armed('power')) { r.multiplier *= SKILL.power; r.blast *= SKILL.wide; }
-    if (armed('ignite')) r.fire = { damage: SKILL.fire, rounds: SKILL.fireRounds, size: 75 };
-    const twice = (t.type === 'OVERLORD' && w.id !== 'NUKE' && t.stats.shots % this.trait(t) === 0) || armed('double');
+    const twice = t.type === 'OVERLORD' && w.id !== 'NUKE' && t.stats.shots % this.trait(t) === 0;
     const fireEvent: EventBody = { type: 'weapon:fire', tankId: t.id, weaponId: w.id, angle: t.angle, power, dir: t.dir, ammoLeft: t.ammo[w.id], duration: 0 };
     r.emit(fireEvent);
     // Every shell of the shot leaves from the same spot and flies the same way, one after the other; "twice" sends the whole shot again.
@@ -419,7 +423,6 @@ export class Match implements World {
     // the turn that follows takes one off again, so the button comes back after FLY_COOLDOWN full turns
     t.flyCd = this.config.mode === 'practice' ? 0 : FLY_COOLDOWN + 1;
     const power = Math.round(i.power * 10) / 10, r = new Resolver(this, t);
-    r.clearStatus(t, 'cloak');
     r.emit({ type: 'tank:fly', tankId: t.id, angle: t.angle, power, dir: t.dir, cd: t.flyCd });
     const m = muzzleOf(t.x, t.y, t.tilt, t.angle, t.dir), p = pivotOf(t.x, t.y, t.tilt), blocked = traceTerrain(this.terrain, p.x, p.y, m.x, m.y) >= 0;
     const v = launchVelocity(t.angle, power, t.dir, FLY_SPEC.speed);
@@ -477,41 +480,53 @@ export class Match implements World {
     if (this.itemUsed && this.config.mode !== 'practice') return fail('ITEM_USED');
     if (!t.items[id]) return fail('NO_ITEM');
     if (t.statuses.some((s) => s.kind === 'emp')) return fail('SKILL_JAMMED');
-    const ev: Extract<EventBody, { type: 'item:use' }> = { type: 'item:use', tankId: t.id, itemId: id, left: 0 };
-    const extra: EventBody[] = [];
-    const status = (kind: StatusKind) => {
-      if (t.statuses.some((s) => s.kind === kind)) return false;
-      t.statuses.push({ kind, turns: 1 });
-      extra.push({ type: 'status:apply', tankId: t.id, status: kind, turns: 1 });
-      return true;
-    };
+    const ev: Extract<EventBody, { type: 'item:use' }> = { type: 'item:use', tankId: t.id, itemId: id, left: 0 }, own = this.setups.find((p) => p.id === t.id)!, r = new Resolver(this, t);
+    // against bots an upgraded gun makes skills stronger too; those of the bots never miss, so they gain less
+    r.multiplier = (t.bot ? Math.sqrt(own.power ?? 1) : own.power ?? 1) * showdown(this.config.stage, this.round);
+    const foe = this.tanks.filter((k) => k.alive && k.team !== t.team).sort((a, b) => Math.abs(a.x - t.x) - Math.abs(b.x - t.x))[0];
+    if (['MISSILE', 'BURN', 'DRAIN', 'FREEZE'].includes(id)) { if (!foe) return fail('BAD_TARGET'); ev.target = foe.id; }
+    r.emit(ev);
     switch (id) {
-      case 'REPAIR': {
-        const amount = Math.min(Math.max(SKILL.least, Math.round(t.maxHp * SKILL.heal)), t.maxHp - t.hp);
-        if (!amount) return fail('BAD_TARGET');
-        t.hp += amount;
-        extra.push({ type: 'tank:heal', tankId: t.id, amount, hp: t.hp });
+      case 'MISSILE': for (let n = 0; n < SKILL.missiles; n++) r.after(n * 0.14, () => r.homing(foe, n, () => r.damage(foe, SKILL.missile, flatDamage))); break;
+      case 'LASER': {
+        if (x === undefined) return fail('BAD_TARGET');
+        const at = Math.round(Math.max(20, Math.min(this.width - 20, x))), ground = this.terrain.scanDown(at, 0), struck = this.tanks.filter((k) => k.alive && Math.abs(k.x - at) < TANK_HIT_RADIUS && k.y <= ground + 30).sort((a, b) => a.y - b.y)[0] ?? null, y = Math.round(struck ? struck.y - TANK_CENTER_Y : Math.min(ground, this.hazardY));
+        ev.x = at; ev.y = y;
+        r.emit({ type: 'fx:laser', x: at, y, wait: 0.55, duration: 0.5 });
+        r.after(0.6, () => r.explode(at, y, { damage: SKILL.laser, radius: SKILL.laserRadius, crater: SKILL.laserCrater, knockback: 0 }, { x: at, y, vx: 0, vy: 1, direct: struck, critical: false, projectile: 0 }));
         break;
       }
-      case 'SHIELD': t.shield = Math.max(t.shield, SKILL.least, Math.round(t.maxHp * SKILL.guard)); extra.push({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
+      case 'BURN':
+        r.after(0.35, () => {
+          r.emit({ type: 'fx:ignite', x: Math.round(foe.x), y: Math.round(foe.y) });
+          r.damage(foe, SKILL.burn, flatDamage, { tag: 'burn' });
+          IMPACTS.zone({ type: 'zone', zone: 'fire', rounds: SKILL.fireRounds, damage: SKILL.fire, size: SKILL.fireSize }, { x: foe.x, y: foe.y, vx: 0, vy: 0, direct: foe, critical: false, projectile: 0 }, r);
+        });
+        break;
+      case 'DRAIN':
+        r.emit({ type: 'fx:drain', from: foe.id, to: t.id, duration: 1.1 });
+        r.after(0.25, () => { const had = foe.hp; r.damage(foe, SKILL.drain, flatDamage); const got = had - foe.hp; r.after(0.75, () => r.heal(t, got)); });
+        break;
+      case 'FREEZE': r.after(0.3, () => { r.damage(foe, SKILL.frost, flatDamage); if (foe.alive) r.applyStatus(foe, 'iced', 1); }); break;
+      case 'REPAIR':
+        if (t.hp >= t.maxHp) return fail('BAD_TARGET');
+        r.heal(t, Math.max(SKILL.least, Math.round(t.maxHp * SKILL.heal))); break;
+      case 'SHIELD': t.shield = Math.max(t.shield, SKILL.guardLeast, Math.round(t.maxHp * SKILL.guard)); r.emit({ type: 'tank:shield', tankId: t.id, shield: t.shield }); break;
       case 'TELEPORT': {
         const spot = x === undefined ? null : this.findSpot(x, t);
         if (!spot) return fail('BAD_TARGET');
         Object.assign(t, spot); Object.assign(ev, spot);
-        break;
-      }
-      case 'DOUBLE': case 'POWER': case 'IGNITE': case 'THORNS': case 'CLOAK': if (!status(id.toLowerCase() as StatusKind)) return fail('ITEM_USED'); break;
-      case 'AMMO': {
-        for (const w of TANKS[t.type].shells) if (t.ammo[w] >= 0 && w !== 'NUKE') t.ammo[w]++;
-        ev.ammo = { ...t.ammo }; ev.fuel = t.fuel = this.tankful(t.id);
-        const amount = Math.min(Math.round(t.maxHp * SKILL.supply), t.maxHp - t.hp);
-        if (amount) { t.hp += amount; extra.push({ type: 'tank:heal', tankId: t.id, amount, hp: t.hp }); }
       }
     }
     this.itemUsed = true;
     ev.left = t.items[id] = t.items[id]! - 1;
-    this.send(now, ev, ...extra);
-    this.pickup(t, now);
+    const ms = r.run(), carved = r.events.some((e) => e.body.type === 'terrain:destroy');
+    if (ms > 100) ev.busy = ms;
+    if (carved) { this.checksum = this.terrain.checksum(); r.events.push({ t: ms, body: { type: 'terrain:checksum', value: this.checksum, carves: this.carves.length } }); }
+    this.flush(r, now);
+    this.busyUntil = now + ms;
+    // the last enemy, or the tank itself, may be gone now: judged once everybody has seen it
+    if (!t.alive || (this.config.mode !== 'practice' && this.teamsAlive().length < 2)) { this.phase = 'resolving'; this.resolveEndsAt = now + ms + 1500; } else this.pickup(t, now);
     return { ok: true };
   }
 
@@ -532,7 +547,7 @@ export class Match implements World {
   save() {
     return structuredClone({
       tanks: this.tanks, zones: this.zones, crates: this.crates, carves: this.carves, env: this.env, round: this.round, turnId: this.turnId, phase: this.phase, turnEndsAt: this.turnEndsAt, resolveEndsAt: this.resolveEndsAt, itemUsed: this.itemUsed, seq: this.seq,
-      order: this.order, cursor: this.cursor, ids: this.ids, fired: this.fired, turnStartedAt: this.turnStartedAt, steps: this.steps, breeze: this.breeze, rng: this.rng.state, brains: [...this.brains].map(([id, b]) => [id, b.save()] as const),
+      order: this.order, cursor: this.cursor, ids: this.ids, fired: this.fired, iced: this.iced, busyUntil: this.busyUntil, turnStartedAt: this.turnStartedAt, steps: this.steps, breeze: this.breeze, rng: this.rng.state, brains: [...this.brains].map(([id, b]) => [id, b.save()] as const),
     });
   }
   /** Goes on from `save()`; this match must be new and have the same config and players. A bot in the middle of its turn plans it again. */

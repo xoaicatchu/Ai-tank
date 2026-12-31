@@ -55,7 +55,7 @@ export const TANKS: Record<TankTypeId, TankDefinition> = {
   PHANTOM: {
     id: 'PHANTOM', name: 'Phantom', shells: ['STANDARD', 'TRIPLE', 'DRILL', 'ICE', 'POISON', 'BLACK_HOLE'], hp: 980, armor: 0.05, fuelPerPx: 0.48, speed: 100, knockbackResist: 0.05, electricBonus: 0, burnResist: 0, color: '#5f4b94',
     role: { vi: 'Tàng hình', en: 'Stealth' }, desc: { vi: 'Mỏng giáp nhưng tự hồi máu khi bắn trúng.', en: 'Thin armour, but it heals with every hit.' },
-    trait: { v: [20, 35], name: { vi: 'Hút máu', en: 'Life drain' }, desc: { vi: 'Hồi máu bằng {n}% sát thương gây ra.', en: 'Heals {n}% of the damage it deals.' } },
+    trait: { v: [20, 35], name: { vi: 'Khát máu', en: 'Life drain' }, desc: { vi: 'Hồi máu bằng {n}% sát thương gây ra.', en: 'Heals {n}% of the damage it deals.' } },
     engine: { freq: 78, rough: 0.1 },
   },
   THUNDER: {

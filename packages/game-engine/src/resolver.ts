@@ -1,5 +1,5 @@
 import {
-  BODY_DT, EDGE, GRAVITY, MAPS, MAX_PROJECTILE_LIFE, OUT_OF_BOUNDS, PROJECTILE_DT, SKILL, TANK_CENTER_Y, TANK_HIT_RADIUS, TANKS, WEAPONS,
+  BODY_DT, EDGE, GRAVITY, MAPS, MAX_PROJECTILE_LIFE, OUT_OF_BOUNDS, PROJECTILE_DT, TANK_CENTER_Y, TANK_HIT_RADIUS, TANKS, WEAPONS,
   type BehaviorSpec, type ImpactSpec, type ProjectileSpec, type StatusKind, type WeaponDefinition, type WeaponId,
 } from '@tl/shared';
 import { clamp, dsin, rad, stepProjectile, supportY, tiltAt, traceCircle, traceTerrain, type CarveOp, type Env, type Rng, type Terrain } from '@tl/physics';
@@ -54,8 +54,6 @@ export class Resolver {
   multiplier = 1;
   /** how much wider the blasts of this shot are */
   blast = 1;
-  /** the fire shot: the first shell to land leaves this behind */
-  fire: { damage: number; rounds: number; size: number } | null = null;
   private kindled = false; private shocked = new Set<string>(); private drained = new Map<TankState, number>();
   /** frozen by this very shot: only the next one hits them harder */
   private readonly iced = new Set<string>();
@@ -106,7 +104,7 @@ export class Resolver {
       if (!this.projectiles.length && !this.tasks.length && !this.forces.length && !this.bodies.size) break;
     }
     for (const b of [...this.bodies.values()]) this.sleep(b);
-    for (const [t, n] of this.drained) if (t.alive) { const amount = Math.min(n, t.maxHp - t.hp); if (amount) { t.hp += amount; this.emit({ type: 'tank:heal', tankId: t.id, amount, hp: t.hp }); } }
+    for (const [t, n] of this.drained) this.heal(t, n);
     this.events.sort((a, b) => a.t - b.t); // stable: same-time events keep their order
     return Math.round(this.time * 1000);
   }
@@ -154,7 +152,6 @@ export class Resolver {
   impact(specs: ImpactSpec[], hit: Hit) {
     this.firstImpact ??= { x: hit.x, y: hit.y };
     for (const s of specs) IMPACTS[s.type](s as never, hit, this);
-    if (this.fire) { const f = this.fire; this.fire = null; this.kindled = true; IMPACTS.zone({ type: 'zone', zone: 'fire', ...f }, hit, this); }
   }
 
   // ---------------------------------------------------------------- terrain
@@ -237,17 +234,15 @@ export class Resolver {
     if (by && by !== t && by.team === t.team && !this.w.friendlyFire) return;
     let amount = finalDamage(strategy, {
       base, distance: o.distance ?? 0, radius: o.radius ?? 1, direct: !!o.direct, critical: !!o.critical,
-      attacker: by, target: t, weapon: this.weapon, multiplier: o.tag === 'fall' || o.tag === 'thorns' ? 1 : this.multiplier, tag: o.tag,
+      attacker: by, target: t, weapon: this.weapon, multiplier: o.tag === 'fall' ? 1 : this.multiplier, tag: o.tag,
     });
     if (!amount) return;
-    const foe = by && by !== t && by.team !== t.team ? by : null, shot = foe === this.shooter && !!this.weapon && o.tag !== 'shock' && o.tag !== 'thorns' && o.tag !== 'fall';
+    const foe = by && by !== t && by.team !== t.team ? by : null, shot = foe === this.shooter && !!this.weapon && o.tag !== 'shock' && o.tag !== 'fall';
     if (foe?.type === 'RANGER' && o.direct) amount = Math.round(amount * (1 + this.w.trait(foe) / 100));
     if (foe?.type === 'SABER' && t.hp < t.maxHp / 2) amount = Math.round(amount * (1 + this.w.trait(foe) / 100));
     if (foe?.type === 'GLACIER' && !this.iced.has(t.id) && t.statuses.some((s) => s.kind === 'frozen')) amount = Math.round(amount * (1 + this.w.trait(foe) / 100));
     if (t.type === 'MAMMOTH' && o.tag !== 'fall') amount = Math.max(1, amount - this.w.trait(t));
     if (t.type === 'TITAN' && t.hp < t.maxHp / 2 && o.tag !== 'fall') amount = Math.round(amount * (1 - this.w.trait(t) / 100));
-    const back = shot && t.statuses.some((s) => s.kind === 'thorns') ? Math.round(amount * SKILL.reflect) : 0; amount = Math.max(1, amount - back);
-    this.clearStatus(t, 'cloak');
     const absorbed = Math.min(t.shield, amount);
     t.shield -= absorbed;
     const lost = Math.min(t.hp, amount - absorbed);
@@ -258,13 +253,13 @@ export class Resolver {
     if (foe?.type === 'PHANTOM') this.drained.set(foe, (this.drained.get(foe) ?? 0) + Math.round((lost * this.w.trait(foe)) / 100));
     if (t.hp <= 0 && t.type === 'PHOENIX' && !t.reborn) { t.reborn = true; t.hp = Math.round((t.maxHp * this.w.trait(t)) / 100); this.emit({ type: 'tank:heal', tankId: t.id, amount: t.hp, hp: t.hp, reborn: true }); }
     if (t.hp <= 0) this.destroy(t, by);
-    if (back) this.damage(foe!, back, flatDamage, { tag: 'thorns', by: t });
     if (!shot || !t.alive) return;
     if (foe!.type === 'THUNDER' && !this.shocked.has(t.id)) { this.shocked.add(t.id); this.after(0.25, () => this.damage(t, this.w.trait(foe!), flatDamage, { tag: 'shock' })); }
     if (foe!.type === 'GLACIER' && o.direct) { this.iced.add(t.id); this.applyStatus(t, 'frozen', 1); }
     if (foe!.type === 'VIPER' && o.direct && !this.kindled) { this.kindled = true; IMPACTS.zone({ type: 'zone', zone: 'gas', rounds: 2, damage: this.w.trait(foe!), size: 70 }, { x: t.x, y: t.y - 20, vx: 0, vy: 0, direct: t, critical: false, projectile: 0 }, this); }
     if (foe!.type === 'INFERNO' && o.direct && !this.kindled) { this.kindled = true; IMPACTS.zone({ type: 'zone', zone: 'fire', rounds: 2, damage: this.w.trait(foe!), size: 40 }, { x: t.x, y: t.y, vx: 0, vy: 0, direct: t, critical: false, projectile: 0 }, this); }
   }
+  heal(t: TankState, n: number) { const amount = Math.min(n, t.maxHp - t.hp); if (!t.alive || amount <= 0) return; t.hp += amount; this.emit({ type: 'tank:heal', tankId: t.id, amount, hp: t.hp }); }
   destroy(t: TankState, by: TankState | null = this.shooter) {
     if (!t.alive) return;
     t.alive = false; t.hp = 0; t.shield = 0; t.statuses = [];
@@ -272,6 +267,15 @@ export class Resolver {
     this.emit({ type: 'tank:destroyed', tankId: t.id, by: by?.id ?? null, x: Math.round(t.x), y: Math.round(t.y), multi: this.kills });
     const b = this.bodies.get(t.id);
     if (b) this.sleep(b);
+  }
+
+  /** A missile that finds its own way: up from the tank in a curve, then down on the target. It cannot miss, so nothing is simulated; `n` spreads a salvo. */
+  homing(target: TankState, n: number, hit: () => void) {
+    const s = this.shooter!, dir = target.x >= s.x ? 1 : -1, x0 = s.x - dir * 6, y0 = s.y - 34, x3 = target.x + (n - 1) * 9, y3 = target.y - TANK_CENTER_Y - 4, far = Math.abs(x3 - x0), rise = 190 + far * 0.16 + n * 46;
+    const x1 = x0 - dir * (50 - n * 40), y1 = y0 - rise, x2 = x3 - dir * (60 - n * 50), y2 = y3 - rise * 1.15, time = 0.95 + far / 2400, dt = 0.03, steps = Math.round(time / dt), path: number[] = [];
+    for (let i = 0; i <= steps; i++) { const k = (i / steps) ** 1.35, q = 1 - k; path.push(Math.round(q * q * q * x0 + 3 * q * q * k * x1 + 3 * q * k * k * x2 + k * k * k * x3), Math.round(q * q * q * y0 + 3 * q * q * k * y1 + 3 * q * k * k * y2 + k * k * k * y3)); }
+    this.emit({ type: 'projectile:spawn', id: this.w.nextId(), owner: s.id, weaponId: 'STANDARD', visual: 'rocket', path, dt, end: 'impact' });
+    this.after(steps * dt, () => { this.emit({ type: 'projectile:impact', id: 0, weaponId: 'STANDARD', x: x3, y: y3, radius: 46, damage: 0, kind: 'explode' }); hit(); });
   }
 
   // ---------------------------------------------------------------- statuses and zones
@@ -393,12 +397,11 @@ export class Resolver {
             const x = Math.round(t.x), y = Math.round(t.y - 30);
             t.hp -= cost; t.stats.taken += cost; if (this.shooter && this.shooter.team !== t.team) { this.shooter.stats.damage += cost; this.enemyHit = true; }
             this.emit({ type: 'tank:damage', tankId: t.id, by: this.shooter?.id ?? null, amount: cost, absorbed: 0, hp: t.hp, shield: t.shield, tag: 'drown', x, y });
-            this.clearStatus(t, 'cloak'); t.statuses = [];
+            t.statuses = [];
             Object.assign(t, spot); this.emit({ type: 'tank:respawn', tankId: t.id, ...spot, hp: t.hp });
             return;
           }
           this.emit({ type: 'tank:damage', tankId: t.id, by: this.shooter?.id ?? null, amount: t.hp, absorbed: 0, hp: 0, shield: 0, tag: 'drown', x: Math.round(t.x), y: Math.round(t.y - 30) });
-          this.clearStatus(t, 'cloak');
           this.destroy(t);
           return;
         }

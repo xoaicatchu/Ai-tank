@@ -2,7 +2,7 @@ import type { ItemId, StatusKind, WeaponId } from '@tl/shared';
 import type { CarveOp } from '@tl/physics';
 import type { CrateState, MatchResult, TankState, ZoneState } from './state';
 
-export type HitTag = 'direct' | 'critical' | 'burn' | 'gas' | 'fall' | 'drown' | 'shock' | 'thorns';
+export type HitTag = 'direct' | 'critical' | 'burn' | 'gas' | 'fall' | 'drown' | 'shock';
 
 /**
  * Server → client match events. The `type` is also the WebSocket event name.
@@ -12,7 +12,7 @@ export type HitTag = 'direct' | 'critical' | 'burn' | 'gas' | 'fall' | 'drown' |
 export type EventBody =
   | { type: 'match:start' }
   | { type: 'turn:start'; turnId: number; round: number; tankId: string; wind: number; endsAt: number; fuel: number; tanks: { id: string; statuses: TankState['statuses']; flyCd: number }[]; zones: ZoneState[] }
-  | { type: 'turn:end'; turnId: number; tankId: string; reason: 'fired' | 'timeout' | 'skip' }
+  | { type: 'turn:end'; turnId: number; tankId: string; reason: 'fired' | 'timeout' | 'skip' | 'iced' }
   | { type: 'tank:move'; tankId: string; x: number; y: number; tilt: number; fuel: number; dir: 1 | -1 }
   | { type: 'tank:aim'; tankId: string; angle: number; dir: 1 | -1 }
   | { type: 'tank:motion'; tankId: string; /** x,y,tilt triplets */ path: number[]; dt: number; splash?: boolean }
@@ -38,7 +38,11 @@ export type EventBody =
   | { type: 'fx:storm'; x: number; y: number; duration: number }
   | { type: 'fx:strike'; x: number; y0: number; y: number }
   | { type: 'fx:portal'; x: number; y: number; duration: number }
-  | { type: 'item:use'; tankId: string; itemId: ItemId; left: number; x?: number; y?: number; tilt?: number; fuel?: number; wind?: number; ammo?: TankState['ammo'] }
+  /** a beam from the sky: it aims for `wait` seconds, then burns down to y */
+  | { type: 'fx:laser'; x: number; y: number; wait: number; duration: number }
+  | { type: 'fx:drain'; from: string; to: string; duration: number }
+  | { type: 'fx:ignite'; x: number; y: number }
+  | { type: 'item:use'; tankId: string; itemId: ItemId; left: number; /** whom it is meant for */ target?: string; /** how long it takes, ms: a shot waits for it */ busy?: number; x?: number; y?: number; tilt?: number }
   | { type: 'tank:fly'; tankId: string; angle: number; power: number; dir: 1 | -1; cd: number }
   | { type: 'tank:land'; tankId: string; x: number; y: number; tilt: number }
   | { type: 'crate:drop'; crate: CrateState; path: number[]; dt: number }

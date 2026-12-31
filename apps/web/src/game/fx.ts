@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { hexNum, THEMES } from '@tl/assets';
 import { WEAPONS, type MapId, type WeaponId } from '@tl/shared';
 import type { ZoneState } from '@tl/protocol';
+import { Flames, type FireAt } from './flame';
 import { Particles, type PDef } from './particles';
 import { CLIPS, type ClipName } from './textures';
 
@@ -35,6 +36,10 @@ export class Fx {
   private comets: Comet[] = [];
   private rings: Ring[] = [];
   private portals: { x: number; y: number; age: number; life: number; a: Phaser.GameObjects.Image; b: Phaser.GameObjects.Image; back: Phaser.GameObjects.Image }[] = [];
+  /** fires that burn for a while without anybody asking: a hit, a wreck that has just gone up */
+  private blazes: { key: string; at: FireAt; left: number }[] = []; private blazed = 0;
+  readonly flames: Flames;
+  /** upright phones show the tanks larger, so their fires too */ tall = 1;
   private storms: { x: number; y: number; age: number; life: number }[] = [];
   private gfx: Phaser.GameObjects.Graphics;
   private soil: number; private soilDark: number; private soilLight: number;
@@ -43,7 +48,7 @@ export class Fx {
   shake: (power: number) => void = () => {};
   constructor(private scene: Phaser.Scene, private map: MapId, public o: FxOptions, private solid: (x: number, y: number) => boolean) {
     this.p = new Particles(scene, o.max, solid);
-    this.gfx = scene.add.graphics().setDepth(13);
+    this.gfx = scene.add.graphics().setDepth(13); this.flames = new Flames(scene);
     const t = THEMES[map].terrain; this.soil = hexNum(t.soil); this.soilDark = hexNum(t.rock); this.soilLight = shade(this.soil, 0.28);
   }
   /** Low quality and slow devices get the main layers only. */
@@ -139,6 +144,57 @@ export class Fx {
   /** gas bubble with a painted light */
   private bubble(x: number, y: number, s: number, delay = 0): PDef { return { frame: 'fx-bubble', x, y, vx: R(-20, 20), vy: -R(24, 80), wind: 1.5, delay, life: R(0.6, 1.4), s0: s * 0.4, s1: s, a0: 1, c0: 0xeaffa0, c1: 0x9fdc3a, z: 11.6 }; }
 
+  /** Burns at (x, y) for `life` seconds; */
+  blaze(x: number, y: number, w: number, tall: number, life: number, z = 11) { this.blazes.push({ key: `b${this.blazed++}`, at: { x: x - w / 2, w, tall: tall * this.tall, y: () => y, z, seed: Math.random() * 60, wind: this.p.wind / 60 }, left: life }); }
+  /** The enemy is set on fire: a jet out of the ground, then it burns. */
+  ignite(x: number, y: number) {
+    this.flash(x, y - 20, 170, 0xff8a2a, 0.5); this.star(x, y - 12, 70, 0xffe0a0, 0.14); this.ring(x, y - 6, 100, 0xffb060, 0.4, 0.8, 0.5);
+    this.blaze(x, y + 4, 92 * this.tall, 104, 0.75, 10.9); this.comet(x, y - 8, 7, 'fire', 160, 380, 560, 0.8, 1.2); this.sparks(x, y - 10, 46, 26, 0xfff1c4, 0xff7a1c, 1); this.embers(x, y - 16, 40, 26); this.smoke(x, y - 60, 36, 6, 0x5a504c, 0x3a3234, 1.9, 90, 0.8, { lit: 0xff8a3a, delay: 0.6, z: 10.6 });
+  }
+  /** Crystals break out of the ground, highest in the middle, one after the other. */
+  private crystals(x: number, y: number, r: number, m: number, life = 2) {
+    for (let i = 0; i < m; i++) { const q = m > 1 ? (i / (m - 1)) * 2 - 1 + R(-0.07, 0.07) : 0, h = (1 - Math.abs(q) * 0.6) * R(0.8, 1.15), px = x + q * r; let py = y - 30; while (py < y + 60 && !this.solid(px, py)) py += 3; this.p.emit({ frame: `crystal-${i % 4}`, x: px, y: py + 6, oy: 0.97, life: R(0.9, 1.15) * life, delay: Math.abs(q) * 0.16, s0: 0.02, s1: (r / 300) * h, a0: 1, a1: 0, rot: q * 0.7 + R(-0.08, 0.08), pop: true, z: 11.4 - Math.abs(q) * 0.3 }); }
+  }
+  private shards(x: number, y: number, k: number, v0: number, v1: number, s = 1) { this.many(k, (i) => { const t = R(-2.95, -0.19), v = R(v0, v1); return { frame: `ice-${i % 4}`, x: x + R(-16, 16), y: y - R(0, 24), vx: Math.cos(t) * v, vy: Math.sin(t) * v, g: 620, life: R(0.7, 1.5), s0: R(0.08, 0.3) * s, s1: 0.06, a0: 1, a1: 0.2, rot: R(0, 6), vr: R(-9, 9), bounce: true }; }); }
+  private flakes(x: number, y: number, r: number, k: number) { this.many(k, () => ({ frame: 'fx-flake', x: x + R(-r, r), y: y - R(0, r), vx: R(-50, 50), vy: R(-60, 20), g: 26, wind: 4, life: R(0.8, 2.1), s0: R(0.12, 0.4), s1: 0.05, c0: 0xffffff, c1: 0x8fe0ff, add: true })); }
+  /** A tank is locked in ice (TankView draws the block): cold air rushes in, crystals shoot up around it. */
+  freeze(x: number, y: number, whole: boolean) {
+    const k = this.tall; this.flash(x, y - 18, 130, 0x9fe8ff, 0.4); this.ring(x, y - 16, 84 * k, 0xc8f3ff, 0.45, 1); if (whole) { this.nova('frost', x, y - 18, 150 * k, 0.5); this.crystals(x, y, 66 * k, 9, 0.85); }
+    this.flakes(x, y - 10, 54 * k, whole ? 34 : 18); this.smoke(x, y - 4, 44, whole ? 9 : 5, 0xffffff, 0xc4e9fa, 1.6, 20, 0.6, { z: 10.8 });
+  }
+  /** and the ice breaks off again */
+  shatter(x: number, y: number, whole: boolean) { const k = this.tall; this.star(x, y - 18, 60 * k, 0xe9fbff, 0.12); this.ring(x, y - 18, 80 * k, 0xd8f6ff, 0.35, 0.9); this.shards(x, y - 8, whole ? 34 : 14, 90, 380, whole ? 1.25 * k : 0.8); this.flakes(x, y - 12, 50 * k, 20); this.smoke(x, y - 6, 34, 5, 0xffffff, 0xd4eefb, 1.2, 26, 0.6, { z: 10.8 }); }
+  /** The beam from the sky: a thin line shows where, then it burns down. */
+  laser(x: number, y: number, wait: number, life: number) { this.lasers.push({ x, y, age: 0, wait, life, hot: false }); }
+  private lasers: { x: number; y: number; age: number; wait: number; life: number; hot: boolean }[] = [];
+  private drawLaser(q: { x: number; y: number; age: number; wait: number; life: number; hot: boolean }, dt: number) {
+    const g = this.gfx, t = q.age - q.wait, top = q.y - 2400, bar = (w: number, c: number, a = 1) => { g.fillStyle(c, a); g.fillRect(q.x - w / 2, top, w, q.y - top); };
+    if (t < 0) {
+      // it aims: a thin line that blinks faster, and a mark that closes in
+      const k = q.age / q.wait; if (Math.sin(k * k * 46) > -0.35) bar(2.2, 0xff4f9a, 0.95);
+      g.lineStyle(2.6, 0xff4f9a, 1); const r = 58 - 38 * k; for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2 + k * 2.4; g.beginPath(); g.arc(q.x, q.y, r, a, a + 0.9); g.strokePath(); }
+      return;
+    }
+    if (!q.hot) { q.hot = true; this.flash(q.x, q.y, 240, 0xff6ab0, 0.4); this.star(q.x, q.y, 96, 0xffd6ea, 0.2); this.ring(q.x, q.y, 120, 0xffa0cc, 0.4, 1); this.kick = 0.8; this.shake(9); }
+    const k = t / q.life, w = 34 * Math.min(1, t * 16) * (k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4)) * (1 + Math.sin(q.age * 90) * 0.06);
+    bar(w * 1.5, 0xb0145f, 0.9); bar(w, 0xff4f9a); bar(w * 0.62, 0xffb3d3); bar(w * 0.34, 0xffffff);
+    g.fillStyle(0xff4f9a, 1); g.fillEllipse(q.x, q.y, w * 2.6, w * 0.95); g.fillStyle(0xffffff, 1); g.fillEllipse(q.x, q.y, w * 1.5, w * 0.5);
+    if (k < 0.7) { if (Math.random() < dt * 90) this.sparks(q.x, q.y - 4, 44, 3, 0xffffff, 0xff4f9a, 0.8); if (Math.random() < dt * 30) this.debris(q.x, q.y, 30, 2); if (Math.random() < dt * 26) this.smoke(q.x, q.y - 6, 26, 2, 0x8a7480, 0x54464e, 1.6, 70, 0.7, { z: 10.7 }); }
+  }
+  /** Red drops torn out of one tank fly in a curve into the other. The places are asked for again in every picture: both may still move. */
+  drain(from: () => { x: number; y: number }, to: () => { x: number; y: number }, life: number) { this.drains.push({ from, to, life, age: 0, next: 0, drops: [] }); const p = from(); this.flash(p.x, p.y, 90, 0xff3a5a, 0.35); this.ring(p.x, p.y, 60, 0xff6a80, 0.4, 1); }
+  private drains: { from: () => { x: number; y: number }; to: () => { x: number; y: number }; life: number; age: number; next: number; drops: { t: number; b: number; s: number; r: number }[] }[] = [];
+  private drawDrain(q: (typeof this.drains)[number], dt: number) {
+    const g = this.gfx, a = q.from(), b = q.to(), far = Math.hypot(b.x - a.x, b.y - a.y), fly = Math.min(0.62, 0.34 + far / 2600);
+    for (q.next -= dt; q.next <= 0 && q.age < q.life - fly; q.next += 0.022) q.drops.push({ t: 0, b: R(0.55, 1.25), s: R(3.4, 7), r: R(-14, 14) });
+    q.drops = q.drops.filter((d) => {
+      d.t += dt / fly; if (d.t >= 1) { this.p.emit({ frame: 'fx-core', x: b.x + R(-14, 14), y: b.y + R(-10, 10), vy: -R(20, 90), life: R(0.3, 0.6), s0: 0.13, s1: 0.03, c0: 0xffffff, c1: 0x4ade80, cp: 2 }); return false; }
+      const at = (t: number) => { const k = t * t * (3 - 2 * t); return [a.x + (b.x - a.x) * k + d.r * Math.sin(Math.PI * k), a.y + (b.y - a.y) * k - Math.sin(Math.PI * k) * (40 + far * 0.16) * d.b]; };
+      for (const [w, c] of [[2.3, 0x5c0a1c], [1.55, 0xf0304c], [0.6, 0xffb0ba]]) for (let i = 0; i < 5; i++) { const [x, y] = at(Math.max(0, d.t - i * 0.022)); g.fillStyle(c, 1); g.fillCircle(x, y, (d.s * w * (1 - i * 0.17)) / 1.5); }
+      return true;
+    });
+  }
+
   // ------------------------------------------------ firing
   muzzle(x: number, y: number, ang: number, w: WeaponId) {
     const d = WEAPONS[w], big = d.projectile.radius / 5, c = hexNum(d.colors[0]), c1 = hexNum(d.colors[1]), cx = Math.cos(ang), cy = Math.sin(ang), cold = ['ICE', 'EMP', 'LIGHTNING', 'BLACK_HOLE', 'BOUNCE', 'POISON'].includes(w);
@@ -166,6 +222,7 @@ export class Fx {
     switch (v) {
       case 'shell': puff(54, 0xe9e4da, 0xa9a49c, 0.17, 0.9, 0.42, 0xffd9a0); streak(40, 0xffd9a0, 0xff7a1c, 0.55, 0.16); halo(26, 0xffb060, 0.5); break;
       case 'fly': puff(60, 0xffffff, 0xbcd3ea, 0.3, 1.1, 0.5); break;
+      case 'rocket': glow(90, 0xffe08a, 0xff4d00, 0.22, 0.24); puff(80, 0xf4f1ec, 0xb9b6b2, 0.24, 1.3, 0.6, 0xffb060); halo(40, 0xff8a2a, 0.6); break;
       case 'heavy': puff(74, 0x55504d, 0x2c2a2a, 0.36, 1.6, 0.62, 0xff9a4a); glow(56, 0xffb357, 0xc22a05, 0.24); drops(18, 0xffc46b, 0xc22a05); halo(46, 0xff7a2a, 0.6); break;
       case 'dart': streak(110, 0xfff0a0, 0xff8a1c, 0.8, 0.26); halo(24, 0xffd84d, 0.7); break;
       case 'canister': puff(44, 0xd8c98f, 0x8c7d4e, 0.2); halo(22, 0xffd166, 0.35); break;
@@ -196,9 +253,7 @@ export class Fx {
       case 'ICE': {
         // no fire at all: a white blast of cold, crystals shoot out of the ground, mist creeps away
         this.flash(x, y, r * 2.6, 0x9fe8ff, 0.42); this.star(x, y, r * 1.5, 0xdffaff); this.ring(x, y, r * 1.5, 0x9fe4ff, 0.5); this.nova('frost', x, y - 6, r * 2.3, 0.55);
-        const m = this.rich ? 11 : 6;
-        for (let i = 0; i < m; i++) { const q = (i / (m - 1)) * 2 - 1 + R(-0.06, 0.06), h = (1 - Math.abs(q) * 0.55) * R(0.75, 1.15), px = x + q * r * 0.85; let py = y - 26; while (py < y + 60 && !this.solid(px, py)) py += 4; this.p.emit({ frame: `ice-${4 + (i % 4)}`, x: px, y: py + 5, oy: 0.98, life: R(1.7, 2.3), delay: Math.abs(q) * 0.11, s0: 0.1, s1: (r / 82) * h, a0: 0.96, a1: 0, rot: q * 0.62, pop: true, z: 11.4 + Math.random() * 0.3 }); }
-        this.many(30, (i) => { const t = R(-2.9, -0.24), v = R(90, 460); return { frame: `ice-${i % 4}`, x, y, vx: Math.cos(t) * v, vy: Math.sin(t) * v, g: 520, life: R(0.7, 1.7), s0: R(0.06, 0.3), s1: 0.06, a0: 0.95, a1: 0.2, rot: R(0, 6), vr: R(-9, 9), bounce: true }; });
+        this.crystals(x, y, r * 1.05, this.rich ? 13 : 7, 2.1); this.crystals(x, y, r * 0.55, this.rich ? 6 : 3, 2); this.shards(x, y, 30, 90, 460);
         this.smoke(x, y - 4, r * 0.8, 9, 0xffffff, 0xc4e9fa, 1.9, 26, 0.6, { z: 10.8 }); this.dust(x, y + 6, r * 1.25, 18, 0.6, 0xf2fcff); this.comet(x, y, 5, 'ice', 200, 460);
         this.many(34, () => ({ frame: 'fx-flake', x: x + R(-r, r), y: y - R(0, r), vx: R(-50, 50), vy: R(-70, 20), g: 26, wind: 4, life: R(0.9, 2.4), s0: R(0.12, 0.4), s1: 0.05, c0: 0xffffff, c1: 0x8fe0ff, add: true })); break;
       }
@@ -217,7 +272,7 @@ export class Fx {
         // low and wide: the fuel runs along the ground, burns for long and gives black smoke
         this.flash(x, y, r * 3, 0xff8a2a, 0.55); this.star(x, y, r * 1.2, 0xffe0a0); this.ring(x, y, r * 1.5, 0xffb060, 0.4, 0.5);
         this.boom(x, y - r * 0.25, r * 1.25, 1.55); this.boom(x - r * 0.95, y - r * 0.05, r * 0.85, 1.35, 0.09); this.boom(x + r * 0.95, y - r * 0.05, r * 0.85, 1.35, 0.13); if (this.rich) { this.boom(x - r * 1.55, y, r * 0.55, 1.1, 0.22); this.boom(x + r * 1.55, y, r * 0.55, 1.1, 0.26); }
-        this.many(20, (i) => ({ frame: 'fx-flame', x: x + R(-1.5, 1.5) * r, y: y + 8, oy: 0.95, wind: 1, life: R(0.9, 2), delay: R(0.15, 0.5), s0: R(0.4, 0.9), s1: R(0.3, 0.6), a0: 1, a1: 0, fadeIn: 0.12, sy: R(0.9, 1.3), z: i % 2 ? 10.8 : 11.6 }));
+        this.blaze(x, y + 6, r * 3.4, 92, 1.1, 10.8);
         this.comet(x, y, 12, 'fire', 170, 420, 560, 1, 1.3); this.smoke(x - r * 0.5, y - 20, r * 0.95, 11, 0x544a47, 0x322c2e, 2.8, 120, 0.8, { lit: 0xff8a3a, delay: 1.1, z: 10.6 }); this.smoke(x + r * 0.6, y - 20, r * 0.85, 10, 0x5e524e, 0x322c2e, 2.5, 95, 0.8, { lit: 0xff8a3a, delay: 1.4, z: 10.6 }); this.embers(x, y, r * 1.5, 40); break;
       }
       case 'POISON':
@@ -295,19 +350,19 @@ export class Fx {
     this.flash(x, y, 260, 0xffa04a, 0.5); this.flash(x, y, 90, 0xffffff, 0.12); this.star(x, y, 130, 0xfff0d0, 0.16); this.ring(x, y, 170, 0xffe0b8, 0.42, 0.9); this.ring(x, y + 14, 230, this.soilLight, 0.6, 0.55, 0.22, 0.03);
     this.boom(x, y - 14, 84, 1.7); this.boom(x + R(-34, 34), y - 62, 58, 1.5, 0.14, 0xffffff, 11.2); if (this.rich) { this.boom(x - 40, y + 4, 40, 1.2, 0.32); this.boom(x + 36, y - 6, 46, 1.2, 0.5); this.boom(x + R(-16, 16), y - 24, 50, 1.3, 0.85); }
     this.flash(x + 36, y - 6, 110, 0xffa04a, 0.3, 0.8, 'fx-glow', 1.2, { delay: 0.5 }); this.flash(x, y - 24, 120, 0xffa04a, 0.3, 0.8, 'fx-glow', 1.2, { delay: 0.85 });
-    this.many(9, () => ({ frame: 'fx-flame', x: x + R(-9, 9), y: y + 6, oy: 0.95, delay: R(0, 0.35), life: R(0.5, 1.1), s0: R(0.8, 1.1), s1: R(0.5, 0.7), sy: R(1.2, 1.7), a0: 1, a1: 0, fadeIn: 0.05, z: 10.9 }));
+    this.blaze(x, y + 16, 96 * this.tall, 104, 1.5, 10.9);
     this.dirt(x, y + 18, 58, 1.5); this.sparks(x, y, 74, 54, 0xfff1c4, 0xff7a1c, 1); this.debris(x, y, 60, 22, this.soil, 'metal'); this.comet(x, y, 11, 'fire', 260, 620, 560, 1.1); this.embers(x, y - 20, 80, 44);
     this.smoke(x, y - 20, 72, 20, 0x5a504c, 0x322c2e, 3, 105, 0.85, { lit: 0xff8a3a, delay: 0.9, z: 10.6 });
     // splinters in the colour of the player
     this.many(12, () => ({ frame: `metal-${[0, 1, 6][(Math.random() * 3) | 0]}`, x: x + R(-20, 20), y: y - 6, vx: R(-340, 340), vy: -R(160, 540), g: 620, life: R(1.4, 2.8), s0: R(0.12, 0.26), s1: 0.12, a0: 1, a1: 0.3, rot: R(0, 6), vr: R(-12, 12), c0: shade(paint, 0.45), bounce: true }));
   }
   /** Everything a wreck gives off lies behind the tanks that still fight (depth 5), like the wreck itself. */
-  wreck(x: number, y: number, dt: number) {
+  wreck(x: number, y: number, dt: number, id: string) {
     if (Math.random() < dt * 8) this.smoke(x + R(-12, 12), y - 22, 24, 1.3, 0x5c524e, 0x3a3436, 2.4, 62, 0.8, { lit: 0xd87a40, z: 4.6 });
-    if (Math.random() < dt * 5.5) this.many(1.3, () => ({ frame: 'fx-flame', x: x + R(-15, 15), y: y - 8, oy: 0.95, life: R(0.5, 1.1), s0: R(0.2, 0.42), s1: R(0.15, 0.3), a0: 0.95, a1: 0, fadeIn: 0.12, z: 4.7 }));
+    this.flames.put(`w${id}`, { x: x - 27 * this.tall, w: 54 * this.tall, tall: 44 * this.tall, y: () => y - 9 * this.tall, z: 3.6, seed: (x * 0.37) % 60, wind: this.p.wind / 60 });
     if (Math.random() < dt * 5) this.embers(x, y - 24, 16, 1); if (Math.random() < dt * 9) this.many(1, () => ({ frame: 'fx-glow', x, y: y - 16, life: 0.2, s0: 0.9, s1: 0.9, a0: 0.12, a1: 0, c0: 0xff7a2a, add: true, z: 4.8 }));
   }
-  damaged(x: number, y: number, bad: number, dt: number) { if (Math.random() < dt * 12 * bad) this.smoke(x, y - 24, 16, 1.2, 0x625a58, 0x413b3d, 1.8, 60, 0.55 * bad + 0.15); if (bad > 0.6 && Math.random() < dt * 3) this.sparks(x + R(-14, 14), y - 18, 12, 6, 0xffffff, 0xffa020); if (bad > 0.8 && Math.random() < dt * 4) this.many(1, () => ({ frame: 'fx-flame', x: x + R(-12, 8), y: y - 16, oy: 0.95, life: R(0.35, 0.7), s0: R(0.14, 0.24), s1: 0.12, a0: 0.9, fadeIn: 0.1 })); }
+  damaged(x: number, y: number, bad: number, dt: number, id: string, dir: number) { if (Math.random() < dt * 12 * bad) this.smoke(x, y - 24, 16, 1.2, 0x625a58, 0x413b3d, 1.8, 60, 0.55 * bad + 0.15); if (bad > 0.6 && Math.random() < dt * 3) this.sparks(x + R(-14, 14), y - 18, 12, 6, 0xffffff, 0xffa020); if (bad > 0.8) this.flames.put(`d${id}`, { x: x - dir * 16 * this.tall - 13 * this.tall, w: 26 * this.tall, tall: 25 * this.tall, y: () => y - 19 * this.tall, z: 5.2, seed: 11, wind: this.p.wind / 60 }); }
   exhaust(x: number, y: number, dir: number, moving: boolean, dt: number) { if (Math.random() < dt * (moving ? 22 : 3)) this.many(1.2, () => ({ frame: 'fx-smoke1', x: x - dir * 26, y: y - 20, vx: -dir * R(10, 44), vy: -R(8, 32), wind: 3, life: R(0.6, 1.3), s0: 0.05, s1: moving ? 0.26 : 0.14, a0: 0.34, c0: 0x8a8580, c1: 0x5a5755 })); }
   tracks(x: number, y: number, dir: number, dt: number) { if (Math.random() < dt * 40) this.many(1, () => ({ frame: 'fx-smoke1', x: x - dir * R(10, 28), y: y - 2, vx: -dir * R(10, 70), vy: -R(4, 40), drag: 2, wind: 2, life: R(0.5, 1.2), s0: 0.08, s1: R(0.24, 0.4), a0: 0.5, rot: R(0, 6), c0: this.soilLight })); if (Math.random() < dt * 24) this.many(1, () => ({ frame: `earth-${(Math.random() * 8) | 0}`, x: x - dir * 24, y: y - 3, vx: -dir * R(20, 120), vy: -R(40, 150), g: 560, life: 0.6, s0: R(0.03, 0.07), s1: 0.03, a0: 1, a1: 0.5, rot: R(0, 6), vr: R(-9, 9), c0: shade(this.soil, 0.12) })); }
   land(x: number, y: number, k: number) { this.dust(x, y, 34 + 30 * k, 8 + 10 * k, 0.55); if (k > 0.5) { this.debris(x, y, 20, 10); this.dirt(x, y + 4, 22 + 16 * k, 0.9); } }
@@ -322,11 +377,15 @@ export class Fx {
   teleport(x: number, y: number) { this.ring(x, y - 18, 90, 0xc084fc, 0.5, 1); this.zap(x, y - 18, 64, 0xd8b0ff, 0.5); this.flash(x, y - 18, 120, 0xa855f7, 0.5); this.star(x, y - 18, 50, 0xffffff, 0.2); this.many(38, () => ({ frame: 'fx-spark', x: x + R(-26, 26), y: y - R(0, 40), vy: -R(60, 320), drag: 1, life: R(0.4, 1), s0: R(0.2, 0.5), s1: 0.1, sy: 0.7, face: true, c0: 0xf0d9ff, c1: 0x7c3aed, add: true })); }
   sparkle(x: number, y: number, c: number, n = 24) { this.flash(x, y - 14, 60, c, 0.5, 0.6); this.many(n, () => ({ frame: 'fx-core', x: x + R(-28, 28), y: y - R(0, 34), vx: R(-10, 10), vy: -R(20, 100), life: R(0.5, 1.3), delay: R(0, 0.2), s0: R(0.05, 0.14), s1: 0.02, c0: 0xffffff, c1: c, cp: 2, add: true })); }
   zone(z: ZoneState, dt: number) {
+    if (z.kind === 'fire' && z.points.length) {
+      // one body of fire over the whole stretch, a tall sheet behind the tank and a low one before it
+      const p = z.points, a = p[0].x - 16, b = p[p.length - 1].x + 16, seed = (z.id * 7.31) % 50, y = (x: number) => { let i = 0; while (i < p.length - 2 && p[i + 1].x < x) i++; const c = p[i], d = p[i + 1] ?? c, k = d === c ? 0 : Math.min(1, Math.max(0, (x - c.x) / (d.x - c.x))); return c.y + (d.y - c.y) * k + 3; };
+      this.flames.put(`z${z.id}b`, { x: a, w: b - a, tall: 74 * this.tall, y, z: 4.6, seed, wind: this.p.wind / 60 }); this.flames.put(`z${z.id}f`, { x: a - 4, w: b - a + 8, tall: 40 * this.tall, y: (x) => y(x) + 5, z: 10.8, seed: seed + 17, wind: this.p.wind / 60 });
+    }
     if (z.kind === 'fire') for (const q of z.points) {
-      // overlapping loops of one flame sheet; each one lives for about a second, so the fire never repeats
-      if (Math.random() < dt * 4.2 * Math.min(1, this.o.density + 0.35)) this.p.emit({ frame: 'fx-flame', x: q.x + R(-9, 9), y: q.y + 5, oy: 0.95, wind: 0.6, life: R(0.8, 1.5), s0: R(0.42, 0.86), s1: R(0.32, 0.6), sy: R(0.95, 1.25), a0: 1, a1: 0, fadeIn: 0.2, z: Math.random() < 0.5 ? 10.8 : 11 });
+      if (!this.flames.ok && Math.random() < dt * 4.2 * Math.min(1, this.o.density + 0.35)) this.p.emit({ frame: 'fx-flame', x: q.x + R(-9, 9), y: q.y + 5, oy: 0.95, wind: 0.6, life: R(0.8, 1.5), s0: R(0.42, 0.86), s1: R(0.32, 0.6), sy: R(0.95, 1.25), a0: 1, a1: 0, fadeIn: 0.2, z: Math.random() < 0.5 ? 10.8 : 11 });
       if (Math.random() < dt * 5) this.many(1, () => ({ frame: 'fx-glow', x: q.x, y: q.y - 6, life: R(0.2, 0.45), s0: 0.95, s1: 1.05, a0: 0.12, a1: 0, fadeIn: 0.08, c0: 0xff7a1f, add: true, z: 10.7 }));
-      if (Math.random() < dt * 1.5) this.smoke(q.x, q.y - 40, 40, 1, 0x5c504a, 0x3a3234, 2, 62, 0.75, { lit: 0xd0743c }); if (Math.random() < dt * 2.6) this.embers(q.x, q.y - 14, 12, 1);
+      if (Math.random() < dt * 0.9) this.smoke(q.x, q.y - 62, 36, 1, 0x5c504a, 0x3a3234, 2, 62, 0.75, { lit: 0xd0743c }); if (Math.random() < dt * 2.6) this.embers(q.x, q.y - 14, 12, 1);
     }
     else for (const q of z.points) {
       if (Math.random() < dt * 8) this.many(1.2, (i) => { const t = R(0, TAU), d = Math.sqrt(Math.random()) * z.r; return { frame: i % 2 ? 'fx-smoke1' : 'fx-smoke2', x: q.x + Math.cos(t) * d, y: q.y + Math.sin(t) * d * 0.5, vx: R(-14, 14), vy: R(-14, 2), wind: 1.4, life: R(1.4, 2.4), s0: 0.2, s1: R(0.4, 0.7), sy: 0.8, a0: 0.52, fadeIn: 0.25, rot: R(0, 6), c0: Math.random() < 0.3 ? 0xe6ff8a : 0xbfe850, c1: 0x86b234 }; });
@@ -347,7 +406,7 @@ export class Fx {
 
   private fly(c: Comet, dt: number) {
     c.age += dt; c.vy += c.g * dt; c.x += c.vx * dt; c.y += c.vy * dt; const t = c.age / c.life;
-    if (t >= 1 || (c.age > 0.12 && this.solid(c.x, c.y))) { if (t < 1 && c.kind === 'fire') this.many(1.2, () => ({ frame: 'fx-flame', x: c.x, y: c.y + 4, oy: 0.95, life: R(0.5, 1.2), s0: 0.24 * c.s, s1: 0.16, a0: 1, fadeIn: 0.08 })); if (t < 1 && c.kind === 'soil') this.dust(c.x, c.y, 13 * c.s, 2, 0.45); return false; }
+    if (t >= 1 || (c.age > 0.12 && this.solid(c.x, c.y))) { if (t < 1 && c.kind === 'fire' && c.s > 0.8 && this.blazes.length < 5) this.blaze(c.x, c.y + 5, 34 * c.s, 26 * c.s, R(0.5, 1), 10.8); if (t < 1 && c.kind === 'soil') this.dust(c.x, c.y, 13 * c.s, 2, 0.45); return false; }
     // one puff every few pixels of way, so the trail is a ribbon and not a row of dots
     c.left -= Math.hypot(c.vx, c.vy) * dt; const fade = 1 - t * 0.75, s = c.s * fade;
     for (let i = 0; c.left <= 0 && i < 6; i++) {
@@ -380,7 +439,10 @@ export class Fx {
       f.age += dt; const t = f.age / f.life; if (t >= 1) { f.active = false; f.img.setVisible(false); continue; }
       const s = f.s0 + (f.s1 - f.s0) * (1 - (1 - t) ** 2.4); if (f.vr) f.img.rotation += f.vr * dt; f.img.setScale(s, s * f.sy).setAlpha(f.a * (t < f.hold ? 1 : (1 - t) / (1 - f.hold)));
     }
+    for (const b of this.blazes) { b.left -= dt; if (b.left > 0) this.flames.put(b.key, b.at); } this.blazes = this.blazes.filter((b) => b.left > 0); this.flames.update(dt);
     const g = this.gfx; g.clear();
+    this.lasers = this.lasers.filter((q) => { q.age += dt; if (q.age >= q.wait + q.life) return false; this.drawLaser(q, dt); return true; });
+    this.drains = this.drains.filter((q) => { q.age += dt; this.drawDrain(q, dt); return q.age < q.life || q.drops.length > 0; });
     this.rings = this.rings.filter((q) => { if (q.delay > 0) { q.delay -= dt; return true; } if ((q.age += dt) >= q.life) return false; this.drawRing(q); return true; });
     this.bolts = this.bolts.filter((b) => (b.age += dt) < b.life);
     for (const b of this.bolts) {

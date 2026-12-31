@@ -15,7 +15,7 @@ export const BOOM_FRAMES = CLIPS.boom[3];
 /** Small sheets that go into the shared atlas: picture, columns, cell, frames, first frame in the picture. */
 const STRIPS: [string, string, number, number, number, number, number][] = [
   ['smoke', 'fx-smoke', 6, 192, 192, 24, 0], ['flame', 'fx-flame', 6, 160, 240, 12, 0], ['muz', 'fx-muzzle', 3, 320, 200, 6, 0],
-  ['earth', 'fx-bits', 8, 160, 160, 8, 0], ['metal', 'fx-bits', 8, 160, 160, 8, 8], ['ice', 'fx-bits', 8, 160, 160, 8, 16],
+  ['earth', 'fx-bits', 8, 160, 160, 8, 0], ['metal', 'fx-bits', 8, 160, 160, 8, 8], ['ice', 'fx-bits', 8, 160, 160, 8, 16], ['crystal', 'fx-crystal', 4, 160, 320, 4, 0],
 ];
 const STILLS = ['fx-bubble', 'fx-burst', 'fx-zap', 'fx-swirl', 'fx-hole', 'fx-disc'];
 
@@ -34,7 +34,8 @@ function nova(k: keyof typeof NOVA) {
 export function buildAtlas(scene: Phaser.Scene) {
   if (scene.textures.exists('fx')) return;
   for (const [k, [cols, w, h, n]] of Object.entries(CLIPS)) { const t = k in NOVA ? scene.textures.addCanvas(k, nova(k as keyof typeof NOVA))! : scene.textures.addImage(k, art(`fx-${k}`))!; for (let i = 0; i < n; i++) t.add(`${k}-${i}`, 0, (i % cols) * w, Math.floor(i / cols) * h, w, h); }
-  const visuals = new Set<string>(['fly']);
+  for (const k of ['iceblock', 'icerow']) scene.textures.addImage(k, art(`fx-${k}`));
+  const visuals = new Set<string>(['fly', 'rocket']);
   for (const w of Object.values(WEAPONS)) {
     visuals.add(w.projectile.visual);
     for (const i of w.impact) if ('child' in i) visuals.add(i.child.visual);

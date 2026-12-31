@@ -57,21 +57,20 @@ const Line = memo(function Line({ armed }: { armed: string }) {
 /** Fly and every skill that was brought, with what keeps each from being used, for the tiles here and those of the thumb controls. */
 export function usePerks(self: HudTank) {
   const { items, itemUsed, myTurn, mode, bag, flying, teleporting } = usePick((s) => ({ items: s.items, itemUsed: s.itemUsed, myTurn: s.myTurn, mode: s.config?.mode, bag: s.config?.items, flying: s.flying, teleporting: s.teleporting })), { l, t } = useT();
-  const jam = self.statuses.some((s) => s.kind === 'emp'), own = bag ? (Object.keys(items) as ItemId[]) : [], armed = (i: ItemId) => self.statuses.some((s) => s.kind === i.toLowerCase());
+  const jam = self.statuses.some((s) => s.kind === 'emp'), own = bag ? (Object.keys(items) as ItemId[]).filter((i) => ITEMS[i]) : [];
   const wait: Block | null = myTurn ? null : { state: 'wait', why: l({ vi: 'Chưa tới lượt bạn', en: 'Not your turn' }) };
   const cool = (n: number, of: number): Block | null => (n > 0 ? { state: 'cool', turns: n, of, word: l({ vi: 'lượt nữa', en: n > 1 ? 'turns left' : 'turn left' }), why: l({ vi: `Đang hồi, còn ${n} lượt`, en: `Ready in ${n} turn${n > 1 ? 's' : ''}` }) } : null);
   const jammed: Block | null = jam ? { state: 'jam', word: l({ vi: 'Bị nhiễu', en: 'Jammed' }), why: l({ vi: 'Skill đang bị nhiễu điện từ', en: 'Skill jammed by EMP' }) } : null;
   const item = (i: ItemId): Block | null =>
-    armed(i) ? { state: 'used', word: l({ vi: 'Đang bật', en: 'Active' }), why: l({ vi: 'Skill này đang có tác dụng', en: 'This skill is active' }) }
-    : !items[i] ? { state: 'spent', word: l({ vi: 'Hết', en: 'Empty' }), why: l({ vi: 'Đã dùng hết trong trận này', en: 'None left in this battle' }) }
+    !items[i] ? { state: 'spent', word: l({ vi: 'Hết', en: 'Empty' }), why: l({ vi: 'Đã dùng hết trong trận này', en: 'None left in this battle' }) }
     : jammed ? jammed
     : itemUsed && mode !== 'practice' ? { state: 'used', word: l({ vi: 'Lượt sau', en: 'Next turn' }), why: l({ vi: 'Mỗi lượt 1 skill', en: 'One skill per turn' }) }
     : i === 'REPAIR' && self.hp >= self.maxHp ? { state: 'full', word: l({ vi: 'Đầy máu', en: 'Full HP' }), why: l({ vi: 'Máu đang đầy', en: 'Health is full' }) } : null;
   const list: (Perk & { id: string })[] = [
     { id: 'FLY', kind: 'dk-sup-fly', name: t('fly'), text: t('flyHint'), k: 'F', on: flying, block: cool(self.flyCd, FLY_COOLDOWN) ?? wait, use: () => battle()?.fly(), children: <Pic name="icon-fly"><Icon n="fly" className="ico" /></Pic> },
-    ...own.map((i, n) => ({ id: i, name: l(ITEMS[i].name), text: l(ITEMS[i].desc), k: `${n + 1}`, on: i === 'TELEPORT' ? teleporting : armed(i) || undefined, block: item(i) ?? wait, count: items[i]! < 90 ? items[i] : 0, use: () => battle()?.item(i), children: <Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic> })),
+    ...own.map((i, n) => ({ id: i, name: l(ITEMS[i].name), text: l(ITEMS[i].desc), k: `${n + 1}`, on: ITEMS[i].aim ? teleporting === i : undefined, block: item(i) ?? wait, count: items[i]! < 90 ? items[i] : 0, use: () => battle()?.item(i), children: <Pic name={`icon-i-${i}`}><ItemIcon id={i} className="ico" /></Pic> })),
   ];
-  const tele = teleporting ? own.indexOf('TELEPORT') : -1;
+  const tele = teleporting ? own.indexOf(teleporting) : -1;
   return { list, armed: flying ? 'F' : tele >= 0 ? `${tele + 1}` : '' };
 }
 /** The tiles of the console, always in sight: one press uses one. */

@@ -1,34 +1,37 @@
 import type { LText } from './constants';
 import { TANK_IDS, TANKS, type TankTypeId } from './tanks';
 import { isBoss } from './progress';
-/** What a skill is for. Two of the nine are chosen for a battle, from any group. */
-export type SkillGroup = 'attack' | 'defence' | 'tactic';
-export type ItemId = 'POWER' | 'DOUBLE' | 'IGNITE' | 'REPAIR' | 'SHIELD' | 'THORNS' | 'TELEPORT' | 'CLOAK' | 'AMMO';
-export interface ItemDefinition { id: ItemId; group: SkillGroup; /** how often it works in one battle, at most one skill a turn */ uses: number; name: LText; desc: LText; color: string }
+/** What a skill is for. Two of the eight are chosen for a battle, from any group. */
+export type SkillGroup = 'attack' | 'defence';
+/** Each one does its whole work the moment it is pressed, in plain sight, and leaves the shot of the turn to its owner. Nothing here changes a later shot: that cannot be seen. */
+export type ItemId = 'MISSILE' | 'LASER' | 'BURN' | 'DRAIN' | 'REPAIR' | 'SHIELD' | 'FREEZE' | 'TELEPORT';
+export interface ItemDefinition { id: ItemId; group: SkillGroup; /** how often it works in one battle, at most one skill a turn */ uses: number; /** wants a place on the map */ aim?: boolean; name: LText; desc: LText; color: string }
 
 export const ITEMS: Record<ItemId, ItemDefinition> = {
-  POWER: { id: 'POWER', group: 'attack', uses: 3, color: '#ff8a3c', name: { vi: 'Đạn nặng', en: 'Power shot' }, desc: { vi: 'Phát này mạnh thêm 60%, vùng nổ rộng thêm 35%.', en: 'This shot hits 60% harder and blasts 35% wider.' } },
-  DOUBLE: { id: 'DOUBLE', group: 'attack', uses: 2, color: '#f87171', name: { vi: 'Bắn đúp', en: 'Double shot' }, desc: { vi: 'Phát này bắn 2 lần liền, chỉ tốn 1 viên.', en: 'This shot is fired twice for one round.' } },
-  IGNITE: { id: 'IGNITE', group: 'attack', uses: 3, color: '#fbbf24', name: { vi: 'Đạn cháy', en: 'Fire shot' }, desc: { vi: 'Chỗ trúng cháy 3 vòng, 140 sát thương mỗi vòng.', en: 'Where it lands burns for 3 rounds, 140 damage each.' } },
-  REPAIR: { id: 'REPAIR', group: 'defence', uses: 2, color: '#4ade80', name: { vi: 'Sửa xe', en: 'Repair kit' }, desc: { vi: 'Hồi 30% máu, ít nhất 300.', en: 'Restores 30% health, at least 300.' } },
-  SHIELD: { id: 'SHIELD', group: 'defence', uses: 2, color: '#38bdf8', name: { vi: 'Lá chắn', en: 'Shield' }, desc: { vi: 'Chặn 30% máu tối đa, ít nhất 300.', en: 'Blocks 30% of full health, at least 300.' } },
-  THORNS: { id: 'THORNS', group: 'defence', uses: 3, color: '#2dd4bf', name: { vi: 'Phản đòn', en: 'Reflect' }, desc: { vi: 'Tới lượt sau: chỉ chịu nửa sát thương, nửa kia dội lại kẻ bắn.', en: 'Until your next turn you take half of every hit, the shooter takes the other half.' } },
-  TELEPORT: { id: 'TELEPORT', group: 'tactic', uses: 3, color: '#c084fc', name: { vi: 'Dịch xe', en: 'Teleport' }, desc: { vi: 'Chạm bản đồ để dịch chuyển tới đó.', en: 'Tap the map to jump there.' } },
-  CLOAK: { id: 'CLOAK', group: 'tactic', uses: 3, color: '#a5b4fc', name: { vi: 'Tàng hình', en: 'Cloak' }, desc: { vi: 'Địch không thấy bạn tới lượt sau. Không bị trúng thì phát kế mạnh thêm 60%.', en: 'Unseen until your next turn. If nothing hits you, your next shot is 60% harder.' } },
-  AMMO: { id: 'AMMO', group: 'tactic', uses: 2, color: '#fb923c', name: { vi: 'Tiếp tế', en: 'Resupply' }, desc: { vi: 'Thêm 1 viên mỗi loại đạn (trừ bom nguyên tử), hồi 15% máu, đầy xăng.', en: 'One more round of each shell but the nuke, 15% health, full tank.' } },
+  MISSILE: { id: 'MISSILE', group: 'attack', uses: 2, color: '#ff8a3c', name: { vi: 'Tên lửa', en: 'Missiles' }, desc: { vi: '3 tên lửa tự bay trúng địch gần nhất, tổng 210 sát thương.', en: '3 missiles find the nearest enemy, 210 damage in all.' } },
+  LASER: { id: 'LASER', group: 'attack', uses: 2, aim: true, color: '#f472b6', name: { vi: 'Laser', en: 'Laser' }, desc: { vi: 'Chạm bản đồ: tia từ trời đánh xuống đó, 240 sát thương và khoét đất.', en: 'Tap the map: a beam from the sky, 240 damage, digs a hole.' } },
+  BURN: { id: 'BURN', group: 'attack', uses: 2, color: '#fbbf24', name: { vi: 'Thiêu đốt', en: 'Set ablaze' }, desc: { vi: 'Địch gần nhất cháy ngay 120, đứng yên thì cháy tiếp 100 mỗi lượt.', en: 'The nearest enemy burns for 120, then 100 each turn it stays there.' } },
+  DRAIN: { id: 'DRAIN', group: 'attack', uses: 2, color: '#fb7185', name: { vi: 'Hút máu', en: 'Drain' }, desc: { vi: 'Lấy 150 máu của địch gần nhất cộng vào xe mình.', en: 'Takes 150 health from the nearest enemy for your tank.' } },
+  REPAIR: { id: 'REPAIR', group: 'defence', uses: 2, color: '#4ade80', name: { vi: 'Sửa xe', en: 'Repair kit' }, desc: { vi: 'Hồi ngay 30% máu, ít nhất 300.', en: 'Restores 30% health, at least 300.' } },
+  SHIELD: { id: 'SHIELD', group: 'defence', uses: 2, color: '#38bdf8', name: { vi: 'Lá chắn', en: 'Shield' }, desc: { vi: 'Bọc xe, chặn 25% máu tối đa, ít nhất 250.', en: 'Blocks 25% of full health, at least 250.' } },
+  FREEZE: { id: 'FREEZE', group: 'defence', uses: 1, color: '#7dd3fc', name: { vi: 'Đóng băng', en: 'Deep freeze' }, desc: { vi: 'Địch gần nhất bị khóa trong băng, mất lượt kế tiếp.', en: 'Ice locks the nearest enemy: it loses its next turn.' } },
+  TELEPORT: { id: 'TELEPORT', group: 'defence', uses: 3, aim: true, color: '#c084fc', name: { vi: 'Dịch xe', en: 'Teleport' }, desc: { vi: 'Chạm bản đồ để dịch chuyển tới đó.', en: 'Tap the map to jump there.' } },
 };
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 /** What the skills do, in one place for the match, the texts and the tests. */
-export const SKILL = { power: 1.6, wide: 1.35, fire: 140, fireRounds: 3, heal: 0.3, supply: 0.15, guard: 0.3, least: 300, reflect: 0.5 } as const;
+export const SKILL = { missiles: 3, missile: 70, laser: 240, laserRadius: 80, laserCrater: 40, burn: 120, fire: 100, fireRounds: 3, fireSize: 45, drain: 150, frost: 50, heal: 0.3, guard: 0.25, least: 300, guardLeast: 250 } as const;
 export const LOADOUT_SIZE = 2;
-export const DEFAULT_LOADOUT: ItemId[] = ['POWER', 'REPAIR'];
-/** Bots outside the stage run bring what suits their tank. */
-export const botPerks = (type: TankTypeId): ItemId[] => [({ RANGER: 'POWER', TITAN: 'THORNS', FALCON: 'SHIELD', PHANTOM: 'CLOAK', THUNDER: 'DOUBLE', INFERNO: 'IGNITE', VIPER: 'CLOAK', MAMMOTH: 'SHIELD', GLACIER: 'POWER', SABER: 'POWER', PHOENIX: 'IGNITE', OVERLORD: 'DOUBLE' } as const)[type], 'REPAIR'];
+export const DEFAULT_LOADOUT: ItemId[] = ['MISSILE', 'REPAIR'];
+/** What was brought, without what does not exist (any more), filled up to two. */
+export const fullLoadout = (a: unknown): ItemId[] => { const own = [...new Set(Array.isArray(a) ? (a as ItemId[]) : [])].filter((x) => ITEM_IDS.includes(x)); return [...own, ...[...DEFAULT_LOADOUT, 'SHIELD' as const].filter((x) => !own.includes(x))].slice(0, LOADOUT_SIZE); };
+/** Bots outside the stage run bring what suits their tank. None of them freezes: a lost turn is no fun. */
+const OWN: Record<TankTypeId, ItemId> = { RANGER: 'MISSILE', TITAN: 'DRAIN', FALCON: 'MISSILE', PHANTOM: 'DRAIN', THUNDER: 'LASER', INFERNO: 'BURN', VIPER: 'BURN', MAMMOTH: 'MISSILE', GLACIER: 'LASER', SABER: 'DRAIN', PHOENIX: 'BURN', OVERLORD: 'LASER' };
+export const botPerks = (type: TankTypeId): ItemId[] => [OWN[type], 'REPAIR'];
 /** The boss of each fifth stage is always the same tank, in this order. */
 export interface Boss { type: TankTypeId; name: LText; /** its own paint, which the player gets for the first win */ paint: string; tough: number; power: number }
 export const BOSSES: Boss[] = [
-  { type: 'THUNDER', name: { vi: 'Lôi Thần', en: 'Thunderlord' }, paint: '#18a7e8', tough: 4.2, power: 0.88 },
-  { type: 'INFERNO', name: { vi: 'Hỏa Vương', en: 'Fire King' }, paint: '#f0561d', tough: 3.7, power: 1.05 },
+  { type: 'THUNDER', name: { vi: 'Lôi Thần', en: 'Thunderlord' }, paint: '#18a7e8', tough: 3.9, power: 0.88 },
+  { type: 'INFERNO', name: { vi: 'Hỏa Vương', en: 'Fire King' }, paint: '#f0561d', tough: 3, power: 1.05 },
   { type: 'FALCON', name: { vi: 'Đại Bàng Vàng', en: 'Golden Eagle' }, paint: '#f3c51f', tough: 3.4, power: 1.5 },
   { type: 'PHANTOM', name: { vi: 'Bóng Ma', en: 'The Ghost' }, paint: '#b03fe0', tough: 3.4, power: 1.15 },
   { type: 'RANGER', name: { vi: 'Thợ Săn', en: 'The Hunter' }, paint: '#1fb765', tough: 3.3, power: 1.15 },
@@ -42,9 +45,8 @@ export const nextBoss = (stage: number) => Math.ceil(stage / 5) * 5;
 export const paintStage = (i: number) => (i + 1) * 5;
 /** Bosses that come round again are stronger every time. */
 const lap = (stage: number) => Math.floor(bossNo(stage) / BOSSES.length);
-/** Enemies of the stage run hardly heal: repair and shield work on their much larger health, and hits must count. Each boss has its own pair, all of it attack. */
-const BOSS_KIT: Partial<Record<TankTypeId, ItemId>> = { INFERNO: 'IGNITE', PHANTOM: 'CLOAK', TITAN: 'THORNS' };
-export const stagePerks = (stage: number, type: TankTypeId): ItemId[] => (isBoss(stage) ? [BOSS_KIT[type] ?? 'POWER', 'DOUBLE'] : stage < 3 ? ['DOUBLE', 'TELEPORT'] /* nothing that takes a hit back */ : stage < 16 ? ['SHIELD', 'DOUBLE'] : botPerks(type));
+/** Enemies of the stage run hardly heal: repair and shield work on their much larger health, and hits must count. A boss has two that hurt, the first two of them one. */
+export const stagePerks = (stage: number, type: TankTypeId): ItemId[] => (stage < 3 ? ['TELEPORT'] /* nothing that takes a hit back */ : isBoss(stage) ? [OWN[type], stage <= 10 ? 'TELEPORT' : OWN[type] === 'LASER' ? 'MISSILE' : 'LASER'] : stage < 16 ? ['SHIELD', OWN[type]] : botPerks(type));
 /** The first two stages are won by whoever hits: only tanks with little health. The tanks that cost coins turn up one after the other, so everybody has met one before buying it. */
 const FREE = TANK_IDS.filter((t) => !TANKS[t].price), SOLD = TANK_IDS.filter((t) => TANKS[t].price);
 export const stageTanks = (stage: number): TankTypeId[] => (stage < 3 ? ['FALCON', 'PHANTOM', 'RANGER', 'THUNDER'] : [...FREE, ...SOLD.slice(0, Math.max(0, Math.floor((stage - 4) / 3)))]);
