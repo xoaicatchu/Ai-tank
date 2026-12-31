@@ -5,6 +5,7 @@ import { battle, startBattle, stopBattle } from './game/BattleScene';
 import { resume, type Session } from './game/session';
 import { music } from './game/sound';
 import { useT } from './i18n';
+import { outer } from './host';
 import { connect, OFFLINE_BUILD, rooms, serverNow, setOnMatch } from './net/client';
 import { useApp, useHud } from './store';
 import { Garage } from './ui/Garage';
@@ -27,9 +28,9 @@ export function App() {
     // read-only numbers for the end-to-end tests and for profiling
     try { if (localStorage.getItem('tl-debug')) (window as unknown as { __tl: unknown }).__tl = () => battle()?.probe(); } catch { /* storage can be blocked in an embedded page */ }
     void connect(); music('menu');
-    const code = new URLSearchParams(location.search).get('room'), old = code ? null : resume();
+    const code = new URLSearchParams(outer.location.search).get('room'), old = code ? null : resume();
     if (old) { enter(old.session, old.make); useApp.getState().go('battle'); }
-    if (code) { useApp.getState().patch({ joinCode: code.toUpperCase().slice(0, 5) }); history.replaceState(null, '', '/'); useApp.getState().go('join'); }
+    if (code) { useApp.getState().patch({ joinCode: code.toUpperCase().slice(0, 5) }); outer.history.replaceState(null, '', '/'); useApp.getState().go('join'); }
   }, []);
   // Esc leaves a page of the menu, as in every game on a computer
   useEffect(() => { const f = (e: KeyboardEvent) => { const s = useApp.getState().screen; if (e.code === 'Escape' && !['home', 'battle', 'room', 'queue'].includes(s)) useApp.getState().go('home'); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);

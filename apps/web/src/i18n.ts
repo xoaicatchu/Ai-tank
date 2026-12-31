@@ -24,6 +24,7 @@ const D = {
   itemsOn: ['Skill bổ trợ', 'Support skills'], ff: ['Sát thương đồng đội', 'Friendly fire'], crates: ['Thùng tiếp tế', 'Supply drops'], publicRoom: ['Phòng công khai', 'Public room'], addBot: ['Thêm bot', 'Add bot'], team: ['Đội', 'Team'],
   spectate: ['Vào xem', 'Spectate'], spectators: ['Khán giả', 'Spectators'], host: ['Chủ phòng', 'Host'], makeHost: ['Giao chủ phòng', 'Make host'], kick: ['Mời ra', 'Remove'], waiting: ['Đang chờ người chơi', 'Waiting for players'], play: ['Vào chơi', 'Join game'],
   easy: ['Dễ', 'Easy'], normal: ['Thường', 'Normal'], hard: ['Khó', 'Hard'], expert: ['Chuyên gia', 'Expert'], difficulty: ['Độ khó', 'Difficulty'], opponents: ['Số đối thủ', 'Opponents'],
+  view: ['Màn hình điện thoại', 'Phone screen'], viewSide: ['Luôn ngang', 'Always sideways'], viewFree: ['Theo tay cầm', 'As it is held'],
   blind: ['Không còn đường đạn, tự căn góc và lực', 'No more flight line: judge angle and force yourself'],
   angle: ['Góc', 'Angle'], power: ['Lực', 'Power'], fuel: ['Nhiên liệu', 'Fuel'], round: ['Vòng', 'Round'], wind: ['Gió', 'Wind'], noWind: ['Lặng gió', 'No wind'], yourTurn: ['Lượt của bạn', 'Your turn'], turnOf: ['Lượt của', 'Turn:'], fire: ['BẮN', 'FIRE'],
   distance: ['Khoảng cách', 'Distance'], short: ['Thiếu', 'Short'], long: ['Quá', 'Over'],

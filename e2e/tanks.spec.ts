@@ -17,11 +17,11 @@ test.describe('offline page', () => {
     for (const tank of TANK_IDS) {
       const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true }), errors: string[] = [];
       await ctx.route(`${base}**`, (r) => { const p = new URL(r.request().url()).pathname.slice(1) || 'index.html'; return r.fulfill({ path: `${dir}dist-offline/${p}` }); });
-      await ctx.addInitScript(([t, ups]) => { localStorage.setItem('tl-dpr', '1'); if (!localStorage.getItem('tl-prefs')) localStorage.setItem('tl-prefs', JSON.stringify({ state: { tank: t, ups, stickSeen: true }, version: 6 })); }, [tank, Object.fromEntries(TANK_IDS.filter((t) => TANKS[t].price).map((t) => [t, { lv: TANKS[t].start, pick: [0, 0] }]))] as const);
+      await ctx.addInitScript(([t, ups]) => { localStorage.setItem('tl-dpr', '1'); localStorage.setItem('tl-view', 'free'); if (!localStorage.getItem('tl-prefs')) localStorage.setItem('tl-prefs', JSON.stringify({ state: { tank: t, ups, stickSeen: true }, version: 6 })); }, [tank, Object.fromEntries(TANK_IDS.filter((t) => TANKS[t].price).map((t) => [t, { lv: TANKS[t].start, pick: [0, 0] }]))] as const);
       const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-      await page.goto(base); await page.getByRole('button', { name: 'Hai người một máy' }).click(); // the player's tank against another one
-      await page.getByRole('radiogroup', { name: 'Người chơi 2' }).getByRole('radio', { name: tank, exact: false }).click();
-      await page.getByRole('button', { name: 'Bắt đầu' }).click(); await page.locator('.fire.live:enabled').waitFor({ timeout: 40_000 });
+      await page.goto(base); const g = page.frameLocator('iframe'); await g.getByRole('button', { name: 'Hai người một máy' }).click(); // the player's tank against another one
+      await g.getByRole('radiogroup', { name: 'Người chơi 2' }).getByRole('radio', { name: tank, exact: false }).click();
+      await g.getByRole('button', { name: 'Bắt đầu' }).click(); await g.locator('.fire.live:enabled').waitFor({ timeout: 40_000 });
       expect(errors, tank).toEqual([]); await ctx.close();
     }
   });

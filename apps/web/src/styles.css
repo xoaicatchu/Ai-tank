@@ -488,3 +488,14 @@ input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 @media (orientation: portrait) and (max-width: 599px) { .home .who:has(.who-acc) .who-main p { font-size: 0; justify-content: flex-start; gap: 4px; } .home .who:has(.who-acc) .who-main p b { margin: 0; font-size: 14px; } .home .who:has(.who-acc) .who-main p span { display: inline; font-size: 12px; } }
 .acc-sent { font-size: 15.5px; line-height: 1.5; color: #e8edf2; } .acc-sent b { color: #ffd27a; overflow-wrap: anywhere; } .acc-sent small { display: block; margin-top: 4px; } .acc-form .acc-code { height: 58px; font: 800 30px/1 var(--font-stencil); letter-spacing: .32em; text-align: center; padding-left: calc(12px + .32em); }
 .acc-more { display: flex; justify-content: space-between; gap: 12px; } .acc-more button { min-height: 44px; font: 700 15px var(--font-sans); color: #ffd27a; cursor: pointer; } .acc-more button:disabled { color: #9aa6b3; cursor: default; }
+/* a phone shown sideways inside a browser with its bars: little width, so the head of the home screen stays one row */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 720px) {
+  .home > header { flex-wrap: nowrap; } .home .who, .home .who:has(.who-acc) { flex-wrap: nowrap; gap: 6px; min-width: 0; } .home .who .btn-full { display: none; }
+  .home .who-rank, .home .who-tank { display: none; } .home .who-card { min-width: 0; padding: 0 8px 0 17px; } .home .who-card:not(:has(> u)) { padding-left: 9px; } .home .who-main { width: 84px; min-width: 0; } .home .who-main p { white-space: nowrap; overflow: hidden; } .home .who-main p :is(span, b) { margin: 0; }
+  .home .who .who-acc { order: 0; min-height: 46px; padding: 3px 9px; } .home .who-acc :is(small, .icon) { display: none; } .home .who-acc b { font-size: 15px; white-space: nowrap; }
+  .home .modes .mode b { left: 0; right: 0; padding: 0 12px; top: 0; bottom: 0; justify-content: center; text-align: center; font-size: 14.5px; line-height: 1.05; text-wrap: balance; } .home .modes .mode small, .home .modes .mode b .icon { display: none; } .home .modes .mode span > i { background: #070a0e8c; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 620px) { .home .logo { display: none; } .home-nav { margin-right: auto; } .home .home-foot .go { min-width: 172px; } .home .home-foot .go b { font-size: 27px; } }
+@media (orientation: landscape) and (max-height: 372px) { .home .home-off { display: none; } .home .setup.setup { margin-top: 4px; gap: 5px; } .home .home-foot .go, .home .home-foot .mode.mode { height: 58px; } .home .go .road-bar { display: none; } }
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 720px) { .pay-cards .up .up-text p { overflow: hidden; font-size: 11px; letter-spacing: -.2px; } }
+@media (orientation: landscape) and (max-height: 372px) { .pay .boss-road { display: none; } .result.paid .pay-cards .up-go { height: 36px; } }

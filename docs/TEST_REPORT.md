@@ -1,5 +1,11 @@
 # Báo cáo test
 
+## 2026-12-31, tối (giờ Việt Nam): điện thoại mặc định màn hình ngang
+- Playwright 16 bài: 15 đạt lượt đầu, bài `desk` lệch lực 3 đơn vị vì lúc đó máy đang chạy thêm hai trình duyệt khác, chạy lại riêng thì đạt. Bài mới `turn` thử ở 393x700 cầm dọc: khung ngang, gõ tên, đổi trong Cài đặt, kéo cần lái đúng hướng, xoay máy thật giữa trận.
+- Vitest phần web 61/61. Máy chủ không đổi.
+- Đã xem ảnh trang chính, các menu, trận đấu, kết quả ở khổ ngang 568x320 đến 740x393.
+- Chưa thử trên iPhone thật, chưa thử trên Safari (máy test chỉ có Chromium).
+
 ## 2026-12-31, cuối chiều (giờ Việt Nam): giữ để bắn khi có chuột, tự căn từ bàn 2, bố cục gọn mới
 - Vitest phần web 61/61. Luật chơi và máy chủ không đổi nên không chạy lại phần còn lại.
 - Playwright: chạy đủ 15 bài, 14 đạt. Bài điện thoại đấu online với máy tính hỏng vì trận kết thúc ở phát thứ 3 (hai phát chí mạng đúng tâm, 500 mỗi phát) trước lúc test tải lại trang; đã cho test tải lại sau 2 phát, chạy lại cả 2 bài đấu online đều đạt. Có bài mới cho cửa sổ hẹp có chuột (700x900).

@@ -162,6 +162,7 @@ Mỗi phần sơn của xe được render hai lần, sơn đen và sơn xám. P
 
 ## Cầm dọc
 
+- Điện thoại mặc định hiện ngang, cả khi đang cầm dọc: apps/web/turn.js đặt game vào một khung xoay 90 độ, vì iPhone không cho web khóa hướng màn hình. Lúc gõ chữ khung tạm đứng dọc theo bàn phím. Cài đặt có lựa chọn "Theo tay cầm". Chỉ có ở bản build bằng scripts/offline.mjs (Vercel, trang chơi offline).
 - Menu và trận đấu chạy cả khi cầm ngang lẫn cầm dọc. Xoay máy giữa trận thì trận tiếp tục, giao diện xếp lại.
 - Khi cầm dọc, cụm điều khiển nằm ở đáy trong tầm ngón cái, bản đồ nhỏ và nút cài đặt ở trên. Đối thủ ngoài khung hình có mũi tên ở mép màn hình chỉ hướng và khoảng cách; bấm vào để xem.
 - Chưa tới lượt mình thì cụm điều khiển trượt xuống để thấy rõ trận địa.

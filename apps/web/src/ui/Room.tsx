@@ -1,3 +1,4 @@
+import { outer } from '../host';
 import { MAPS, MODE_SLOTS, rankName, TEAM_COLORS } from '@tl/shared';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { useT } from '../i18n';
@@ -14,7 +15,7 @@ export function Room() {
   useEffect(() => { void rooms.update({ op: 'loadout', loadout: myLoadout() }); }, []);
   if (!r) return null;
   const host = r.hostId === userId, me = r.players.find((p) => p.id === userId), slots = MODE_SLOTS[r.settings.mode], teams = r.settings.mode === 'ffa' ? null : [0, 1];
-  const link = `${location.origin}/?room=${r.code}`;
+  const link = `${outer.location.origin}/?room=${r.code}`;
   const share = async () => { try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Tank Legends', url: link }); else { await navigator.clipboard.writeText(link); say(t('copied')); } } catch { say(link); } };
   const Seat = (p: (typeof r.players)[number]) => { const set = p.ready || p.bot || p.id === r.hostId; return <li key={p.id} className={`seat cut ${p.id === userId ? 'me' : ''}`} style={{ '--t': TEAM_COLORS[p.team % 8] } as CSSProperties}><TankPic type={p.type} paint={p.paint} w={92} className="seat-tank" /><div><b>{p.id === r.hostId && <Icon n="crown" />}<span>{p.name}</span></b><small className="num">{p.bot ? `Bot, ${t(p.bot as 'easy')}` : p.connected ? `${l(rankName(p.elo))}, ${p.elo}` : t('left')}</small></div>
     {set && <em><Icon n="check" />{t('ready')}</em>}

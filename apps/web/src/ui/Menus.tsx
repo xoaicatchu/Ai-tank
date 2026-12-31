@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { canFull, host, toggleFull } from '../host';
 import { isBoss, LOADOUT_SIZE, MAP_IDS, MAPS, MODE_SLOTS, MODES, rankName, STAGE_OF, stageLevel, TANK_IDS, tankCost, tankLevel, TANKS, upCost, UP_MAX, WEAPON_IDS, WEAPONS, type GameMode, type ItemId, type MapId, type TankTypeId } from '@tl/shared';
 import type { MatchResult, RoomSettings } from '@tl/protocol';
 import { paintMap } from '../game/art';
@@ -34,13 +35,12 @@ function NameInput() {
 }
 export function PlayerCard() {
   const { go, online, elo, username } = useApp(), word = useSaved(), { t, l } = useT(), p = usePrefs(), r = rankPart(elo), d = TANKS[p.tank];
-  const full = () => { const doc = document, e = document.documentElement; if (doc.fullscreenElement) void doc.exitFullscreen(); else void e.requestFullscreen?.()?.catch(() => {}); };
   return <div className="who"><div className="who-card panel cut">{OFFLINE_BUILD ? <span className="who-tank"><TankPic type={p.tank} paint={p.paints[p.tank]} w={62} /></span> : <RankBadge elo={elo} className="who-rank" />}
     <div className="who-main"><label><NameInput /><Icon n="pen" /></label>
       {OFFLINE_BUILD ? <p>{d.name}<span>{t('level')} {tankLevel(p.ups[p.tank])}</span></p> : <><p>{l(rankName(elo))}<b className="num">{elo}</b><span>Elo</span></p><div className="who-bar" title={r.left ? `${r.left} ${t('toNext')} ${l(rankName(r.next))}` : t('topRank')}><i style={{ width: `${r.part * 100}%` }} /></div></>}</div>
     {!OFFLINE_BUILD && <u className={online ? 'on' : ''} />}</div>
     {!OFFLINE_BUILD && <button type="button" className={`who-acc ${username ? '' : 'new'}`} onClick={() => { click(); go('account'); }}><Icon n={username ? 'check' : 'lock'} /><span><b>{!username ? t('accNew') : username === p.name ? t('account') : username}</b><small>{username ? word : t('accWhy')}</small></span></button>}
-    <Btn className="btn-sq btn-full" aria-label={t('fullscreen')} title={t('fullscreen')} onClick={full}><Icon n="full" /></Btn><Btn className="btn-sq" aria-label={t('settings')} title={t('settings')} onClick={() => go('settings')}><Icon n="gear" /></Btn></div>;
+    <Btn className="btn-sq btn-full" aria-label={t('fullscreen')} title={t('fullscreen')} onClick={toggleFull}><Icon n="full" /></Btn><Btn className="btn-sq" aria-label={t('settings')} title={t('settings')} onClick={() => go('settings')}><Icon n="gear" /></Btn></div>;
 }
 
 /** With two chosen already, a third one takes the place of the older of them. */
@@ -162,11 +162,10 @@ export function History({ play }: { play: Play }) {
 }
 
 export function SettingsBody() {
-  const p = usePrefs(), { t } = useT();
+  const p = usePrefs(), { t } = useT(), [side, setSide] = useState(!host?.free);
   const vol = (k: 'music' | 'sfx' | 'ambient') => <Row label={t(k)}><div className="vol"><input type="range" min={0} max={1} step={0.05} value={p[k]} aria-label={t(k)} style={{ '--v': `${p[k] * 100}%` } as CSSProperties} onChange={(e) => p.set({ [k]: +e.target.value })} /><b className="num">{Math.round(p[k] * 100)}</b></div></Row>;
-  const full = () => { const d = document as Document & { webkitExitFullscreen?: () => void }, e = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }; if (document.fullscreenElement) void d.exitFullscreen(); else void (e.requestFullscreen?.() ?? e.webkitRequestFullscreen?.()); };
-  return <div className="set"><Row label={t('lang')}><Choice value={p.lang} onChange={(lang) => p.set({ lang })} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} /></Row>{vol('music')}{vol('sfx')}{vol('ambient')}
-    <div className="set-more"><Toggle on={p.reduceShake} label={t('reduceShake')} onChange={(v) => p.set({ reduceShake: v })} /><Toggle on={p.reduceFlash} label={t('reduceFlash')} onChange={(v) => p.set({ reduceFlash: v })} />{/* iPhones have no full screen for pages */(document.fullscreenEnabled || 'webkitExitFullscreen' in document) && <Btn className="btn-ghost" onClick={full}><Icon n="full" />{t('fullscreen')}</Btn>}<Install row /></div></div>;
+  return <div className="set"><Row label={t('lang')}><Choice value={p.lang} onChange={(lang) => p.set({ lang })} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} /></Row>{host && <Row label={t('view')}><Choice value={side ? 'side' : 'free'} onChange={(v) => { host!.free = v === 'free'; setSide(v !== 'free'); }} options={[['side', t('viewSide')], ['free', t('viewFree')]]} /></Row>}{vol('music')}{vol('sfx')}{vol('ambient')}
+    <div className="set-more"><Toggle on={p.reduceShake} label={t('reduceShake')} onChange={(v) => p.set({ reduceShake: v })} /><Toggle on={p.reduceFlash} label={t('reduceFlash')} onChange={(v) => p.set({ reduceFlash: v })} />{canFull() && <Btn className="btn-ghost" onClick={toggleFull}><Icon n="full" />{t('fullscreen')}</Btn>}<Install row /></div></div>;
 }
 /** What the account does for the player right now, in one line. */
 const useSaved = () => { const { t } = useT(), s = useApp((a) => a.saved), on = useApp((a) => a.online); return t(s === 'yes' ? 'accSaved' : s === 'wait' ? 'accSaving' : on ? 'accFailed' : 'accOffline'); };

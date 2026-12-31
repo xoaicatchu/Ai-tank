@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { click } from '../game/sound';
+import { host, outer } from '../host';
 import { useT, type Key } from '../i18n';
 import { OFFLINE_BUILD } from '../net/client';
 import { useApp } from '../store';
@@ -11,11 +12,12 @@ import './Install.css';
 type Offer = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 let offer: Offer | null = null; const heard = new Set<() => void>(), tell = () => heard.forEach((f) => f());
 if (typeof window !== 'undefined' && !OFFLINE_BUILD) {
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e as Offer; tell(); });
-  addEventListener('appinstalled', () => { offer = null; tell(); });
+  offer = (host?.offer as Offer | null | undefined) ?? null; // it can come before the game has started
+  outer.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e as Offer; tell(); });
+  outer.addEventListener('appinstalled', () => { offer = null; tell(); });
 }
-const nav = () => navigator as Navigator & { standalone?: boolean };
-const opened = () => !!nav().standalone || ['standalone', 'fullscreen', 'minimal-ui'].some((m) => matchMedia(`(display-mode: ${m})`).matches && !document.fullscreenElement);
+const nav = () => outer.navigator as Navigator & { standalone?: boolean };
+const opened = () => !!nav().standalone || ['standalone', 'fullscreen', 'minimal-ui'].some((m) => outer.matchMedia(`(display-mode: ${m})`).matches && !outer.document.fullscreenElement);
 /** iPads call themselves Macs, but no Mac has a touch screen. */
 const apple = () => /iPhone|iPad|iPod/.test(nav().userAgent) || (/Macintosh/.test(nav().userAgent) && nav().maxTouchPoints > 1);
 const phone = () => apple() || /Android/.test(nav().userAgent);
