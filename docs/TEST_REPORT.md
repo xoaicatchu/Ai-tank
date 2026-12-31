@@ -1,5 +1,11 @@
 # Báo cáo test
 
+## 2026-12-31, cuối chiều (giờ Việt Nam): giữ để bắn khi có chuột, tự căn từ bàn 2, bố cục gọn mới
+- Vitest phần web 61/61. Luật chơi và máy chủ không đổi nên không chạy lại phần còn lại.
+- Playwright: chạy đủ 15 bài, 14 đạt. Bài điện thoại đấu online với máy tính hỏng vì trận kết thúc ở phát thứ 3 (hai phát chí mạng đúng tâm, 500 mỗi phát) trước lúc test tải lại trang; đã cho test tải lại sau 2 phát, chạy lại cả 2 bài đấu online đều đạt. Có bài mới cho cửa sổ hẹp có chuột (700x900).
+- Đã xem ảnh ở 393x740, 360x640, 844x390 (cảm ứng), 700x900, 1000x500, 1366x768 (chuột).
+- Chưa đo việc bỏ đường đạn làm bàn 2 trở đi khó hơn bao nhiêu với người thật.
+
 ## 2026-12-31, chiều (giờ Việt Nam): 8 skill mới, lửa và băng mới, xe một hàng, nút thêm vào màn hình chính
 - Vitest 227/227; sau khi chỉnh máu 2 trùm đầu chỉ chạy lại các bài liên quan (60 và 20 bài, đều đạt). Playwright 14/14, có 2 bài hai người đấu online. Sau đó chỉ sửa CSS màn hình chính cho điện thoại nằm ngang và máy tính bảng.
 - Bắn đúp cũ: 240 phát giả lập, trúng giữa xe được khoảng 1,9 lần, trúng lệch chỉ 1,5 đến 1,8 lần, 31 đến 47 trong 228 phát không được thêm gì.

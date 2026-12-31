@@ -52,7 +52,7 @@ export const MiniMap = memo(function MiniMap() {
       if (me) {
         // the classic ruler, laid out from the player: a mark each step, a tall one every fifth
         c.fillStyle = '#e6f0ff'; for (let n = -40; n <= 40; n++) { const x = X(me.x + n * DISTANCE_UNIT); if (x < 0 || x > W) continue; c.globalAlpha = n % 5 ? 0.35 : 0.8; const h = Math.round((n % 5 ? 3 : 6) * k); c.fillRect(Math.round(x - dot / 2), H - h, dot, h); } c.globalAlpha = 1;
-        if (near) { const mx = X((me.x + near.x) / 2), r = Math.abs(X(near.x) - X(me.x)) / 2, y = Math.min(Y(me.y), Y(near.y)) - 7 * k; c.strokeStyle = '#ffd27acc'; c.lineWidth = k; c.setLineDash([3 * k, 3 * k]); c.beginPath(); c.ellipse(mx, y, r, Math.max(0, Math.min(r * 0.42, y - 5 * k)), 0, Math.PI, 0); c.stroke(); c.setLineDash([]); }
+        if (near && !((useHud.getState().config?.stage ?? 1) > 1) /* from the second stage on nothing looks like a flight */) { const mx = X((me.x + near.x) / 2), r = Math.abs(X(near.x) - X(me.x)) / 2, y = Math.min(Y(me.y), Y(near.y)) - 7 * k; c.strokeStyle = '#ffd27acc'; c.lineWidth = k; c.setLineDash([3 * k, 3 * k]); c.beginPath(); c.ellipse(mx, y, r, Math.max(0, Math.min(r * 0.42, y - 5 * k)), 0, Math.PI, 0); c.stroke(); c.setLineDash([]); }
       }
       if (m.impact) { const x = X(m.impact.x), y = Y(m.impact.y), r = 3.2 * k; c.lineCap = 'round'; for (const [w, col] of [[3.6, '#1a0a00'], [1.7, '#ffb52e']] as const) { c.strokeStyle = col; c.lineWidth = w * k; c.beginPath(); c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke(); } }
       for (const q of m.tanks) {

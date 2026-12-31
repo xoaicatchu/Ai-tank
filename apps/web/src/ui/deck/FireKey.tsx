@@ -3,7 +3,7 @@ import { memo, useEffect, useRef, useState, type PointerEvent as PE } from 'reac
 import { battle, CHARGE_SECONDS } from '../../game/BattleScene';
 import { useT } from '../../i18n';
 import { useHud } from '../../store';
-import { cap, css, useLive, usePick } from './shared';
+import { cap, css, resting, useLive, usePick } from './shared';
 import { useTip } from './Tip';
 
 /** how far beside the button the mouse may let go and still fire, in CSS px */
@@ -23,6 +23,8 @@ const GLYPHS: Record<string, [number, string]> = {
   Y: [32, 'M0 0H11.8L16 12L20.2 0H32L21.5 24V40H10.5V24Z'],
   Ả: [32, 'M10.5 0H21.5L32 40H20.7L18.9 32.5H13.1L11.3 40H0ZM16 11L18.6 24H13.4ZM9.5 -18.5H20L24 -15V-10.5L19.5 -7.5V-4.5H12.5V-10.5L16.5 -12.500H9.5Z'],
   Ỷ: [32, 'M0 0H11.8L16 12L20.2 0H32L21.5 24V40H10.5V24ZM9.5 -18.5H20L24 -15V-10.5L19.5 -7.5V-4.5H12.5V-10.5L16.5 -12.5H9.5Z'],
+  Ữ: [35, 'M0 0H11V30.5H18V0H26V-6H35V3L29 9V33L22 40H7L0 33ZM1 -8L4 -18H11L17 -14.5L18 -18H25L22 -8H15L9 -11.5L8 -8Z'],
+  D: [29, 'M0 0H22L29 7V33L22 40H0ZM11 9.5V30.5H18V9.5Z'],
   U: [29, 'M0 0H11V30.5H18V0H29V33L22 40H7L0 33Z'],
   C: [27, 'M7 0H27V9.5H11V30.5H27V40H7L0 33V7Z'],
   T: [28, 'M0 0H28V9.5H19.5V40H8.5V9.5H0Z'],
@@ -41,19 +43,19 @@ const Line = ({ text, y, k }: { text: string; y: number; k: number }) => {
 const Word = ({ text }: { text: string }) => {
   const s = text.normalize('NFC').toUpperCase(), rows = s.split(' ');
   return <svg className="dk-fire-word" viewBox="0 0 110 110" fillRule="evenodd" aria-hidden><defs><clipPath id="dk-fire-low"><path d="M-20 21H140V60H-20Z" /></clipPath></defs>
-    {rows.length > 1 ? rows.map((r, i) => <Line key={i} text={r} y={i ? 73 : 36} k={0.7} />) : <Line text={s} y={/[^A-Z]/.test(s) ? 62 : 54} k={0.75} />}</svg>;
+    {rows.length > 1 ? rows.map((r, i) => <Line key={i} text={r} y={i ? (/[^A-Z]/.test(r) ? 79 : 73) : /[^A-Z]/.test(rows[1]!) ? 33 : 36} k={/[^A-Z]/.test(rows[1]!) ? 0.6 : 0.7} />) : <Line text={s} y={/[^A-Z]/.test(s) ? 62 : 54} k={0.75} />}</svg>;
 };
 /** point on the gauge at `d` degrees from the top */
 export const on = (d: number, r: number) => `${(75 + r * Math.sin((d * Math.PI) / 180)).toFixed(2)} ${(75 - r * Math.cos((d * Math.PI) / 180)).toFixed(2)}`;
 export const TICKS = Array.from({ length: 9 }, (_, i) => (i + 1) * 0.2 * HALF - HALF);
 
-/** The one thing to press. A tap fires with the force on the ruler; held, the force runs until it is let go. Let go well outside, nothing is fired.
+/** The one thing to press: held, the force runs until it is let go. On a computer a short press only says so. Let go well outside, nothing is fired.
  *  The rim shows the force: two half rings turn into their windows, so the compositor can run them by itself on the clock of the shot (`chargeAt`). */
-export const FireKey = memo(function FireKey() {
-  const { myTurn, flying, charging, left, out } = usePick((s) => ({ out: s.out, myTurn: s.myTurn, flying: s.flying, charging: s.charging, left: s.myTurn && s.endsAt && s.left <= 5 ? Math.ceil(s.left) : 0 })), { t, l } = useT(), word = out ? l({ vi: 'HUỶ', en: 'CANCEL' }) : charging ? l({ vi: 'THẢ', en: 'LET GO' }) : t(flying ? 'fly' : 'fire');
+export const FireKey = memo(function FireKey({ thumb }: { /** on a phone a tap fires with the force that is set, and the rim shows it */ thumb?: boolean }) {
+  const { myTurn, flying, charging, left, out } = usePick((s) => ({ out: s.out, myTurn: s.myTurn, flying: s.flying, charging: s.charging, left: s.myTurn && s.endsAt && s.left <= 5 ? Math.ceil(s.left) : 0 })), { t, l } = useT(), word = out ? l({ vi: 'HUỶ', en: 'CANCEL' }) : charging ? l({ vi: 'THẢ', en: 'LET GO' }) : myTurn && !thumb ? l({ vi: flying ? 'GIỮ BAY' : 'GIỮ BẮN', en: 'HOLD' }) : t(flying ? 'fly' : 'fire');
   const pid = useRef<number | null>(null), [down, set] = useState(false), setOut = (v: boolean) => { if (useHud.getState().out !== v) useHud.setState({ out: v }); }, box = useRef<DOMRect | null>(null), one = useRef<SVGSVGElement>(null), two = useRef<SVGSVGElement>(null), needle = useRef<HTMLElement>(null);
   const free = () => { pid.current = null; set(false); setOut(false); }, near = (e: PE) => { const r = box.current!; return e.clientX > r.left - SLIP && e.clientX < r.right + SLIP && e.clientY > r.top - SLIP && e.clientY < r.bottom + SLIP; };
-  useLive((s) => s.power, (p) => { const d = (p / 100) * 2 * HALF; one.current!.style.transform = turn(Math.min(d, HALF) - HALF); two.current!.style.transform = turn(Math.max(d - HALF, 0) - HALF); needle.current!.style.transform = turn(d - HALF); });
+  useLive(thumb ? (s) => s.power : resting, (p) => { const d = (p / 100) * 2 * HALF; one.current!.style.transform = turn(Math.min(d, HALF) - HALF); two.current!.style.transform = turn(Math.max(d - HALF, 0) - HALF); needle.current!.style.transform = turn(d - HALF); });
   useEffect(() => {
     const scene = battle(); if (!charging || !scene) return;
     const run = (e: Element, ...at: number[]) => { const a = e.animate(at.map((d) => ({ transform: turn(d) })), { duration: CHARGE_SECONDS * 1000, iterations: Infinity, direction: 'alternate' }); a.startTime = scene.chargeAt; return a; };

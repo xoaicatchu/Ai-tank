@@ -32,3 +32,4 @@
 .dk-guide-mouse { display: block; } .dk-guide-ruler { display: block; width: 64px; height: 30px; }
 .dk-guide-mouse .body { fill: #f3eddc; stroke: var(--dk-ink); stroke-width: 2.5; } .dk-guide-mouse .lit { fill: var(--dk-gold); stroke: var(--dk-ink); stroke-width: 2; stroke-linejoin: round; } .dk-guide-mouse .ln { fill: none; stroke: var(--dk-ink); stroke-width: 2; } .dk-guide-mouse .to { fill: #f3eddc; }
 .dk-guide-ruler .body { fill: #141c27; stroke: var(--dk-ink); stroke-width: 2.5; } .dk-guide-ruler .lit { fill: var(--dk-gold); } .dk-guide-ruler .ln { stroke: var(--dk-ink); stroke-width: 2; } .dk-guide-ruler .off { stroke: var(--dk-dim); } .dk-guide-ruler .needle { fill: var(--dk-text); stroke: var(--dk-ink); stroke-width: 1.5; }
+.dk-guide-last { width: 26px; height: 20px; fill: var(--dk-ink); stroke: var(--dk-text); stroke-width: 1.8; stroke-linejoin: round; }

@@ -12,7 +12,7 @@
   - Giả lập 90 trận mỗi skill, hai máy khó ngang nhau, một bên mang 1 skill và bên kia không mang: thắng 54 đến 68%, riêng Dịch xe 43% vì máy dùng chưa khéo. Lá chắn cao nhất (68%) nên sau đó giảm từ 30% xuống 25% máu. Số liệu: `SKILL` trong `packages/shared/src/items.ts`.
 - Mỗi xe có một nội tại luôn chạy, không tốn ô skill: Ranger Thiện xạ, Titan Lì đòn, Falcon Đà chạy, Phantom Khát máu, Thunder Giật điện, Inferno Bén lửa; 6 xe mua bằng xu xem bảng Xe. Số liệu: `trait` trong `packages/shared/src/tanks.ts`.
 - Thắng thì sang bàn kế tiếp ở bản đồ khác, gặp đối thủ khác. Thua thì đánh trận khác ở cùng số bàn, cũng đổi bản đồ và đối thủ. Số bàn được lưu.
-- Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 4,5%, bắn đau hơn 2%. Từ bàn 9 chỉ hiện nửa đầu đường đạn. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
+- Mỗi bàn máy ngắm chuẩn hơn một chút (tới bàn 20) và nhiều máu hơn 4,5%, bắn đau hơn 2%. Chỉ bàn 1 vẽ đường đạn và tâm ngắm. Từ bàn 2 phải tự căn theo khoảng cách, gió, lực và điểm rơi của phát trước; bật Bay cũng không vẽ. Chọn Dễ, Thường, Khó, Chuyên gia thì bắt đầu từ bàn 1, 5, 11, 20 và vẫn khó dần.
 
 - Mỗi 5 bàn gặp một trùm, máu nhiều hơn 35%.
 
@@ -43,10 +43,10 @@ Cùng góc, cùng lực, cùng gió thì mọi loại đạn của mọi xe bay 
 
 ## Ngắm bắn
 
-- Bấm BẮN là bắn theo lực đang đặt. Giữ nút thì lực chạy từ mức đang đặt, thả là bắn. Lực giữ nguyên cho lượt sau.
+- Máy có chuột (cả khi cửa sổ hẹp): giữ phím Cách hoặc nút GIỮ BẮN cho lực chạy từ 0, thả là bắn; không chọn lực trước được. Điện thoại: bấm BẮN là bắn theo lực đang đặt, giữ nút thì lực chạy từ mức đang đặt, thả là bắn. Lực giữ nguyên cho lượt sau.
 
 - Góc 0–90°, bước 1° hoặc 0.1°. Lực 0–100%.
-- PvP chỉ hiện đoạn chấm ngắn trước nòng. Luyện tập và kỹ năng của Ranger hiện toàn bộ đường đạn.
+- PvP chỉ hiện đoạn chấm ngắn trước nòng. Luyện tập, Săn xu và hai người một máy hiện toàn bộ đường đạn. Đấu với máy từ bàn 2 không vẽ gì.
 - Thanh lực giữ vạch của phát trước để căn lại.
 
 ## Xe
@@ -135,11 +135,12 @@ Bấm Bay rồi ngắm và bắn như đạn thường: xe bay theo đúng đư�
 ## Màn chơi
 
 - Khi ngắm, camera lùi ra để thấy cả xe đang bắn và đối thủ gần nhất. Quá xa thì nghiêng về phía đối thủ.
-- Cách bắn: chọn lực trên thanh rồi bấm BẮN. Bấm dưới 0,26 giây là bắn theo mức trên thanh. Giữ lâu hơn thì lực chạy tiếp từ mức đó lên 100 rồi quay xuống, thả là bắn, trượt khỏi nút hoặc Esc là hủy. Thanh lực đứng yên ở mức vừa dùng cho lượt sau, mỗi người chơi một mức riêng.
+- Cách bắn trên điện thoại: chọn lực trên thanh rồi bấm BẮN. Bấm dưới 0,26 giây là bắn theo mức trên thanh. Giữ lâu hơn thì lực chạy tiếp từ mức đó lên 100 rồi quay xuống, thả là bắn, trượt khỏi nút hoặc Esc là hủy. Thanh lực đứng yên ở mức vừa dùng cho lượt sau, mỗi người chơi một mức riêng.
 - Trên máy tính, bấm hoặc kéo chuột trái trên màn chơi để ngắm; di chuột không làm đổi góc. Bảng nút xếp theo thứ tự một lượt: chạy xe, góc, đạn và lực, skill, bắn.
 - Độ nét luôn ở mức cao nhất của màn hình, không có mức chọn và không tự hạ. Máy chậm chỉ bớt hạt khói, tia lửa.
 - Bản đồ nhỏ hiện địa hình, xe, điểm nổ gần nhất (dấu X) và khung nhìn. Bấm vào để xem chỗ khác. Xe đang ngụy trang không hiện.
-- Phím: A/D di chuyển, W/S góc, giữ Cách cho lực chạy từ 0 và nhả để bắn đúng lực đó (chạm nhanh không bắn), Q/E đổi đạn, X quay đầu, F bay, 1 và 2 dùng skill, H xem mọi phím, C về xe, R xem điểm rơi cũ, Enter nhắn tin. Nút BẮN bằng chuột: bấm là bắn theo lực trên thanh, giữ thì chạy từ 0.
+- Bố cục gọn (điện thoại, cửa sổ hẹp): trái là đồng hồ tròn vừa là cần lái, số góc và kim nằm trong mặt đồng hồ, trên nó là Bay rồi 2 skill; phải là nút bắn và ô chọn đạn; thanh lực dài sát đáy, số lực đi cùng vạch. Không còn bảng Góc và Lực riêng.
+- Phím: A/D di chuyển, W/S góc, giữ Cách cho lực chạy từ 0 và nhả để bắn đúng lực đó (giữ dưới 0,24 giây thì không bắn, game nhắc giữ lâu hơn), Q/E đổi đạn, X quay đầu, F bay, 1 và 2 dùng skill, H xem mọi phím, C về xe, R xem điểm rơi cũ, Enter nhắn tin. Giữ chuột trên nút GIỮ BẮN giống hệt phím Cách. Lúc chờ, thanh lực trống và chỉ có vạch ▽ của phát trước.
 
 ## Phong cách hình ảnh
 

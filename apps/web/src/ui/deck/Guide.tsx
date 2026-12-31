@@ -30,14 +30,14 @@ export const Guide = memo(function Guide() {
         [<K>X</K>, l({ vi: 'Quay đầu xe tại chỗ', en: 'Turn the tank around' })],
         [<Mouse use="left" />, l({ vi: 'Bấm hoặc kéo trên cảnh, nòng chỉ theo', en: 'Click or drag on the field to point the gun' })],
         [<><K>W</K><K>S</K></>, l({ vi: 'Nâng, hạ nòng 1°', en: 'Gun up or down by 1°' })],
-        [<K>Shift</K>, l({ vi: 'Giữ kèm W\u00a0S\u00a0−\u00a0+ để chỉnh từng 0,1', en: 'Hold with W\u00a0S\u00a0−\u00a0+ for steps of 0.1' })],
+        [<K>Shift</K>, l({ vi: 'Giữ kèm W\u00a0S để chỉnh từng 0,1', en: 'Hold with W\u00a0S for steps of 0.1' })],
         [<span className="dk-guide-pad"><Arrow to="up" /><Arrow to="left" /><Arrow to="down" /><Arrow to="right" /></span>, l({ vi: 'Dùng thay cho W A S D', en: 'Same as W A S D' })],
       ]],
       [l({ vi: 'Bắn', en: 'Fire' }), [
         [<K down>{space}</K>, l({ vi: 'Giữ: lực chạy từ 0, nhả ra là bắn', en: 'Hold: the force runs from 0, let go to fire' })],
-        [<Ruler />, l({ vi: 'Bấm lên thước để đặt sẵn lực', en: 'Click the ruler to set the force' })],
-        [<><K>−</K><K>+</K></>, l({ vi: 'Giảm, tăng lực đặt sẵn', en: 'Less or more force' })],
-        [<Mouse use="left" />, l({ vi: 'Bấm nút BẮN: bắn với lực đặt sẵn', en: 'Click FIRE: use the force you set' })],
+        [<Mouse use="left" />, l({ vi: 'Giữ chuột trên nút BẮN: cũng như vậy', en: 'Hold the mouse on FIRE: the same' })],
+        [<Ruler />, l({ vi: 'Lực chạm 100 thì chạy ngược lại', en: 'At 100 the force runs back down' })],
+        [<svg viewBox="-8 -10 16 12" aria-hidden className="dk-guide-last"><path d="M-5.5-8H5.500L0 .5Z" /></svg>, l({ vi: 'Mốc trên thước: lực của phát trước', en: 'Mark on the ruler: the force of your last shot' })],
         [<K>Esc</K>, l({ vi: 'Đang giữ mà đổi ý thì huỷ phát bắn', en: 'Take the shot back while holding' })],
         [<K>R</K>, l({ vi: 'Xem chỗ rơi của phát trước', en: 'See where the last shot landed' })],
       ]],
@@ -59,7 +59,7 @@ export const Guide = memo(function Guide() {
   const steps: [string, ReactNode, string, string][] = [
     ['drive', <><K>A</K><K>D</K></>, l({ vi: 'Lái xe', en: 'Drive' }), l({ vi: 'Giữ để chạy', en: 'Hold to move' })],
     ['aim', <Mouse use="left" />, l({ vi: 'Ngắm', en: 'Aim' }), l({ vi: 'Bấm trên cảnh', en: 'Click the field' })],
-    ['force', <K down>{space}</K>, l({ vi: 'Giữ phím Cách', en: 'Hold Space' }), l({ vi: 'Lực chạy từ 0', en: 'The force runs from 0' })],
+    ['force', <K down>{space}</K>, l({ vi: 'Giữ phím Cách hoặc nút BẮN', en: 'Hold Space or FIRE' }), l({ vi: 'Lực chạy từ 0', en: 'The force runs from 0' })],
     ['fire', <Ruler />, l({ vi: 'Nhả để bắn', en: 'Let go to fire' }), l({ vi: 'Đúng lực đang hiện', en: 'With the force shown' })],
   ];
   return <div className="dk-guide strip" data-hit>

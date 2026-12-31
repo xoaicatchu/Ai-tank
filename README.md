@@ -40,7 +40,7 @@ Không có `DATABASE_URL` và `REDIS_URL` thì server vẫn chạy đủ tính n
 
 ## Điều khiển
 
-Bấm hoặc kéo chuột trái trên màn chơi để ngắm, bấm vào thanh lực để chọn lực, rồi bấm BẮN. Thanh lực giữ nguyên mức đó cho lượt sau. Ai thích thì giữ nút BẮN cho lực chạy, thả ra là bắn; Esc hoặc kéo ra khỏi nút để hủy. Bấm H trong trận để xem mọi phím.
+Bấm hoặc kéo chuột trái trên màn chơi để ngắm, rồi giữ phím Cách hoặc nút GIỮ BẮN cho lực chạy, thả ra là bắn. Vạch ▽ trên thanh lực là mức của phát trước; Esc hoặc kéo ra khỏi nút để hủy. Bấm H trong trận để xem mọi phím.
 
 | Phím | Việc |
 |---|---|

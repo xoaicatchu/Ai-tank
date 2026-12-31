@@ -2,7 +2,7 @@ import './Thumbs.css';
 import { memo, useEffect, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react';
 import { ITEM_PATHS } from '@tl/assets';
 import { TANKS, WEAPONS } from '@tl/shared';
-import { battle, CHARGE_SECONDS } from '../game/BattleScene';
+import { battle, CHARGE_SECONDS, coarse } from '../game/BattleScene';
 import { click, sound } from '../game/sound';
 import { useT } from '../i18n';
 import { useHud, usePrefs, type HudTank } from '../store';
@@ -10,24 +10,25 @@ import { Icon } from './bits';
 import { FireKey, HALF, on, TICKS } from './deck/FireKey';
 import { complain, useNote } from './deck/Note';
 import { clear, Plate, Ring, usePerks, type Perk } from './deck/Perks';
-import { cap, css, force, Hold, Live, salvo, useChargeText, useDamage, useLive, usePick } from './deck/shared';
+import { cap, css, force, Hold, Live, resting, useChargeText, useLive, usePick } from './deck/shared';
 import { ShellIcon } from './shells';
 
-/** The controls for two thumbs, in the material of the console in ui/deck. Left the stick with the skills over it, right the fire button with the shell and the jump over it, the figures between them, the ruler under all of it. */
+/** The controls for two thumbs, in the material of the console in ui/deck. Left the stick with fly and the skills over it, right the fire button with the shell over it, the ruler under all of it.
+ *  The figures stand on the instruments themselves: the angle on the stick, the force on the ruler. With a mouse the force only runs while Space or the button is held, as at the console. */
 
 const shake = (e: Element | null) => { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) e?.animate([0, -4, 4, -3, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })), 180); };
 /** iOS shows :active late or not at all; the finger sets the pressed look itself. */
 const lift = (e: PE) => { delete (e.currentTarget as HTMLElement).dataset.down; };
 const press = { onPointerDown: (e: PE) => { (e.currentTarget as HTMLElement).dataset.down = ''; }, onPointerUp: lift, onPointerLeave: lift, onPointerCancel: lift };
 /** Chamfered tile: picture, rounds left, name on an ink foot. When it is blocked the foot says why in a word, a press in a sentence. */
-function Tile({ id, name, on: lit, block, count = 0, use, children, at }: Pick<Perk, 'name' | 'on' | 'block' | 'count' | 'use'> & { id: string; children: ReactNode; /** place in the row of small ones */ at?: number }) {
+function Tile({ id, name, k, on: lit, block, count = 0, use, children, at }: Pick<Perk, 'name' | 'k' | 'on' | 'block' | 'count' | 'use'> & { id: string; children: ReactNode; /** place in the row of small ones */ at?: number }) {
   const { l } = useT(), ref = useRef<HTMLButtonElement>(null), small = at !== undefined, foot = (block?.state !== 'cool' && block?.word) || name;
   const go = () => { if (!block) { clear(); click(); use(); } else if (block.state !== 'wait') { complain('perks', block.why); sound()?.sfx('error'); shake(ref.current); } };
   return <button ref={ref} type="button" {...press} data-state={block?.state ?? 'ready'} style={small ? css({ '--i': at % 4, '--j': Math.floor(at / 4) }) : undefined} className={`tk-tile sup sup-${id.toLowerCase()} ${small ? 'small' : ''} ${lit ? 'on' : ''} ${count > 0 ? 'counted' : ''}`} aria-pressed={lit} aria-disabled={!!block} aria-label={name} onClick={go}>
     <Plate w={60} h={62} foot={43} /><span className="tk-art">{block?.turns ? <Ring n={block.turns} of={block.of ?? block.turns} /> : block?.state === 'jam' ? <Icon n="lock" className="tk-lock" /> : children}</span>
-    {count > 0 && <i className="tk-n num">{count}</i>}<b className={foot.length > 8 ? 'long' : ''}>{foot}</b>{lit && !block && <em className="tk-tag">{l({ vi: 'Bấm lại để tắt', en: 'Tap again to cancel' })}</em>}</button>;
+    {!coarse.matches && <kbd className="tk-k">{k}</kbd>}{count > 0 && <i className="tk-n num">{count}</i>}<b className={foot.length > 8 ? 'long' : ''}>{foot}</b>{lit && !block && <em className="tk-tag">{l({ vi: 'Bấm lại để tắt', en: 'Tap again to cancel' })}</em>}</button>;
 }
-/** The two skills over the stick, fly over the fire button; what practice brings besides stands in a row above the skills. */
+/** Fly and the two skills over the stick; what practice brings besides stands in a row above the skills. */
 function Support({ self }: { self: HudTank }) {
   const { list } = usePerks(self);
   return <div className={`support ${list.length > 3 ? 'many' : ''}`}>{list.map((p, i) => <Tile key={p.id} {...p} at={i > 2 ? i - 3 : undefined} />)}</div>;
@@ -53,13 +54,6 @@ function Shells({ self, picked }: { self: HudTank; picked: () => void }) {
   })}</div>;
 }
 
-/** Between the two big buttons: angle, force, and the shell with what a hit does. */
-function Mid({ self }: { self: HudTank }) {
-  const { weapon, charging, flying } = usePick((s) => ({ weapon: s.weapon, charging: s.charging, flying: s.flying })), { t, l } = useT(), num = useRef<HTMLElement>(null), dmg = useDamage(weapon, self), more = salvo(weapon, dmg);
-  useLive((s) => force(s.power), (v) => { num.current!.textContent = v; }); useChargeText(num, charging);
-  return <div className={`mid ${charging ? 'charging' : ''}`} aria-hidden><p><span>{t('angle')}<Live className="num" of={(s) => `${s.angle.toFixed(1)}°`} /></span><span>{t('power')}<b ref={num} className="num" /></span></p>
-    <small>{flying ? <em>{l({ vi: 'Đang bật Bay', en: 'Fly is on' })}</em> : <><em>{l(WEAPONS[weapon].name)}</em><strong className="num">{dmg}{more && ` ${more}`}</strong></>}</small></div>;
-}
 /** One line over the controls: how to finish or take back what has begun, or why a press did nothing. */
 function Line() {
   const text = useNote((s) => (s.place ? s.text : '')), key = useNote((s) => s.key), now = useHud((s) => (!s.myTurn ? null : s.out ? 'out' : s.charging ? 'charge' : s.flying ? 'fly' : null)), { l } = useT();
@@ -73,16 +67,18 @@ function Teach() {
   useEffect(() => { if (!ok.drive || !ok.gun) return; const i = setTimeout(done, 1100); return () => clearTimeout(i); }, [ok]);
   if (seen || !myTurn || busy) return null;
   const tick = 'M9.5 18.5 3 12l2.300-2.300 4.200 4.200L18.700 4.700 21 7Z';
-  return <button type="button" className="teach" onClick={done}><span className={ok.drive ? 'ok' : ''}><Icon d={ok.drive ? tick : 'M8 5 1 12l7 7v-5h8v5l7-7-7-7v5H8Z'} />{t('stickDrive')}</span><span className={ok.gun ? 'ok' : ''}><Icon d={ok.gun ? tick : 'M12 1 5 8h5v8H5l7 7 7-7h-5V8h5Z'} />{t('stickGun')}</span><small>{t('stickFire')}</small></button>;
+  return <button type="button" className="teach" onClick={done}><span className={ok.drive ? 'ok' : ''}><Icon d={ok.drive ? tick : 'M8 5 1 12l7 7v-5h8v5l7-7-7-7v5H8Z'} />{t('stickDrive')}</span><span className={ok.gun ? 'ok' : ''}><Icon d={ok.gun ? tick : 'M12 1 5 8h5v8H5l7 7 7-7h-5V8h5Z'} />{t('stickGun')}</span><small>{t(coarse.matches ? 'stickFire' : 'stickHold')}</small></button>;
 }
 
 const REACH = 40, ARC = `M${on(-HALF, 66)}A66 66 0 1 1 ${on(HALF, 66)}`;
 /** One stick for both jobs: sideways drives, up and down raises and lowers the gun; a small push moves it by a tenth of a degree. The rim is the fuel, drawn like the force around the fire button. */
 function Stick() {
-  const { myTurn, canAim, dry, low, frozen } = usePick((s) => ({ myTurn: s.myTurn, canAim: s.canAim, dry: s.fuel < 0.5, low: s.fuel <= 30, frozen: !!s.tanks.find((x) => x.id === s.self)?.statuses.some((x) => x.kind === 'frozen') })), { t, l } = useT(), pid = useRef<number | null>(null), was = useRef({ m: 0, a: 0 }), said = useRef(false), [at, put] = useState({ x: 0, y: 0 }), rim = useRef<SVGPathElement>(null), box = useRef<HTMLDivElement>(null);
+  const { myTurn, canAim, dry, low, frozen } = usePick((s) => ({ myTurn: s.myTurn, canAim: s.canAim, dry: s.fuel < 0.5, low: s.fuel <= 30, frozen: !!s.tanks.find((x) => x.id === s.self)?.statuses.some((x) => x.kind === 'frozen') })), { t, l } = useT(), pid = useRef<number | null>(null), was = useRef({ m: 0, a: 0 }), said = useRef(false), [at, put] = useState({ x: 0, y: 0 }), rim = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null), box = useRef<HTMLDivElement>(null);
   // the rim follows the fuel by itself; the words for a screen reader are written a few times a second at most
   useLive((s) => Math.max(0, s.fuel), (v) => { const p = rim.current!; p.style.visibility = v > 0 ? '' : 'hidden'; p.setAttribute('stroke-dasharray', `${Math.min(100, v)} 200`); });
   useEffect(() => { const say = () => { const s = useHud.getState(), v = `${t('angle')} ${s.angle.toFixed(1)}, ${t('fuel')} ${Math.round(Math.max(0, s.fuel))}`; if (box.current?.getAttribute('aria-label') !== v) box.current?.setAttribute('aria-label', v); }; say(); const i = setInterval(say, 150); return () => clearInterval(i); }, [t]);
+  // the hand of the dial points where the gun does
+  useLive((s) => (s.dir < 0 ? -1 : 1) * (90 - s.angle), (d) => hand.current!.setAttribute('transform', `rotate(${d} 75 75)`));
   const stuck = !myTurn ? '' : frozen ? l({ vi: 'Đóng băng', en: 'Frozen' }) : dry ? l({ vi: 'Hết xăng', en: 'No fuel' }) : '';
   const steer = (m: 0 | 1 | -1, a: number) => {
     if (m !== was.current.m) { battle()?.setMove(m); if (m && stuck && !said.current) { said.current = true; complain('middle', frozen ? l({ vi: 'Xe đang bị đóng băng', en: 'Your tracks are frozen' }) : stuck); } }
@@ -102,37 +98,39 @@ function Stick() {
   return <div ref={box} className={`stick pad ${low ? 'low' : ''} ${stuck ? 'stuck' : ''} ${myTurn ? '' : 'wait'}`} data-hit role="application" data-down={!!(x || y)} onPointerDown={(e) => { if (!canAim || pid.current !== null) return; e.preventDefault(); pid.current = e.pointerId; cap(e); drag(e); }} onPointerMove={(e) => pid.current === e.pointerId && drag(e)} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}>
     <svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="74" className="ink" /><path d={ARC} className="track" /><path ref={rim} d={ARC} className="fuel" pathLength={100} />{TICKS.map((d) => <path key={d} d={`M${on(d, 60)}L${on(d, 72)}`} className="tick" />)}
       <circle cx="75" cy="75" r="57" className="dish" /><path d="M18 75A57 57 0 0 0 132 75Z" className="low" /><circle cx="75" cy="75" r="54.5" className="lip" />
-      {[0, 90, 180, 270].map((d) => <path key={d} d="M75 24.500L86 37.500H64Z" transform={`rotate(${d} 75 75)`} className={`way ${d % 180 ? 'level' : ''} ${way(d) ? 'on' : ''}`} />)}</svg>
-    <i style={{ transform: `translate(${x * 0.7}px, ${y * 0.7}px)` }}><svg viewBox="0 0 60 60" aria-hidden><path d="M20 3H40L57 20V40L40 57H20L3 40V20Z" className="ink" /><path d="M20.8 5H39.200L55 20.800V30H5V20.800Z" className="hi" /><path d="M5 30H55V39.200L39.200 55H20.800L5 39.200Z" className="lo" /><path d="M21.600 7H38.400L53 21.600V38.400L38.400 53H21.600L7 38.400V21.600Z" className="lip" /><path d="M22 23H38M22 30H38M22 37H38" className="grip" /></svg></i>
+      {[0, 90, 180, 270].map((d) => <path key={d} d="M75 24.500L86 37.500H64Z" transform={`rotate(${d} 75 75)`} className={`way ${d % 180 ? 'level' : ''} ${way(d) ? 'on' : ''}`} />)}
+      <path ref={hand} d="M75 20.500L80 42H70Z" className="hand" /></svg>
+    <i style={{ transform: `translate(${x * 0.7}px, ${y * 0.7}px)` }}><svg viewBox="0 0 60 60" aria-hidden><path d="M20 3H40L57 20V40L40 57H20L3 40V20Z" className="ink" /><path d="M20.8 5H39.200L55 20.800V30H5V20.800Z" className="hi" /><path d="M5 30H55V39.200L39.200 55H20.800L5 39.200Z" className="lo" /><path d="M21.600 7H38.400L53 21.600V38.400L38.400 53H21.600L7 38.400V21.600Z" className="lip" /></svg><Live className="num" of={(s) => `${s.angle.toFixed(s.angle % 1 ? 1 : 0)}°`} /></i>
     <span className="tank-fuel num" aria-hidden>{stuck || <><Icon d={ITEM_PATHS.FUEL} /><Live of={(s) => `${Math.round(Math.max(0, s.fuel))}`} /></>}</span>
   </div>;
 }
 
 /** A step of the force; it goes on while the key is held. */
 const Step = ({ d, off, name }: { d: 1 | -1; off: boolean; name: string }) => <Hold label={`${name} ${d > 0 ? '+' : '-'}`} className="dk-btn force-step" disabled={off} down={() => battle()?.holdPower(d)} up={() => battle()?.holdPower(0)}><svg viewBox="0 0 16 16" aria-hidden><path d={d > 0 ? 'M8 2v12M2 8h12' : 'M2 8h12'} /></svg></Hold>;
-/** The long ruler every artillery player knows: set the force on it, it stays there until it is changed. The hollow mark is the last shot. */
+/** The long ruler every artillery player knows. A finger sets the force on it and it stays; with a mouse it is empty until the force runs. The figure rides beside the needle, the hollow mark is the last shot. */
 function PowerBar() {
-  const { last, canAim, charging } = usePick((s) => ({ last: s.last, canAim: s.canAim, charging: s.charging })), { t } = useT(), off = !canAim || charging, ref = useRef<HTMLDivElement>(null), pid = useRef<number | null>(null), cover = useRef<HTMLElement>(null), now = useRef<HTMLSpanElement>(null);
+  const { last, canAim, charging, myTurn } = usePick((s) => ({ last: s.last, canAim: s.canAim, charging: s.charging, myTurn: s.myTurn })), { t, l } = useT(), hold = !coarse.matches, wait = hold && myTurn && !charging, off = !canAim || charging, ref = useRef<HTMLDivElement>(null), pid = useRef<number | null>(null), cover = useRef<HTMLElement>(null), now = useRef<HTMLSpanElement>(null), num = useRef<HTMLElement>(null);
   const set = (e: PE) => { const r = ref.current!.getBoundingClientRect(); battle()?.setPower(Math.round(((e.clientX - r.left) / r.width) * 200) / 2); }, end = () => { pid.current = null; };
-  useLive((s) => s.power, (p) => { cover.current!.style.transform = now.current!.style.transform = `translateX(${p}%)`; ref.current!.setAttribute('aria-valuenow', `${p}`); });
+  useLive(hold ? resting : (s) => s.power, (p) => { cover.current!.style.transform = now.current!.style.transform = `translateX(${p}%)`; num.current!.textContent = force(p); num.current!.dataset.far = `${p > 50}`; ref.current!.setAttribute('aria-valuenow', `${p}`); }); useChargeText(num, charging);
   // cover and needle are moved by the browser's compositor, so they glide even when the battlefield drops a frame; they run on the clock of the shot
   useEffect(() => {
-    const scene = battle(); if (!charging || !scene) return;
-    const runs = [cover.current!, now.current!].map((e) => { const a = e.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], { duration: CHARGE_SECONDS * 1000, iterations: Infinity, direction: 'alternate' }); a.startTime = scene.chargeAt; return a; });
+    const scene = battle(); if (!charging || !scene) return; const time = { duration: CHARGE_SECONDS * 1000, iterations: Infinity, direction: 'alternate' } as const;
+    const runs = [cover.current!, now.current!].map((e) => e.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], time)); for (const a of runs) a.startTime = scene.chargeAt;
     return () => runs.forEach((a) => a.cancel());
   }, [charging]);
-  return <div className={`force ${charging ? 'charging' : ''}`}><Step d={-1} off={off} name={t('power')} />
-    <div ref={ref} data-hit role="slider" aria-label={t('power')} aria-valuemin={0} aria-valuemax={100} tabIndex={0} className="force-hit" onPointerDown={(e) => { if (off) return; pid.current = e.pointerId; cap(e); set(e); }} onPointerMove={(e) => pid.current === e.pointerId && set(e)} onPointerUp={end} onPointerCancel={end}>
+  return <div className={`force ${charging ? 'charging' : ''} ${wait ? 'wait' : ''}`}>{!hold && <Step d={-1} off={off} name={t('power')} />}
+    <div ref={ref} data-hit role={hold ? 'meter' : 'slider'} aria-label={t('power')} aria-valuemin={0} aria-valuemax={100} tabIndex={hold ? undefined : 0} className="force-hit" onPointerDown={(e) => { if (hold) { if (wait && !e.button) complain('middle', l({ vi: 'Giữ phím Cách hoặc nút BẮN cho lực chạy', en: 'Hold Space or FIRE to run the force' })); return; } if (off) return; pid.current = e.pointerId; cap(e); set(e); }} onPointerMove={(e) => pid.current === e.pointerId && set(e)} onPointerUp={end} onPointerCancel={end}>
       <div className="force-frame"><div className="force-track"><i /><s ref={cover} /><u /></div></div>
       {last && <svg className="force-last" style={{ left: `${last.power}%` }} viewBox="-9 -10 18 12" aria-hidden><path d="M-6-8H6L0 .5Z" /></svg>}
-      <span ref={now} className="force-now"><i /></span>
+      {wait && <p className="force-how">{l({ vi: 'Giữ Cách hoặc nút BẮN', en: 'Hold Space or FIRE' })}</p>}
+      <span ref={now} className="force-now"><i /><b ref={num} className="num" /></span>
       <div className="force-scale">{[0, 20, 40, 60, 80, 100].map((v) => <span key={v} className="num" style={{ left: `${v}%` }}>{v}</span>)}</div>
     </div>
-    <Step d={1} off={off} name={t('power')} /></div>;
+    {!hold && <Step d={1} off={off} name={t('power')} />}</div>;
 }
 
 export const Thumbs = memo(function Thumbs({ self, dock }: { self: HudTank; dock: string }) {
   return <div className={`thumbs hud-bc ${dock}`}>
-    <Stick /><Mid self={self} /><FireKey /><Support self={self} /><Loaded self={self} /><PowerBar /><div className="tk-stack"><Line /><Teach /></div>
+    <Stick /><FireKey thumb={coarse.matches} /><Support self={self} /><Loaded self={self} /><PowerBar /><div className="tk-stack"><Line /><Teach /></div>
   </div>;
 });

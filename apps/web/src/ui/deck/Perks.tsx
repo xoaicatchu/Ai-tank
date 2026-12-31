@@ -2,6 +2,7 @@ import './Perks.css';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { FLY_COOLDOWN, ITEMS, type ItemId } from '@tl/shared';
 import { battle } from '../../game/BattleScene';
+import { codeOf } from '../../game/keys';
 import { click, sound } from '../../game/sound';
 import { useT } from '../../i18n';
 import { useHud, type HudTank } from '../../store';
@@ -80,7 +81,7 @@ export const Perks = memo(function Perks({ self }: { self: HudTank }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const h = useHud.getState(); if (!h.myTurn || h.menu || h.result || (e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
-      const k = e.code === 'KeyF' ? 'F' : /^Digit([1-9])$/.exec(e.code)?.[1], b = k && row.current?.querySelector<HTMLElement>(`[data-k="${k}"]`); if (!b) return;
+      const c = codeOf(e), k = c === 'KeyF' ? 'F' : /^Digit([1-9])$/.exec(c)?.[1], b = k && row.current?.querySelector<HTMLElement>(`[data-k="${k}"]`); if (!b) return;
       if (b.ariaDisabled !== 'true') clear(); // it works now, so the old complaint goes
       else { e.stopImmediatePropagation(); if (!e.repeat) b.click(); }
     };

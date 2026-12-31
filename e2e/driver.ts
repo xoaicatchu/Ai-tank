@@ -53,7 +53,13 @@ export class Client {
     if (thumbs) { await tap(loaded); await tap(this.page.locator('.picker').getByRole('button', { name: label })); await expect(this.page.locator('.picker')).toHaveCount(0); await expect(loaded).toHaveAccessibleName(`Đạn mang theo: ${label}`); } else await tap(this.button(label));
     const dial = async () => parseFloat((thumbs ? /[\d.,]+/.exec((await this.page.locator('.stick').getAttribute('aria-label'))!)![0] : await this.page.locator('.hud-bc .stencil').first().innerText()).replace(',', '.'));
     for (let guard = 0; guard < 90; guard++) { const d = Math.round(s.angle - (await dial())); if (!d) break; for (let i = 0; i < Math.min(15, Math.abs(d)); i++) await k.press(d > 0 ? 'w' : 's'); }
+    if (!thumbs) { await holdSpace(this.page, s.power); return s; }
     const bar = (await this.page.getByRole('slider', { name: 'Lực', exact: true }).boundingBox())!; const at = [bar.x + (bar.width * s.power) / 100, bar.y + bar.height / 2] as const; await (this.touch ? this.page.touchscreen.tap(...at) : this.page.mouse.click(...at));
     await tap(this.button(/^BẮN$/)); return s;
   }
 }
+/** On a computer the force only runs under a held key: holds Space inside the page for as long as the force needs, so that a slow machine does not add to it. */
+export const holdSpace = (page: Page, power: number) => page.evaluate(async (ms) => {
+  const key = (type: string) => document.body.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ', bubbles: true, cancelable: true }));
+  const end = performance.now() + ms; key('keydown'); await new Promise((r) => setTimeout(r, ms - 80)); while (performance.now() < end); key('keyup');
+}, power * 36);

@@ -35,10 +35,10 @@ for (const [how, w0, h0] of [['side', 844, 390], ['upright', 390, 844]] as const
     await expect(me.page.locator('.fire')).toBeEnabled({ timeout: 12_000 }); await expect(foe.page.locator('.fire')).toBeDisabled();
     const ammo = (left[me.you] ??= { HEAVY: WEAPONS.HEAVY.ammo, BOUNCE: 0, DRILL: 0, STANDARD: 1e9 }), [weapon, label] = plan.find(([w]) => ammo[w] > 0)!; ammo[weapon]--;
     await me.aimAndFire(foe.you, weapon, label); turns++;
-    await expect.poll(() => foe.events.some((e) => e.type === 'weapon:fire' && e.seq > foe.turn!.seq) || foe.turn!.turnId > turn || !!foe.over, { timeout: 8000 }).toBe(true);
+    await expect.poll(() => [me, foe].every((c) => c.events.some((e) => e.type === 'weapon:fire' && e.seq > c.turn!.seq) || c.turn!.turnId > turn || !!c.over), { timeout: 8000 }).toBe(true);
     if (turns === 1) { await me.page.waitForTimeout(900); await foe.page.screenshot({ path: `${shots}/pvp-flight-${foe === a ? tag : size}.png` }); }
     if (upright && turns === 2) await turnPhone(h0, w0); // the next shots are played sideways, the reload happens sideways too
-    if (turns === 3 && !reloaded) {
+    if (turns === 2 && !reloaded) { // one shot each: nobody can be out yet, while a third one may end it
       // reload one browser in the middle of the match: it must come back to the same fight
       reloaded = true; await expect.poll(() => a.turn!.turnId > turn || !!a.over, { timeout: 40_000 }).toBe(true); const id = b.snap!.matchId; await b.page.reload(); await expect.poll(() => b.snaps, { timeout: 20_000 }).toBe(2); expect(b.snap!.matchId).toBe(id);
       await expect(b.page.locator('.fire')).toBeAttached({ timeout: 20_000 }); await expect.poll(async () => (await b.probe()).checksum).toBe(b.terrain().checksum());

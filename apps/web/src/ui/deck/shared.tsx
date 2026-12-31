@@ -22,6 +22,8 @@ export function Live({ of, className }: { of: (s: Hud) => string; className?: st
   return <b ref={ref} className={className} />;
 }
 /** Shows the running force while the button is held; ends on the force in the store. */
+/** The force to show while nothing runs: none in the own turn, after the shot the one it was fired with. */
+export const resting = (s: Hud) => (s.myTurn || !s.last ? 0 : s.power);
 export function useChargeText(ref: RefObject<HTMLElement | null>, charging: boolean) {
   useEffect(() => {
     if (!charging) return; let id = 0, was = '';

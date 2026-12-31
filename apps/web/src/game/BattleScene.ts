@@ -11,6 +11,7 @@ import { Fx } from './fx';
 import { drawArc, drawBack, drawBeads, drawCorners, drawGhost, drawPegs, drawSight, drawSpot, drawTag, FONT, INKS, inkText, setOwn, type Clear, type Mouth, type Pop, type TAGS, type Way } from './hudInk';
 import type { IntentInput, LocalSession, ReplaySession, Session } from './session';
 import { music, sound } from './sound';
+import { codeOf } from './keys';
 import { GROW, GROW_TALL, TankView } from './tankView';
 import { TerrainView } from './terrainView';
 import { buildAtlas, SHELL_SCALE } from './textures';
@@ -26,7 +27,7 @@ export const CHARGE_SECONDS = 3.6;
 /** a press shorter than this is a tap */
 const HOLD_MS = 260;
 /** a shorter touch of Space is a slip and not a shot */
-const TAP_MS = 130;
+const TAP_MS = 240;
 /** Pixels per CSS pixel. Always everything the screen can show, never less, however slow the device: a slow one loses sparks and smoke, not sharpness.
  *  An ordinary monitor (1 to 1.5) gets four rendered pixels for each of its own, which smooths every edge. `tl-dpr` is for automatic tests on machines without a graphics card. */
 const sharpness = () => { const own = window.devicePixelRatio || 1; let test = 0; try { test = +(localStorage.getItem('tl-dpr') ?? 0); } catch { /* storage can be blocked */ } return test || (own < 2 ? own * 2 : Math.min(own, 4)); };
@@ -35,7 +36,7 @@ interface Shell { id: number; owner: string; visual: string; path: number[]; dt:
 interface Solid { l: number; t: number; r: number; b: number; up: boolean }
 /** height of the console on a computer with the gap under it, in px of a 1366 x 768 screen (ui/deck/Deck.css), and how it grows (ui/deck/Deck.tsx) */
 const DECK = 160, deckScale = () => clamp(Math.min(window.innerWidth / 1366, window.innerHeight / 768), 0.72, 1.38);
-const coarse = matchMedia('(pointer: coarse)'), noMotion = matchMedia('(prefers-reduced-motion: reduce)');
+export const coarse = matchMedia('(pointer: coarse)'), noMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const NO_WIN: { t: number; b: number; solid: Solid[]; side: number } = { t: 110, b: 500, solid: [], side: 0 };
 interface Box { l: number; t: number; r: number; b: number }
 type CamMode = 'tank' | 'shell' | 'point' | 'free';
@@ -246,7 +247,7 @@ export class BattleScene extends Phaser.Scene {
         const chief = e.turnId === 1 && this.session.kind !== 'replay' ? [...this.state.values()].find((k) => k.boss) : undefined;
         if (chief) useHud.setState({ banner: { text: tr('boss'), sub: chief.name.replace(/^\S+ /, ''), key: Date.now(), boss: true } });
         else if (h.config?.hunt) this.banner(e.turnId === 1 ? tr('hunt') : `${tr('shotN')} ${e.round}/${h.config.hunt.shots}`, e.turnId === 1 ? tr('huntGo') : undefined);
-        else if (h.config?.mode !== 'practice' || e.turnId === 1) if (iced) { this.banner(own && h.mine.length === 1 ? tr('icedYou') : `${st!.name} ${tr('icedFoe')}`, tr('icedSub')); T!.shiver = 1; S?.sfx('freeze', this.place(T!.x)); } else this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round >= NUKE_ROUND && h.round < NUKE_ROUND && h.mine.some((id) => { const q = this.state.get(id)!; return q.alive && q.ammo.NUKE !== 0; }) ? tr('nukeOpen') : showdown(h.config?.stage, e.round) > 1 && showdown(h.config?.stage, h.round) === 1 ? tr('showdown') : undefined);
+        else if (h.config?.mode !== 'practice' || e.turnId === 1) if (iced) { this.banner(own && h.mine.length === 1 ? tr('icedYou') : `${st!.name} ${tr('icedFoe')}`, tr('icedSub')); T!.shiver = 1; S?.sfx('freeze', this.place(T!.x)); } else this.banner(me && h.mine.length === 1 ? tr('yourTurn') : `${tr('turnOf')} ${st!.name}`, e.round >= NUKE_ROUND && h.round < NUKE_ROUND && h.mine.some((id) => { const q = this.state.get(id)!; return q.alive && q.ammo.NUKE !== 0; }) ? tr('nukeOpen') : showdown(h.config?.stage, e.round) > 1 && showdown(h.config?.stage, h.round) === 1 ? tr('showdown') : me && !this.told && this.blind() ? (this.told = true, tr('blind')) : undefined);
         this.mode = 'tank'; this.strike = null; this.landed = !me; this.turnAt = performance.now();
         // upright, a rival outside the picture is shown for a moment before the first aiming; later the arrow and the mini map do that; any control ends the look
         if (this.tall() && me && (h.config?.mode === 'practice' ? e.turnId === 1 : e.round === 1)) { const foe = this.rival(T!); if (foe && !this.both(T!, foe)) { this.mode = 'point'; this.point = { x: foe.x, y: foe.y, until: this.clock + 1400 }; } }
@@ -494,6 +495,8 @@ export class BattleScene extends Phaser.Scene {
     this.pageW = window.innerWidth; this.pageH = window.innerHeight; this.winAt = 0; this.stale = 2; const d = this.dpr(); if (this.fitDpr) this.zoom *= d / this.fitDpr; this.fitDpr = d; // zoom counts canvas pixels, which change size when the quality steps down
     this.cameras.main.setSize(this.scale.width, this.scale.height); }
   /** Mouse and keyboard with the wide console; the same test as in ui/Hud.tsx. */
+  /** Where there is a mouse the force only runs under a held key or button, however small the window is; a tap with a force set beforehand belongs to the finger. */
+  private holds() { return !coarse.matches; }
   private desk() { return !coarse.matches && this.pageH > 520 && this.pageW > this.pageH; }
   private small() { return !this.tall() && this.pageH <= 520; }
   /** how often the page still has to be measured: twice after it has changed, because a change can take a moment to settle */
@@ -696,20 +699,20 @@ export class BattleScene extends Phaser.Scene {
     if (!t) { if (this.gaugeKey !== 'off') { this.gaugeKey = 'off'; g.clear(); this.mute(); } return; }
     if (h.angle !== this.seen.angle) this.seen = { angle: h.angle, at: now };
     const fade = Math.round(clamp((1500 - (now - this.seen.at)) / 250, 0, 1) * 10) / 10, foe = this.rival(t), ghost = h.charging ? undefined : this.ghosts.get(t.s.id), st = this.state.get(h.self!)!, eye = false;
-    const shot = [h.angle, power, t.dir, this.pred.x, this.pred.y, this.pred.tilt, h.flying, h.weapon, h.wind, this.gravity, this.carves, foe?.x, foe?.y].join();
+    const shot = [h.charging, h.angle, power, t.dir, this.pred.x, this.pred.y, this.pred.tilt, h.flying, h.weapon, h.wind, this.gravity, this.carves, foe?.x, foe?.y].join();
     const key = [shot, Math.round(this.cx * zoom), Math.round(this.cy * zoom), t.x.toFixed(2), t.y.toFixed(2), t.tilt.toFixed(3), foe?.x.toFixed(2), foe?.y.toFixed(2), zoom.toFixed(4), d, fade, h.last?.angle, ghost?.length, eye, !desk && [this.winKey, ...[...this.tanks.values()].flatMap((v) => [v.x.toFixed(1), v.y.toFixed(1), v.alive, v.hidden, v.under])].join(), place && `${p.x},${p.y},${this.cx.toFixed(1)}`].join('|');
     if (key === this.gaugeKey) return;
     this.gaugeKey = key; g.clear();
     const px = Math.round(d * 10) / 10; if (px !== this.gaugePx) this.newInk(px); this.spoken.clear();
     const m = t.muzzle(), len0 = Math.hypot(m.x - m.px, m.y - m.py), mouth = { x: m.x, y: m.y, dx: (m.x - m.px) / len0, dy: (m.y - m.py) / len0 }, r0 = desk ? len0 + 26 * u : Math.max(this.dialR(u), len0 + 16 * u), pt = (a: number, r: number) => ({ x: m.px + t.dir * Math.cos(rad(a)) * r, y: m.py - Math.sin(rad(a)) * r }), hue = h.flying ? INKS.blue : INKS.gold;
-    const w = h.flying ? { projectile: FLY_SPEC } : WEAPONS[h.weapon], full = h.flying || this.easy() || eye;
+    const w = h.flying ? { projectile: FLY_SPEC } : WEAPONS[h.weapon], idle = this.holds() && !h.charging /* no force yet: only the way the gun points */, blind = this.blind(), full = !idle && !blind && (h.flying || this.easy() || eye);
     if (shot !== this.shotKey || !this.aimed_) {
       this.shotKey = shot; const foes = [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden).map((v) => tankCircle(v.x, v.y, TANK_HIT_RADIUS + w.projectile.radius));
       this.aimed_ = previewShot(this.terrain, { x: this.pred.x, y: this.pred.y, tilt: this.pred.tilt, angle: h.angle, power, dir: t.dir, spec: w.projectile }, { gravity: this.gravity, wind: h.wind }, foes, 12, 6);
     }
     const q = this.aimed_, land = full && q.landed ? { ...q, own: this.hurts(q, t) } : null, side = foe ? Math.sign(foe.x - t.x) || 1 : t.dir, far = (x: number) => ((x - t.x) * side) / DISTANCE_UNIT;
     const write = (s: string, size: number, color: string) => this.figure(s, Math.round(size * px), color);
-    if (!desk) { this.pocket(g, t, foe, { u, d, r0, pt, hue, mouth, fade, ghost, full, land, path: q.points, side, far, write }); this.goal(g, u); this.hush(); return; }
+    if (!desk) { this.pocket(g, t, foe, { u, d, r0, pt, hue, mouth, fade, ghost, full, idle, blind, land, path: q.points, side, far, write }); this.goal(g, u); this.hush(); return; }
     // a tag above its spot; when the spot is out of sight, or behind the console, the tag waits at the edge and points the way
     const W = this.scale.width, H = this.scale.height, taken: number[] = [], clear = this.roof(), tag = (s: string, at: { x: number; y: number }, up: number, face: keyof typeof TAGS, way: Way = 'down') => {
       const l = write(s, 17, face === 'foe' || face === 'low' ? '#f4f7ff' : '#0b1018'), w = l.width / zoom + 17 * u, h = 23 * u, p = this.toScreen(at), m = 9 * d, hold = (w * zoom) / 2 + 9 * d; let x = this.toWorld(clamp(p.x, hold, W - hold), 0).x, y = at.y - up;
@@ -724,9 +727,9 @@ export class BattleScene extends Phaser.Scene {
       const edge = (W / 2 - 24 * d) / zoom, len = far(foe.x), y = this.bed(t, foe, u, H - (DECK + 30) * d), end = Math.min(Math.max(len, land ? far(land.x) : 0), len + 6);
       for (const [n, x] of drawPegs(g, t.x, side * DISTANCE_UNIT, end, y, u, land && Math.abs(land.y - y) < 24 * u ? land.x : null, this.cx - edge, this.cx + edge)) { const l = write(`${n}`, 13, '#f4f7ff').setPosition(x, y); drawTag(g, x, y, l.width / zoom + 12 * u, 18 * u, u * 0.8, 'dark', null); }
     }
-    if (ghost) drawGhost(g, ghost, u, mouth, 90 * u, clear);
+    if (ghost && !blind) drawGhost(g, ghost, u, mouth, 90 * u, clear);
     drawArc(g, pt, u, r0, h.angle, h.last?.angle ?? null, hue);
-    drawBeads(g, full ? q.points : q.points.slice(0, Math.max(8, (q.points.length >> 2) * 2)), u, h.flying ? 0x8fd8ff : INKS.text, mouth, 52 * u, !full, land ? 17 : 8, clear);
+    if (!blind) drawBeads(g, full ? q.points : q.points.slice(0, idle ? 16 : Math.max(8, (q.points.length >> 2) * 2)), u, h.flying ? 0x8fd8ff : INKS.text, mouth, 52 * u, !full, land ? 17 : 8, clear);
     if (ghost) drawSpot(g, ghost[ghost.length - 2], ghost[ghost.length - 1], u);
     if (foe && !this.touching(t, foe)) tag(far(foe.x).toFixed(1), foe, foe.y - foe.crown + 24 * u, 'foe');
     if (land) {
@@ -763,7 +766,7 @@ export class BattleScene extends Phaser.Scene {
   private laid: Box[] = [];
   /** The same aids on a phone. There is little room, so one place decides for every label: the parts of the interface, the tanks, their names and the sight are taken first, then each label
    *  in the order of its worth goes to the first of its places that is free, or stays away. What lies outside the picture waits at the edge with an arrow. */
-  private pocket(g: Phaser.GameObjects.Graphics, t: TankView, foe: TankView | null, o: { u: number; d: number; r0: number; pt: (a: number, r: number) => { x: number; y: number }; hue: number; mouth: Mouth; fade: number; ghost?: number[]; full: boolean; land: Landing | null; path: number[]; side: number; far: (x: number) => number; write: (s: string, size: number, color: string) => Phaser.GameObjects.Text }) {
+  private pocket(g: Phaser.GameObjects.Graphics, t: TankView, foe: TankView | null, o: { u: number; d: number; r0: number; pt: (a: number, r: number) => { x: number; y: number }; hue: number; mouth: Mouth; fade: number; ghost?: number[]; full: boolean; idle: boolean; blind: boolean; land: Landing | null; path: number[]; side: number; far: (x: number) => number; write: (s: string, size: number, color: string) => Phaser.GameObjects.Text }) {
     const { u, d, r0, pt, land, side, far, write } = o, h = useHud.getState(), W = this.scale.width / d, H = this.scale.height / d, { solid } = this.win(), scr = (q: { x: number; y: number }) => { const p = this.toScreen(q); return { x: p.x / d, y: p.y / d }; }, wld = (x: number, y: number) => this.toWorld(x * d, y * d);
     const around = (x: number, y: number, w: number, v = w): Box => ({ l: x - w, t: y - v, r: x + w, b: y + v }), hits = (a: Box, b: Box, m = 0) => a.l < b.r + m && a.r > b.l - m && a.t < b.b + m && a.b > b.t - m, foes = [...this.tanks.values()].filter((v) => v !== t && v.alive && !v.hidden), sight = land && scr(land), taken: Box[] = [], laid: Box[] = (this.laid = []), talk = h.flying || h.charging;
     const area = (b: Box): Box => { const p = scr({ x: b.l, y: b.t }), q = scr({ x: b.r, y: b.b }); return { l: p.x, t: p.y, r: q.x, b: q.y }; }, signs = foes.flatMap((v) => (v.sign ? [area(v.sign)] : []));
@@ -810,9 +813,9 @@ export class BattleScene extends Phaser.Scene {
         laid.push(b); l.setPosition(x, y); drawTag(g, x, y, w * u, 18 * u, u * 0.8, 'dark', null);
       }
     }
-    if (o.ghost) drawGhost(g, o.ghost, u, o.mouth, 90 * u, clear);
+    if (o.ghost && !o.blind) drawGhost(g, o.ghost, u, o.mouth, 90 * u, clear);
     drawArc(g, pt, u, r0, h.angle, h.last?.angle ?? null, o.hue);
-    drawBeads(g, o.full ? o.path : o.path.slice(0, Math.max(8, (o.path.length >> 2) * 2)), u, h.flying ? 0x8fd8ff : INKS.text, o.mouth, r0 + 34 * u - Math.hypot(o.mouth.x - pt(0, 0).x, o.mouth.y - pt(0, 0).y), !o.full, land ? 17 : 8, clear);
+    if (!o.blind) drawBeads(g, o.full ? o.path : o.path.slice(0, o.idle ? 16 : Math.max(8, (o.path.length >> 2) * 2)), u, h.flying ? 0x8fd8ff : INKS.text, o.mouth, r0 + 34 * u - Math.hypot(o.mouth.x - pt(0, 0).x, o.mouth.y - pt(0, 0).y), !o.full, land ? 17 : 8, clear);
     if (o.ghost) { const [x, y] = o.ghost.slice(-2); if (clear(x, y)) drawSpot(g, x, y, u); }
     for (const f of tags) f?.();
     if (land && sight && inside(sight)) this.sight(g, t, land, u, o.hue);
@@ -851,6 +854,9 @@ export class BattleScene extends Phaser.Scene {
   private ghosts = new Map<string, number[]>();
   private shot: { id: string; hit: boolean; path: boolean } | null = null;
   /** The whole flight is shown in practice, to two friends on one phone, and against easy and normal bots. */
+  /** Against bots only the first stage draws the flight. After it neither the flight nor the sight is shown, flying included: what is left to go by is the distance, the wind, and the force and the landing place of the last shot. */
+  private blind() { return this.session.kind === 'local' && (useHud.getState().config?.stage ?? 1) > 1; }
+  private told = false;
   private easy() { return this.session.kind === 'local' && ![...this.state.values()].some((s) => s.bot === 'hard' || s.bot === 'expert'); }
   /** Figures that have been shown, by what they say and how they look: a figure that comes back needs no new picture. The ones not used for the longest time go first. */
   private words = new Map<string, Phaser.GameObjects.Text>(); private spoken = new Set<Phaser.GameObjects.Text>();
@@ -876,31 +882,31 @@ export class BattleScene extends Phaser.Scene {
   private fine(d: number) { return this.shift && Math.abs(d) === 1 ? d / 10 : d; }
   holdAngle = (d: number) => { d = this.fine(d); this.angleHold = d; this.angleHeld = 0; if (d && !this.locked) this.nudge(d); };
   /** On a computer the gun stands still while the fire button is down: what was aimed is what is fired. */
-  private get locked() { return !!this.pressAt && this.desk(); }
+  private get locked() { return !!this.pressAt && this.holds(); }
   setDir = (d: 1 | -1) => { const t = this.gunner; if (!t || t.dir === d) return; t.dir = d; this.turned.add(t.s.id); useHud.setState({ dir: d }); this.aimDirty = true; this.plan(); };
   flip = () => { const t = this.gunner; if (t) this.setDir(t.dir === 1 ? -1 : 1); };
-  setPower = (p: number) => { const t = this.gunner; if (!t || useHud.getState().charging) return; const power = Math.round(clamp(p, 0, 100) * 10) / 10; this.forces.set(t.s.id, power); useHud.setState({ power }); if (!this.me) this.planned = performance.now(); };
+  setPower = (p: number) => { const t = this.gunner; if (!t || this.holds() || useHud.getState().charging) return; const power = Math.round(clamp(p, 0, 100) * 10) / 10; this.forces.set(t.s.id, power); useHud.setState({ power }); if (!this.me) this.planned = performance.now(); };
   /** where each player left the force: the next turn starts from there */
   private forces = new Map<string, number>();
   /** The minus and plus keys: a step for each press, and on while held. */
-  holdPower = (d: number) => { clearTimeout(this.powerTimer); this.powerHold = d; if (!d) return; let first = true; const go = () => { if (!this.gunner) return; this.setPower(useHud.getState().power + this.fine(this.powerHold)); this.powerTimer = window.setTimeout(go, first ? 380 : 45); first = false; }; go(); };
+  holdPower = (d: number) => { clearTimeout(this.powerTimer); this.powerHold = d; if (!d) return; if (this.holds()) { this.powerHold = 0; if (this.me) this.refuse('TOO_SHORT', 'middle'); return; } let first = true; const go = () => { if (!this.gunner) return; this.setPower(useHud.getState().power + this.fine(this.powerHold)); this.powerTimer = window.setTimeout(go, first ? 380 : 45); first = false; }; go(); };
   private powerTimer = 0; private powerHold = 0;
   select = (w: WeaponId) => { const h = useHud.getState(); if (h.weapon === w || !h.canAim) return; if (h.ammo[w] === 0) { this.refuse('NO_AMMO', 'shells'); return; } if ((WEAPONS[w].unlockRound ?? 0) > h.round && h.config?.mode !== 'practice') { this.refuse('LOCKED', 'shells'); return; } useHud.setState({ weapon: w }); sound()?.sfx('load'); if (h.myTurn) void this.send({ type: 'SELECT', weaponId: w }); else this.plan(); };
-  /** The fire button or Space goes down. On a computer the force runs from 0 while it is held and letting go fires with exactly what it shows; Space starts at once, a click on the button fires with the force that is set.
+  /** The fire button or Space goes down. On a computer the force runs from 0 while either is held and letting go fires with exactly what it shows; a short press only says so, there is no force to set beforehand.
    *  On a phone a tap fires with the set force and a held button runs on from there. */
-  press = (key = false) => {
+  press = (key = this.holds()) => {
     let h = useHud.getState(); if (!this.me || this.fired || this.pressAt || h.menu || h.guide) return;
     // FIRE is lit, so it fires: a spot that was still to be picked is given up
     if (h.teleporting || h.placing) { useHud.setState({ teleporting: null, placing: false }); h = useHud.getState(); }
     // `chargeAt` lies in the past by the time the force needs to run from 0 to where it stands, so one formula and one animation serve both
-    this.keyed = key; this.pressAt = performance.now(); this.chargeAt = key ? this.pressAt : this.pressAt + HOLD_MS - (this.desk() ? 0 : (h.power / 100) * CHARGE_SECONDS * 1000);
+    this.keyed = key; this.pressAt = performance.now(); this.chargeAt = key ? this.pressAt : this.pressAt + HOLD_MS - (h.power / 100) * CHARGE_SECONDS * 1000;
     const run = () => { if (this.me && !this.fired) { this.follow(); useHud.setState({ charging: true }); } };
     if (key) run(); else this.pressTimer = window.setTimeout(run, HOLD_MS);
   };
   /** `at`: when the finger really left the glass. A busy frame may deliver the event later, which must not add power. */
   release = (at?: number) => {
     if (!this.pressAt) return; const tap = this.keyed && (at ?? performance.now()) - this.pressAt < TAP_MS;
-    if (tap) { this.stopCharge(); this.refuse('TOO_SHORT', 'middle'); return; } // a touch of the key must not waste the turn on a shot of force 2
+    if (tap) { this.stopCharge(); this.refuse('TOO_SHORT', 'middle'); return; } // a mere touch must not waste the turn on a shot of force 2
     const now = performance.now(), end = at !== undefined && at <= now && now - at < 400 ? at : now, power = !this.keyed && end - this.pressAt < HOLD_MS ? useHud.getState().power : this.powerAt(end);
     this.stopCharge(); this.fire(power);
   };
@@ -980,29 +986,31 @@ export class BattleScene extends Phaser.Scene {
   /** Shift pressed or let go in the middle of a held key counts at once. */
   private setShift(on: boolean) { if (this.shift === on) return; this.shift = on; if (this.angleHold) { this.angleHold = Math.sign(this.angleHold) * (on ? 0.1 : 1); this.angleAcc = 0; } }
   private kd = (e: KeyboardEvent) => {
+    const code = codeOf(e);
     this.setShift(e.shiftKey);
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
     const h = useHud.getState(); if (h.result) return;
-    if (e.code === 'Escape') { if (this.pressAt) this.stopCharge(); else if (h.guide) this.guide(false); else if (h.teleporting || h.placing) useHud.setState({ teleporting: null, placing: false }); else if (h.flying) useHud.setState({ flying: false }); else useHud.setState({ menu: !h.menu }); return; }
-    if (e.code === 'Enter') { e.preventDefault(); useHud.setState({ chatOpen: true }); return; }
-    if (h.menu || (h.guide && e.code !== 'KeyH')) return;
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-    if (e.repeat || this.keys.has(e.code)) return; this.keys.add(e.code);
-    switch (e.code) {
+    if (code === 'Escape') { if (this.pressAt) this.stopCharge(); else if (h.guide) this.guide(false); else if (h.teleporting || h.placing) useHud.setState({ teleporting: null, placing: false }); else if (h.flying) useHud.setState({ flying: false }); else useHud.setState({ menu: !h.menu }); return; }
+    if (code === 'Enter') { e.preventDefault(); useHud.setState({ chatOpen: true }); return; }
+    if (h.menu || (h.guide && code !== 'KeyH')) return;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
+    if (e.repeat || this.keys.has(code)) return; this.keys.add(code);
+    switch (code) {
       case 'KeyA': case 'ArrowLeft': this.setMove(-1); break; case 'KeyD': case 'ArrowRight': this.setMove(1); break;
       case 'KeyW': case 'ArrowUp': this.holdAngle(1); break; case 'KeyS': case 'ArrowDown': this.holdAngle(-1); break;
       case 'KeyQ': this.cycle(-1); break; case 'KeyE': this.cycle(1); break; case 'KeyX': this.flip(); break;
       case 'Minus': case 'NumpadSubtract': case 'PageDown': this.holdPower(-1); break; case 'Equal': case 'NumpadAdd': case 'PageUp': this.holdPower(1); break;
       case 'Space': if (this.hurries) this.hurriedAt = performance.now(); if (performance.now() >= this.deafTo) this.press(true); break; case 'KeyR': this.showLast(); break; case 'KeyF': this.fly(); break; case 'KeyC': this.recenter(); break; case 'KeyH': this.guide(!h.guide); break;
-      default: { const n = /^Digit([1-9])$/.exec(e.code); if (n) this.perk(+n[1] - 1); }
+      default: { const n = /^Digit([1-9])$/.exec(code); if (n) this.perk(+n[1] - 1); }
     }
   };
   private ku = (e: KeyboardEvent) => {
-    this.setShift(e.shiftKey); this.keys.delete(e.code);
-    if (e.code === 'Space') this.release(e.timeStamp);
-    if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)) this.setMove(this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? -1 : this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0);
-    if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(e.code)) this.holdAngle(0);
-    if (['Minus', 'Equal', 'NumpadSubtract', 'NumpadAdd', 'PageUp', 'PageDown'].includes(e.code)) this.holdPower(0);
+    const code = codeOf(e);
+    this.setShift(e.shiftKey); this.keys.delete(code);
+    if (code === 'Space') this.release(e.timeStamp);
+    if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(code)) this.setMove(this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? -1 : this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0);
+    if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(code)) this.holdAngle(0);
+    if (['Minus', 'Equal', 'NumpadSubtract', 'NumpadAdd', 'PageUp', 'PageDown'].includes(code)) this.holdPower(0);
   };
   guide = (on: boolean) => useHud.setState({ guide: on });
   private aimAt_(p: Phaser.Input.Pointer, t: TankView) { const m = t.muzzle(), q = this.toWorld(p.x, p.y), vx = q.x - m.px, vy = m.py - q.y; if (Math.hypot(vx, vy) < 16) return; this.setDir(vx >= 0 ? 1 : -1); this.setAngle(clamp((Math.atan2(vy, Math.abs(vx)) * 180) / Math.PI, 0, 90)); }
