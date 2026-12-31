@@ -20,7 +20,7 @@
 /* the last seconds take the place of the key */
 .dk-fire-left { position: absolute; left: 50%; bottom: -3px; translate: -50% 0; width: 36px; height: 26px; border-radius: 6px; text-align: center; font: 800 23px/26px var(--font-stencil); color: #fff; background: #d3202c; box-shadow: 0 0 0 2px var(--dk-ink), 0 2px 0 2px var(--dk-ink); }
 /* ready: one solid ring around the rim, with its own ink */
-.dk-fire-wave { position: absolute; inset: -3px; border-radius: 50%; border: 3px solid var(--ring); box-shadow: 0 0 0 2px var(--dk-ink), inset 0 0 0 2px var(--dk-ink); opacity: 0; } .dk-fire-key { --ring: var(--dk-fire); } .dk-fire-key.flying { --ring: var(--dk-blue); } .dk-fire-key.hurry { --ring: var(--dk-low); --beat: .6s; }
+.dk-fire-wave { position: absolute; inset: -3px; border-radius: 50%; border: 3px solid var(--ring); box-shadow: 0 0 0 2px var(--dk-ink), inset 0 0 0 2px var(--dk-ink); opacity: 0; } .dk-fire-key { --ring: var(--dk-fire); } .dk-fire-key.flying { --ring: var(--dk-blue); } .dk-fire-key.dk-fire-last { --ring: var(--dk-low); --beat: .6s; }
 .dk-fire-key.live .dk-fire-wave { opacity: 1; animation: dk-fire-wave var(--beat) ease-in-out infinite; } .dk-fire-key.live .dk-fire-cap > i { animation: dk-fire-glow var(--beat) ease-in-out infinite; }
 @keyframes dk-fire-wave { 0%, 70%, 100% { transform: none; } 30% { transform: scale(1.035); } } @keyframes dk-fire-glow { 30% { opacity: .3; } 0%, 70%, 100% { opacity: 0; } }
 @media (hover: hover) { .dk-fire-key:enabled:not(.charging):hover .dk-fire-cap > i { animation: none; opacity: .24; } }

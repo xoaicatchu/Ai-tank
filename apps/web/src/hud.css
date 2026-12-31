@@ -157,7 +157,7 @@
 @keyframes boss-in { 0% { opacity: 0; clip-path: inset(0 50%); } 14%, 84% { opacity: 1; clip-path: inset(0 0); } 100% { opacity: 0; clip-path: inset(0 0); } }
 .side-crown.side-crown { flex: none; margin-inline: -3px; width: 19px; height: 19px; fill: #ffc53d; } .hud.hud .side-boss .life-tube { box-shadow: 0 0 0 2px #05080d, 0 0 0 4px #f7303c, 0 0 0 5.5px #05080d; } .hud.hud .side-boss .side-name b { color: #ffd45e; } .hud.hud .side-boss .side-face .f1 { fill: #b51524; }
 /* hurries the turns of the bots: under the clock, clear of the controls that stay */
-.hurry { left: 50%; top: calc(var(--st) + 158px); transform: translateX(-50%); }
-@media (orientation: portrait) { .touch .hurry { top: calc(var(--g) + var(--st) + var(--side) + var(--tc) + 226px); } }
+.fast-box { left: 50%; top: calc(var(--st) + 158px); transform: translateX(-50%); }
+@media (orientation: portrait) { .touch .fast-box { top: calc(var(--g) + var(--st) + var(--side) + var(--tc) + 226px); } }
 .hud.hud .fast { min-height: 44px; gap: 8px; }
 .hud.hud.hud .fast .key { position: static; } .hud.hud.hud .fast { padding: 0 16px; }

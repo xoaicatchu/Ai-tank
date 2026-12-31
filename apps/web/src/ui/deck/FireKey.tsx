@@ -66,7 +66,7 @@ export const FireKey = memo(function FireKey({ thumb }: { /** on a phone a tap f
   useEffect(() => { if (!myTurn) free(); }, [myTurn]);
   const tip = useTip()({ title: t(flying ? 'fly' : 'fire'), text: t(flying ? 'flyHint' : 'dkFire'), k: t('space') });
   return <section className="dk-fire">
-    <button type="button" aria-label={t('fire')} disabled={!myTurn} {...tip} data-down={down && !out} data-out={out} className={`dk-fire-key fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''} ${left ? 'hurry' : ''}`} onContextMenu={(e) => e.preventDefault()} onClick={(e) => { if (!e.detail && pid.current === null) { battle()?.press(); battle()?.release(); } }}
+    <button type="button" aria-label={t('fire')} disabled={!myTurn} {...tip} data-down={down && !out} data-out={out} className={`dk-fire-key fire ${myTurn ? 'live' : ''} ${charging ? 'charging' : ''} ${flying ? 'flying' : ''} ${left ? 'dk-fire-last' : ''}`} onContextMenu={(e) => e.preventDefault()} onClick={(e) => { if (!e.detail && pid.current === null) { battle()?.press(); battle()?.release(); } }}
       onPointerDown={(e) => { tip.onPointerDown(); if (!myTurn || e.button || pid.current !== null) return; pid.current = e.pointerId; box.current = e.currentTarget.getBoundingClientRect(); cap(e); set(true); battle()?.press(); }} onPointerMove={(e) => { if (pid.current === e.pointerId) setOut(!near(e)); }}
       onPointerCancel={() => { free(); battle()?.stopCharge(); }} onPointerUp={(e) => { if (pid.current !== e.pointerId) return; const ok = near(e); free(); if (ok) battle()?.release(e.timeStamp); else battle()?.stopCharge(); }}>
       <i className="dk-fire-wave" />

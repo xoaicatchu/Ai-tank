@@ -1,5 +1,11 @@
 # Báo cáo test
 
+## 2027-01-01, 0 giờ (giờ Việt Nam): nút BẮN trôi khỏi màn hình ở 5 giây cuối lượt
+- Nguyên nhân: nút BẮN nhận class `hurry` khi còn từ 5 giây, trùng tên với khung nút Tua nhanh trong `hud.css` nên bị lấy luôn vị trí của khung đó. Lệch 158 px ở 1366x768, 124 px ở 844x390; cửa sổ hẹp 700x900 không bị. Lần bài đấu online trượt hôm 31/12 cũng là lỗi này, không phải do máy bận.
+- Sửa: hai tên class riêng (`fast-box`, `dk-fire-last`).
+- Bài mới `fire` (3 khổ màn hình): vị trí nút giữ nguyên từ đầu lượt, qua 5 giây cuối, lượt địch, tới lượt sau. Trước khi sửa trượt 2/3, sau khi sửa đạt 3/3. Chạy lại `desk` và `pvp`: đạt cả 4.
+- Chưa thử trên iPhone thật.
+
 ## 2026-12-31, khuya (giờ Việt Nam): skill tấn công chỉ có tác dụng khi bắn trúng
 - Bài mới: bấm skill không làm ai mất máu; 5 skill đi theo đạn đều chạy đúng một lần khi trúng; trượt thì mất skill và không được gì; nạp rồi gỡ ra không mất; bật Bay hoặc hết lượt không mất.
 - Playwright 16 bài: 15 đạt lượt đầu, bài hai người đấu online hết giờ lượt khi máy đang bận, chạy lại riêng thì đạt.

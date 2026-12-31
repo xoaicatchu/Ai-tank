@@ -119,7 +119,7 @@ export function Hud() {
 
     {!watch && touch && <Thumbs self={self} dock={dock} />}
     {!watch && !touch && <Deck self={self} dock={dock} />}
-    {h.kind === 'local' && !h.over && !!h.current && !h.mine.includes(h.current) && <div className="hurry"><Cap label={t('fast')} aria-pressed={h.fast} className={`wide fast ${h.fast ? 'lit' : ''}`} onClick={() => scene?.toggleFast()}><Icon n="skip" />{t('fast')} x2<Key k={t('space')} /></Cap></div>}
+    {h.kind === 'local' && !h.over && !!h.current && !h.mine.includes(h.current) && <div className="fast-box"><Cap label={t('fast')} aria-pressed={h.fast} className={`wide fast ${h.fast ? 'lit' : ''}`} onClick={() => scene?.toggleFast()}><Icon n="skip" />{t('fast')} x2<Key k={t('space')} /></Cap></div>}
     {h.kind === 'replay' && <div className="hud-bc !w-auto"><Btn className="btn-fire" onClick={() => { if (!scene?.closeReplay()) app.go(app.room ? 'room' : 'home'); }}><Icon n="close" />{t('close')}</Btn></div>}
     {watch && h.kind === 'online' && <div className="hud-bc !w-auto"><div className="read">{t('spectators')}</div></div>}
     {h.menu && <Menu />}
